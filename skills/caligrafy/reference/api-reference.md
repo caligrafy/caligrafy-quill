@@ -315,7 +315,7 @@ createTransaction($amount, $currency, $card, $receipt_email = null, $metadata = 
 createPaymentIntent($amount, $currency, $metadata = array(), $receipt_email = null, $description = '', $transfer = array())
 retrieveIntent($intentId)
 createCheckout($amount = 1000, $currency = 'usd', $quantity = 1, $productData = array(), $successUrl = '', $cancelUrl = '', $customerEmail = null, $locale = null, $paymentType = null, $payment_intent_data = array(), $vendor = array())
-   // returns ['action_success', 'data' => session, 'url' => hosted page]; payment_method_types only sent when $paymentType is given
+   // returns ['action_success', 'data' => session, 'url' => hosted page]; $paymentType (array('card')) is sent as allowed_payment_method_types (2.34.1; current API versions refuse payment_method_types), nothing when null: the dashboard decides
 retrieveCheckout($sessionId)
 createAccount($email = null, $country = null, $type = 'express', $capabilities = array(), $accountInformation = array())   // Stripe Connect
 createAccountLink($accountId, $refreshUrl, $returnUrl, $type = 'account_onboarding'); createLoginLink($accountId)

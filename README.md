@@ -52,6 +52,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.46.1** - Caligrafy Quill 2.34.1: `createCheckout()`'s `$paymentType` sent as `allowed_payment_method_types` (G191, the payments page).
 - **1.46.0** - Caligrafy Quill 2.34.0: saved cards in `Caligrafy\Payment` (`createCustomer`, `createSetupCheckout`, `savedCard`, `chargeSavedCard` with `requires_action`, `removeSavedCard`; `new Payment($client)` for tests), the payments page and the API reference, G191.
 - **1.45.1** - Caligrafy Quill 2.33.1: `importmap(['three' => ...])`, a page's own import-map entries in the same map (G190, the views page).
 - **1.45.0** - Caligrafy Quill 2.33.0: `importmap()` (every script under `public/js` at a versioned address, so a page never imports an old cached copy) in the API reference, the views page and the skills that write layouts; G190.
