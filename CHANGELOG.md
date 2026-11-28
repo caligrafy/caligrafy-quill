@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.34.1] - 2026-11-28
+
+### Fixed
+- **`Payment::createCheckout()` with `$paymentType`**: current Stripe API versions refuse `payment_method_types` on a Checkout Session, so a checkout narrowed to some payment methods (`array('card')`) failed. It is now sent as `allowed_payment_method_types`, like `createSetupCheckout()`; without `$paymentType` the dashboard still decides (G191).
+
 ## [2.34.0] - 2026-11-28
 
 ### Added

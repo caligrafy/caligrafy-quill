@@ -137,6 +137,19 @@ final class PaymentSavedCardTest extends TestCase
         $this->assertSame('Your card was declined', $got['error']);
     }
 
+    public function testACheckoutNarrowedToCardsSendsTheCurrentParameter(): void
+    {
+        $calls = [];
+        $pay = new Payment($this->stripe(['sessions.create' => self::obj(['id' => 'cs_2', 'url' => 'https://checkout.stripe.com/c/cs_2'])], $calls));
+        $this->assertTrue($pay->createCheckout(500, 'usd', 1, ['name' => 'Tea'], 'https://a.test/ok', 'https://a.test/back', null, null, ['card'])['action_success']);
+        $sent = $calls[0][1][0];
+        $this->assertSame(['card'], $sent['allowed_payment_method_types']);
+        $this->assertArrayNotHasKey('payment_method_types', $sent, 'current Stripe API versions refuse it on Checkout (G191)');
+        // without it, the dashboard decides
+        $pay->createCheckout(500, 'usd', 1, ['name' => 'Tea'], 'https://a.test/ok', 'https://a.test/back');
+        $this->assertArrayNotHasKey('allowed_payment_method_types', $calls[1][1][0]);
+    }
+
     public function testARemovedCardIsDetached(): void
     {
         $calls = [];

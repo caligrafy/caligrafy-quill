@@ -917,9 +917,9 @@ has one import map: entries of its own (a bare name such as `three` for a librar
 `Modules::map()`, `importmap()`.
 
 **G191 (2.34.0). Checkout refuses `payment_method_types`, and a saved card is charged off session.** Current Stripe API
-versions answer `The payment_method_types parameter is no longer supported when creating a Checkout Session`: leave
-`createCheckout()`'s `$paymentType` empty (the methods come from the dashboard); `createSetupCheckout()` sends its
-`$paymentTypes` as `allowed_payment_method_types` (`array('card')` keeps bank debits, which settle in days, out of a
+versions answer `The payment_method_types parameter is no longer supported when creating a Checkout Session`: since
+2.34.1 `createCheckout()`'s `$paymentType` and `createSetupCheckout()`'s `$paymentTypes` are sent as
+`allowed_payment_method_types` (on 2.34.0 leave `createCheckout()`'s `$paymentType` empty: the dashboard decides) (`array('card')` keeps bank debits, which settle in days, out of a
 one-tap payment). `chargeSavedCard()` charges without the customer: a bank that wants them answers
 `requires_action => true` (code `authentication_required`), and the payment is then taken on a page with them
 (`createCheckout()`); give each charge an idempotency key made of the order and its amount so a double tap never

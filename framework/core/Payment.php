@@ -188,7 +188,7 @@ class Payment extends \stdClass {
 	 * @param string $productData defines the product information that can be passed on to the transaction
 	 * @param string $successUrl defines the url that it will redirect to when successful payment
 	 * @param string $cancelUrl defines the url that it will redirect to when the payment fails
-	 * @param array $paymentType defines the different payment methods to be supported by checkout
+	 * @param array $paymentType the only payment methods the page offers (array('card')); null: every method on in the Stripe dashboard. Sent as allowed_payment_method_types (2.34.1)
 	 * @param array $payment_intent_data. Potential attributes: 'application_fee_amount' for charging vendors
 	 * @param array $vendor. Potential array keys: 'stripe_account' for the vendor account
 	 * @return $result to report on the result of the creation
@@ -204,8 +204,8 @@ class Payment extends \stdClass {
 		try {
 			
 			// Initial parameters area
-			// Payment methods are managed in the Stripe dashboard (current API versions reject payment_method_types):
-			// $paymentType is only kept for accounts pinned to an older API version
+			// Payment methods are managed in the Stripe dashboard; $paymentType narrows them for this page. Current API
+			// versions refuse payment_method_types on Checkout: it is sent as allowed_payment_method_types (2.34.1)
 			$parameters = [
   				'line_items' => [[
     				'price_data' => [
@@ -220,7 +220,7 @@ class Payment extends \stdClass {
 
 			// Append to input when needed
 			$parameters = array_merge($parameters, $locales, $emails);
-			if (!empty($paymentType)) { $parameters['payment_method_types'] = $paymentType; }
+			if (!empty($paymentType)) { $parameters['allowed_payment_method_types'] = $paymentType; }
 
 			// Stripe Managed Payments (on by default for new accounts) rejects products without a tax code:
 			// without 'tax_code' in $productData, the session is a classic Checkout; with one, Managed Payments stays on
