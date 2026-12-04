@@ -518,6 +518,7 @@ A page has **one** import map. When it maps names of its own (a library it bundl
 | `p From &#36;40 a month` | `p From $40 a month` (`$40` is read as a variable and vanishes) |
 | `- $position = sprintf('%d of %d', $i + 1, count($books))` then `figure(aria-label=$position)` | an attribute value with parentheses and `.` (`aria-label=($i + 1) . ' of ' . count($books)`): a parse error |
 | `- $open = isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()` then `if $open` | a `::` on the `if` line after `??` or in a ternary (`if isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()`): it is read as a Pug filter, `Failed to compile: Unknown filter signUpOpen` |
+| `- $tags = implode(', ', array_map(fn ($t) => '#' . $t, $book['tags']))` then `p= $tags` (or `function ($t) { return '#' . $t; }`) | an arrow function in `p= ...`, an attribute or `#{...}`: a fatal `syntax error, unexpected token "isset"` (the page answers 500) |
 
 `php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`.
 

@@ -6,7 +6,7 @@ Gives Claude Code full knowledge of [Caligrafy Quill](https://github.com/caligra
 
 | Component | Name | What it does |
 | - | - | - |
-| Skill (auto) | `caligrafy` | Index of the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`), UI guidelines for every new page, a source-verified API reference and a list of verified gotchas/wiki errata (G1-G182) and end-to-end recipes (OpenAI/Groq chat apps, face login). Loads whenever Claude works in a Quill project |
+| Skill (auto) | `caligrafy` | Index of the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`), UI guidelines for every new page, a source-verified API reference and a list of verified gotchas/wiki errata (G1-G192) and end-to-end recipes (OpenAI/Groq chat apps, face login). Loads whenever Claude works in a Quill project |
 | Skill | `/caligrafy-quill:new-resource <Entity> [field:type ...]` | SQL `create_db.sql` + Model + the CRUD capabilities + REST routes + pages with `Route::page` and forms with `Route::form` (no controller) |
 | Skill | `/caligrafy-quill:idea <your idea>` | The Quickstart with Claude: describe it, approve it, ship it. Your idea turned into a complete app online, with one confirmation. Plans it with the user, builds every feature once (tables, capabilities, sign-in, a page, REST, MCP and a token page for agents), checks every experience, then ships it with the `ship` skill |
 | Skill | `/caligrafy-quill:ship [app-name] [--public]` | Puts the project online without handing work to the user: commits, creates the GitHub repository and pushes (SSH first, then HTTPS, then a browser approval of the GitHub CLI), signs in to Caligrafy Cloud by a browser approval, creates the app, adds its deploy key, deploys and checks it. Asks only before spending credits (`scripts/github.sh`) |
@@ -52,6 +52,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.46.2** - Caligrafy Quill 2.34.1: G192 (an arrow function in a Pug view works only on a `-` code line, elsewhere a fatal `unexpected token "isset"`); the API reference says `createCheckout()`'s `$payment_intent_data` is merged at the top level of the session (`line_items`) and `chargeSavedCard()`'s `$transfer` into the PaymentIntent (`receipt_email`).
 - **1.46.1** - Caligrafy Quill 2.34.1: `createCheckout()`'s `$paymentType` sent as `allowed_payment_method_types` (G191, the payments page).
 - **1.46.0** - Caligrafy Quill 2.34.0: saved cards in `Caligrafy\Payment` (`createCustomer`, `createSetupCheckout`, `savedCard`, `chargeSavedCard` with `requires_action`, `removeSavedCard`; `new Payment($client)` for tests), the payments page and the API reference, G191.
 - **1.45.1** - Caligrafy Quill 2.33.1: `importmap(['three' => ...])`, a page's own import-map entries in the same map (G190, the views page).
