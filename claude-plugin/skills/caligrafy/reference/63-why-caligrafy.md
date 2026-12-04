@@ -5,23 +5,24 @@
 
 ## Describe it. Approve it. Ship it.
 
-**An open-source PHP framework where every feature is written once and served to pages, Vue apps, REST and AI
-agents. Describe your app to Claude Code, approve the plan, and it is online, with the code in your own GitHub
-repository.**
+**Caligrafy Quill is an open-source framework that bridges the server and the client. Every feature is written once
+in PHP and served to pages, Vue apps, phone apps, REST and AI agents.**
 
-Caligrafy Quill is an MIT-licensed PHP MVC framework built around one idea: a feature is a **capability**, a small
-PHP class that declares its inputs, its permissions and whether it reads, writes or destroys data. Pages, forms, the
-REST API, the JavaScript client, MCP tools for AI agents and Snap Cards all call that same class, through the same
-checks, into the same audit log. Write it yourself, or let Claude Code write it: either way it is plain Caligrafy,
-documented step by step.
+Caligrafy Quill is an MIT-licensed PHP MVC framework built around one idea. A feature is a **capability**, a small PHP
+class that declares its inputs, its permissions and whether it reads, writes or destroys data. Pug pages, forms, the
+REST API, the JavaScript client of your Vue apps, MCP tools for AI agents and Snap Cards all call that same class,
+through the same checks, into the same audit log. You can write it yourself, or describe your app to Claude Code and
+let Claude write it. Either way the result is plain Caligrafy, documented step by step and kept in your own GitHub
+repository.
 
 ---
 
 ### 1. Write a feature once, serve it everywhere
 
-A capability is one attribute and one `handle()`. Routes decide where it shows up: a Pug page, a form, a REST
-endpoint, a function of the generated JS client, an MCP tool, a Snap Card. Every call takes the same path: find,
-check who calls (401/403), validate (422, one message per field), run, audit.
+A capability is one attribute and one `handle()`. Routes decide where it shows up, whether as a Pug page, a form, a
+REST endpoint, a function of the generated JS client, an MCP tool or a Snap Card. Every call takes the same path. The
+capability is found, the caller is checked (401/403), the inputs are validated (422, one message per field), and then
+it runs and is audited.
 
 ```php
 #[Capability(name: 'create_book', description: 'Adds a book...', scope: 'books:write')]
@@ -64,14 +65,14 @@ CSRF on every form, bound queries, mass-assignment protection, password hashing,
 scopes and N+1 prevention are on in a new project. A write capability without a declared scope still needs a token
 with the scope named after it, and an N+1 loop throws in development with the `with()` fix in the message.
 
-**7 of the 8 items** of the benchmark's secure-by-default checklist need no code in 2.26.0 (Tempest: 6, Laravel and
-Symfony: 5). The eighth, webhook signatures, is one line: `Route::webhook` refuses to register without `verify`.
+**7 of the 8 items** of the benchmark's secure-by-default checklist need no code in 2.26.0 (6 for Tempest, 5 for Laravel and
+Symfony). The eighth, webhook signatures, is one line, because `Route::webhook` refuses to register without `verify`.
 
 ### 4. Fast on modest hardware
 
-2.26.0 is about twice as fast as 2.25 with no change to your code: the production image sizes its PHP processes to its
-container, keeps database connections, preloads the framework and compiles every view before the first visitor.
-Requests per second on our benchmark machine (Docker, 2 CPUs and 1 GB per app, 32 connections):
+2.26.0 is about twice as fast as 2.25 with no change to your code. The production image sizes its PHP processes to
+its container, keeps database connections, preloads the framework and compiles every view before the first visitor.
+Here are the requests per second on our benchmark machine (Docker, 2 CPUs and 1 GB per app, 32 connections):
 
 | | Plain text | JSON | Database | HTML page |
 |---|---|---|---|---|
@@ -81,15 +82,16 @@ Requests per second on our benchmark machine (Docker, 2 CPUs and 1 GB per app, 3
 | Symfony 8.1 | 2,139 | 2,141 | 1,036 | 1,830 |
 | Laravel 13.42 | 267 | 850 | 457 | 266 |
 
-Nuxt is faster on plain text, JSON and database; Caligrafy is faster on HTML pages, and faster than Next.js, Symfony
+Nuxt is faster on plain text, JSON and database. Caligrafy is faster on HTML pages, and faster than Next.js, Symfony
 and Laravel on every test. The experimental async server (`ASYNC=on`) answers a capability call at **113,700 a
-second** (JSON) and **22,100** (20 database rows, 4 processes). One machine, our setup: run it on yours before you
-quote it.
+second** (JSON) and **22,100** (20 database rows, 4 processes). These numbers come from one machine and our setup, so run the
+benchmark on yours before you quote it.
 
 ### 5. Small enough to forget about
 
-A new project installs **13 packages and 16.6 MB** (2.25: 44 packages, 72 MB). Stripe, AI SDKs, web push, passkeys and
-the face-detection models come in only when you use them: `php caligrafer.php add payments`.
+A new project installs **13 packages and 16.6 MB** (2.25 installed 44 packages, 72 MB). Stripe, AI SDKs, web push,
+passkeys and the face-detection models come in only when you use them, with commands such as
+`php caligrafer.php add payments`.
 
 | New project | Caligrafy | Symfony | Laravel | Nuxt | Next.js |
 |---|---|---|---|---|---|
@@ -99,11 +101,11 @@ A running container uses about **35 MB**, and the first request of a new contain
 
 ### 6. Built for AI coding agents
 
-Every project ships a Claude Code plugin: a skill with the framework docs, an API reference generated from the source
-and a numbered list of known gotchas, plus commands for the recurring jobs (`/caligrafy-quill:new-capability`,
+Every project ships a Claude Code plugin. It holds a skill with the framework docs, an API reference generated from
+the source and a numbered list of known gotchas. It also has commands for the recurring jobs (`/caligrafy-quill:new-capability`,
 `/caligrafy-quill:new-resource`, `/caligrafy-quill:ship`) and `/caligrafy-quill:idea`, which takes one sentence to an app
 online. Other agents (Cursor, Codex, Copilot, Gemini) get `AGENTS.md`, `llms.txt`, `llms-full.txt` and a Context7
-listing. And when something is off, one read-only command checks the project and every service in `.env`:
+listing. When something is off, one read-only command checks the project and every service in `.env`:
 
 ```bash
 php caligrafer.php doctor
@@ -112,9 +114,9 @@ php caligrafer.php doctor
 ### 7. Ship it, to our cloud or your server
 
 `/caligrafy-quill:ship` commits, creates your GitHub repository, pushes and deploys to
-`https://<name>.caligrafy.com` on Caligrafy Cloud, with a MySQL database and your scheduled jobs; you approve the
-sign-ins in your browser, and Claude never asks for a password or a key. Prefer your own server? Every project has a
-production `Dockerfile` that runs 2 PHP processes per CPU (6 with an AI key), with `PHP_PROCESSES` to override.
+`https://<name>.caligrafy.com` on Caligrafy Cloud, a hosting service for Caligrafy apps, with a MySQL database and
+your scheduled jobs. You approve the sign-ins in your browser, and Claude never asks for a password or a key. If you
+prefer your own server, every project has a production `Dockerfile` that runs 2 PHP processes per CPU (6 with an AI key), with `PHP_PROCESSES` to override.
 
 ```bash
 php caligrafer.php cloud deploy
@@ -125,7 +127,7 @@ php caligrafer.php cloud deploy
 ### What Caligrafy is not (yet)
 
 Its ecosystem is young. Laravel and Symfony have years of packages, tutorials, hosting integrations and people who
-already know them; Caligrafy has its wiki, a course and a community that is just starting. The benchmarks are ours,
+already know them. Caligrafy has its wiki, a course and a community that is just starting. The benchmarks are ours,
 on one computer. If you need a big hiring pool or a package for everything today, that matters. If you want to write
 a feature once and have it work for people and agents alike, try it in five minutes.
 
@@ -133,7 +135,7 @@ a feature once and have it work for people and agents alike, try it in five minu
 
 ## Start in five minutes
 
-**With Claude Code:**
+**With Claude Code**
 ```bash
 git clone https://github.com/caligrafy/caligrafy-quill.git myapp && cd myapp && claude
 ```
@@ -147,9 +149,9 @@ git clone https://github.com/caligrafy/caligrafy-quill.git myapp && cd myapp && 
 ```
 Then open http://localhost:8080/tasks.
 
-- **Docs:** https://github.com/caligrafy/caligrafy-quill/wiki
-- **Course**, with Claude or by hand: https://github.com/caligrafy/caligrafy-quill-course
-- **Your first capability:** https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability
-- **Release notes and benchmark:** https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.26.0
+- **Docs** at https://github.com/caligrafy/caligrafy-quill/wiki
+- **Course**, with Claude or by hand, at https://github.com/caligrafy/caligrafy-quill-course
+- **Your first capability** at https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability
+- **Release notes and benchmark** at https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.26.0
 
 MIT-licensed. Star it, break it, open an issue.

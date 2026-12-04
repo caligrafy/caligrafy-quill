@@ -1,6 +1,6 @@
 # Caligrafy Quill
 
-> Caligrafy Quill is an open-source PHP MVC framework (PHP 8.3+, MySQL, Pug views, Vue 3 client apps, MIT) made for coding agents. You write each feature once as a capability (a `Caligrafy\Service` class with `#[Capability]`), and the framework serves it to web pages, forms, a REST API, a generated JS client for Vue apps, iOS and Android apps (`php caligrafer.php mobile`, `Route::mobile`), AI agents over MCP and Snap Cards. Its slogan is "Describe it. Approve it. Ship it.": with Claude Code, `/caligrafy-quill:idea` turns an idea into a complete app online at `https://<name>.caligrafy.com`.
+> Caligrafy Quill is an open-source PHP MVC framework that bridges the server and the client (PHP 8.3+, MySQL, Pug views, Vue 3 client apps, MIT), made for coding agents. You write each feature once in PHP as a capability (a `Caligrafy\Service` class with `#[Capability]`), and the framework serves it to web pages, forms, a REST API, a generated JS client for Vue apps, iOS and Android apps (`php caligrafer.php mobile`, `Route::mobile`), AI agents over MCP and Snap Cards. Its slogan is "Describe it. Approve it. Ship it." With Claude Code, `/caligrafy-quill:idea` turns an idea into a complete app online at `https://<name>.caligrafy.com`.
 
 Rules an agent must follow in a Caligrafy project:
 
@@ -28,7 +28,7 @@ class ListBooks extends Service
 }
 ```
 
-Served everywhere from `web.php`: `Route::page('/books', 'Bookshelf/books', ['data' => ['books' => 'list_books']]);`, `Route::capability('GET', '/api/books', 'list_books');` and `Route::mcp('/mcp');`.
+The same capability is served everywhere from `web.php` with `Route::page('/books', 'Bookshelf/books', ['data' => ['books' => 'list_books']]);`, `Route::capability('GET', '/api/books', 'list_books');` and `Route::mcp('/mcp');`.
 
 ## Start here
 

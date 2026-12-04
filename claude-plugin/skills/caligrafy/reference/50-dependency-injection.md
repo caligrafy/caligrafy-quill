@@ -9,7 +9,7 @@ gateway) is chosen in one file, and a test can swap it for a fake. Since 2.18.0.
 
 ## With Claude
 
-Say what the capability uses from outside, and that a test must be able to replace it:
+Say what the capability uses from outside, and that a test must be able to replace it.
 
 ```text
 /caligrafy-quill:new-capability lend_book loans:write: lend a book for a number of days (14 by default) from today; take the date from a Clock so a test can fix it
@@ -18,8 +18,8 @@ Say what the capability uses from outside, and that a test must be able to repla
 Claude gives the capability a constructor (`public function __construct(private Clock $clock) {}`), binds the
 interface in `application/config/container.php`, and writes a test that replaces it with `$this->fake()`.
 
-**Check** before you say OK:
-+ `handle()` never writes `new SystemClock()` (or `new` of anything with settings): it uses what the constructor got;
+**Check** these points before you say OK:
++ `handle()` never writes `new SystemClock()` (or `new` of anything with settings), and uses what the constructor got instead;
 + every interface the constructor asks for is bound in `application/config/container.php`;
 + `php caligrafer.php call lend_book book_id=2 borrower=Dan` works, and `php caligrafer.php test` passes.
 
@@ -27,10 +27,10 @@ interface in `application/config/container.php`, and writes a test that replaces
 
 A loan is due a number of days after today, 14 by default (`lend_book` of the course, with a clock). "Today" comes
 from a `Clock`, so a test can choose the date. Run the commands in
-the Docker container (`docker compose exec dev-box php caligrafer.php ...`; without Docker, drop
-`docker compose exec dev-box`).
+the Docker container (`docker compose exec dev-box php caligrafer.php ...`). Without Docker, drop
+`docker compose exec dev-box`.
 
-1. **The interface.** Create `application/support/Clock.php`:
+1. **The interface.** Create `application/support/Clock.php`.
     ```php
     <?php
 
@@ -40,7 +40,7 @@ the Docker container (`docker compose exec dev-box php caligrafer.php ...`; with
         public function today(): DateTimeImmutable;
     }
     ```
-2. **The real one.** Create `application/support/SystemClock.php`:
+2. **The real one.** Create `application/support/SystemClock.php`.
     ```php
     <?php
 
@@ -53,8 +53,8 @@ the Docker container (`docker compose exec dev-box php caligrafer.php ...`; with
         }
     }
     ```
-    Any folder of `application/` but `config/` and `views/` is found by the class map: no `require` to write.
-3. **The binding.** Create `application/config/container.php`:
+    The class map finds any folder of `application/` except `config/` and `views/`, so there is no `require` to write.
+3. **The binding.** Create `application/config/container.php`.
     ```php
     <?php
 
@@ -64,10 +64,11 @@ the Docker container (`docker compose exec dev-box php caligrafer.php ...`; with
     Container::bind(Clock::class, SystemClock::class);
     ```
 4. **The capability asks for it.** `lend_book` is the capability of the course's loans
-   ([lesson 13](https://github.com/caligrafy/caligrafy-quill-course/wiki/13-Capstone-Loans): the `loans` table and the
-   `Loan` model). Without it, run
+   ([lesson 13](https://github.com/caligrafy/caligrafy-quill-course/wiki/13-Capstone-Loans) has the `loans` table and
+   the `Loan` model). If you do not have it, run
    `docker compose exec dev-box php caligrafer.php service Loans/LendBook --scope loans:write`. Then make
-   `application/services/Loans/LendBook.php` read (the course's, with the date from the clock):
+   `application/services/Loans/LendBook.php` read as follows. It is the course's capability, with the date from the
+   clock.
     ```php
     <?php
 
@@ -117,9 +118,10 @@ the Docker container (`docker compose exec dev-box php caligrafer.php ...`; with
     }
     ```
 5. **Run it.** `docker compose exec dev-box php caligrafer.php call lend_book book_id=2 borrower=Dan` returns the loan
-   with `"due_on"` 14 days from today (`"2026-11-21"` on 7 November 2026). Run it again: the book is out,
+   with `"due_on"` 14 days from today (`"2026-11-21"` on 7 November 2026). Run it again, and the book is out with
    `{"error": {"code": "conflict", "message": "This book is already lent to Dan"}}`.
-6. **In a test, a fixed clock.** See step 3 of [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App#first):
+6. **In a test, use a fixed clock.** Step 3 of [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App#first)
+   shows the whole test.
     ```php
     $this->fake(Clock::class, new class implements Clock {
         public function today(): DateTimeImmutable
@@ -131,20 +133,20 @@ the Docker container (`docker compose exec dev-box php caligrafer.php ...`; with
     $this->assertSame('2026-11-15', $loan['due_on']);   // 14 days after the fixed today
     ```
 
-**Check:**
+**Check** these points:
 + `call lend_book` works with the binding;
-+ remove `application/config/container.php` for a moment: `call lend_book ...` then says
++ when you remove `application/config/container.php` for a moment, `call lend_book ...` says
   `The container cannot build Clock: it is an interface. Bind it to a class in application/config/container.php`.
   Put it back.
 
 ## Reference
 
 Every capability is built by the container, with what its constructor asks for. A class type in a constructor is
-built the same way, with what its own constructor asks for; a parameter with a default keeps it.
+built the same way, with what its own constructor asks for. A parameter with a default keeps it.
 
 | Method (in `application/config/container.php`) | What it does |
 |---|---|
-| `Container::bind($id, $factory)` | a new object each time; `$factory` is a class name or a function that returns the object |
+| `Container::bind($id, $factory)` | a new object each time, where `$factory` is a class name or a function that returns the object |
 | `Container::singleton($id, $factory)` | one object for the whole request, made the first time it is asked for |
 | `Container::instance($id, $object)` | this object |
 
@@ -155,16 +157,17 @@ Container::singleton(PaymentGateway::class, fn () => new StripeGateway(getenv('P
 
 | Method (anywhere) | What it does |
 |---|---|
-| `Container::get($id)` | the object for `$id`: its instance, its binding, or the class built with what it asks for |
-| `Container::make($class, ['name' => $value])` | a new `$class` (never a shared one), some constructor parameters given by name |
+| `Container::get($id)` | the object for `$id`, which is its instance, its binding, or the class built with what it asks for |
+| `Container::make($class, ['name' => $value])` | a new `$class` (never a shared one), with some constructor parameters given by name |
 | `Container::has($id)` | whether `$id` has a binding or an instance |
 | `Container::reset()` | forgets every binding and instance (the tests do it between tests) |
 
-How a constructor parameter is given: by name from `make()`'s parameters, else by its class or interface type, else
-its default, else `null` when it accepts `null`. The file `application/config/container.php` is read once: by the web
-front controller after `config.php`, by the command line and the tests the first time the container is used.
+A constructor parameter is given by name from `make()`'s parameters, else by its class or interface type, else its
+default, else `null` when it accepts `null`. The file `application/config/container.php` is read once. The web front
+controller reads it after `config.php`, and the command line and the tests read it the first time the container is
+used.
 
-**What it says when it cannot build a class:**
+**When the container cannot build a class**, it says why.
 
 | Cause | Message |
 |---|---|
@@ -173,24 +176,24 @@ front controller after `config.php`, by the command line and the tests the first
 | a class that needs itself | `The container cannot build A: it needs itself (A -> B -> A)` |
 | an abstract class, or a constructor that is not public | `The container cannot build X: it is abstract or its constructor is not public` |
 
-Over REST the call answers 500, over MCP a JSON-RPC `Internal error` (-32603); the audit log records `error  LogicException`.
+Over REST the call answers 500, and over MCP a JSON-RPC `Internal error` (-32603). The audit log records `error  LogicException`.
 
 ## In tests
 
-`$this->fake(Clock::class, $object)` gives `$object` to every class that asks for `Clock`, for this test only: the
+`$this->fake(Clock::class, $object)` gives `$object` to every class that asks for `Clock`, for this test only. The
 container is reset before and after each test, and the bindings of `application/config/container.php` are read
-again first, so the fake replaces them. See [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App#helpers).
+again first, so the fake replaces them. [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App#helpers) has more.
 
 ## Common mistakes
 
-+ **`new` in `handle()`** for something with settings or side effects (a mailer, a payment client): a test cannot
-  replace it. Ask for it in the constructor.
-+ **An interface with no binding**: the capability fails at its first call. Bind it in `application/config/container.php`.
-+ **A binding written in `web.php`**: the command line, the queue and the tests never read `web.php`. Write bindings in
-  `application/config/container.php`.
++ **`new` in `handle()`** for something with settings or side effects, such as a mailer or a payment client. A test
+  cannot replace it, so ask for it in the constructor.
++ **An interface with no binding.** The capability fails at its first call. Bind it in `application/config/container.php`.
++ **A binding written in `web.php`.** The command line, the queue and the tests never read `web.php`, so write bindings
+  in `application/config/container.php`.
 
 ## Related pages
 
-+ [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App): `$this->fake()`
-+ [Build once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#service): capabilities
-+ [Background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs): jobs are capabilities too, built the same way
++ [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) explains `$this->fake()`.
++ [Build once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#service) explains capabilities.
++ [Background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs) are capabilities too, built the same way.

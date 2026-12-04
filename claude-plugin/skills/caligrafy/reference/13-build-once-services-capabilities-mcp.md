@@ -3,13 +3,14 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-**Build once, experience everywhere** is what Caligrafy is for. A feature is written once, as a **capability**: a small
+**Build once, experience everywhere** is what Caligrafy is for. Caligrafy is an open-source framework that bridges the
+server and the client. You write each feature once in PHP, on the server, as a **capability**. A capability is a small
 PHP class (a **service**) that declares its inputs, checks who is asking, does the work and returns data. Every way of
-reaching your application is a **channel** that calls the same capability: your Pug pages (`Route::page`,
-`Route::form`), a REST API, the JavaScript client of your Vue apps, and AI agents over MCP. A rule written once
-behaves the same for a person, a phone, a program and an agent.
+reaching your application is a **channel**, and every channel calls the same capability. The channels are your Pug
+pages (`Route::page`, `Route::form`), a REST API, the JavaScript client of your Vue apps and AI agents over MCP. A rule
+written once therefore behaves the same for a person, a phone, a program and an agent.
 
-**Since 2.26.0**: a write capability declared without a `scope` needs, from a token, the scope named after it (or `*`); a public read-only capability may declare `cache: <seconds>` to be served from the production image's memory ([performance](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment)); and the experimental async server answers the capabilities channel from processes that keep the app in memory (`ASYNC=on`).
+**Since 2.26.0** three things changed. A write capability declared without a `scope` needs, from a token, the scope named after it (or `*`). A public read-only capability may declare `cache: <seconds>` to be served from the production image's memory ([performance](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment)). And the experimental async server answers the capabilities channel from processes that keep the app in memory (`ASYNC=on`).
 
 ## How it fits together
 
@@ -18,48 +19,48 @@ behaves the same for a person, a phone, a program and an agent.
 | Pug pages | `Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book']])`; forms with `Route::form('/books', 'create_book', [...])` | the person who opens the page (signed in, or a visitor) |
 | REST | `Route::capability('POST', '/api/books', 'create_book')`, or every capability under `Route::capabilities('/capabilities')` | a personal access token, or the signed-in user |
 | Vue apps, the Vite SPA, Node | the generated JS client (`php caligrafer.php client`), on `Route::capabilities('/capabilities')` | the signed-in user (session and CSRF token), or a token |
-| AI agents | MCP: `Route::mcp('/mcp')` over HTTP, or `php caligrafer.php mcp` over stdio | a personal access token (stdio: also your own full access) |
+| AI agents | MCP, with `Route::mcp('/mcp')` over HTTP or `php caligrafer.php mcp` over stdio | a personal access token (and over stdio, also your own full access) |
 | The command line, scripts, jobs | `php caligrafer.php call create_book ...`, `Capabilities::call()`, the queue and the scheduler | full access, or a token |
 
-A capability declared `webOnly: true` has one channel instead of all of them: [`Route::action`](#webonly), for what only a
-browser can do.
+A capability declared `webOnly: true` has one channel instead of all of them. That channel is
+[`Route::action`](#webonly), for what only a browser can do.
 
 Every call goes through the same steps, in this order:
 
 1. **Find** the capability (`not_found`, 404).
-2. **Check who calls**: public, or signed in or a token (`unauthenticated`, 401), with the right scope and level
-   (`forbidden`, 403).
+2. **Check who calls.** The capability is public, or the caller is signed in or has a token (`unauthenticated`, 401),
+   with the right scope and level (`forbidden`, 403).
 3. **Keep, filter and validate** the declared inputs (`invalid`, 422, with a message per field).
 4. **Run** `handle()`.
-5. **Audit**: every refusal, and every success of a capability that changes data, is written to the audit log.
+5. **Audit.** Every refusal, and every success of a capability that changes data, is written to the audit log.
 
-**Only capabilities touch models**: pages, forms, REST, agents and the controllers of older code all go through them, so
+**Only capabilities touch models.** Pages, forms, REST, agents and the controllers of older code all go through them, so
 the rules exist once.
 
 ## With Claude
 
-Ask for the feature with the `new-capability` skill of the Claude Code plugin: its name, its scope, and what it does.
+Ask for the feature with the `new-capability` skill of the Claude Code plugin. Give its name, its scope and what it does.
 
 ```text
 /caligrafy-quill:new-capability create_book books:write: add a book (title, published year, summary, author) and return it
 /caligrafy-quill:new-capability delete_book books:write destructive: only administrators (level 1)
 ```
 
-Claude:
-+ runs `php caligrafer.php service <Folder>/<Name> --scope <scope>` and fills
-  `application/services/<Folder>/<Name>.php`: a `description` written for an AI agent, `$rules` for every input,
-  `handle()` with the query builder, `ServiceError` refusals, `readOnly` / `destructive` / `level` / `public`;
-+ adds the channels you need to `application/config/routing/web.php` (`Route::page`, `Route::form`,
-  `Route::capability`, `Route::capabilities`, `Route::mcp`) and runs `php caligrafer.php client` for a Vue app;
-+ creates a token only when an agent or a program needs one, shows it once, and never writes it in a file;
-+ checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`), and
+Claude then does the following:
++ It runs `php caligrafer.php service <Folder>/<Name> --scope <scope>` and fills
+  `application/services/<Folder>/<Name>.php` with a `description` written for an AI agent, `$rules` for every input,
+  `handle()` with the query builder, `ServiceError` refusals, and `readOnly` / `destructive` / `level` / `public`.
++ It adds the channels you need to `application/config/routing/web.php` (`Route::page`, `Route::form`,
+  `Route::capability`, `Route::capabilities`, `Route::mcp`) and runs `php caligrafer.php client` for a Vue app.
++ It creates a token only when an agent or a program needs one, shows it once, and never writes it in a file.
++ It checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`), and
   writes a test in `tests/` (`php caligrafer.php test`).
 
-**Check** before you say OK:
-+ `php caligrafer.php capabilities` lists it with the scope and the flag you expect (`read`, `writes`, `destroys`);
-+ the description says what it does and what it returns;
-+ an invalid input gives a message per field, on the command line, over REST and over MCP alike;
-+ a token without the scope gets `403` over REST, and does not see the tool in MCP `tools/list`;
+**Check** these points before you say OK:
++ `php caligrafer.php capabilities` lists it with the scope and the flag you expect (`read`, `writes`, `destroys`).
++ The description says what it does and what it returns.
++ An invalid input gives a message per field, on the command line, over REST and over MCP alike.
++ A token without the scope gets `403` over REST, and does not see the tool in MCP `tools/list`.
 + `php caligrafer.php audit --capability <name>` shows the calls.
 
 ## By hand
@@ -68,9 +69,9 @@ This builds the Bookshelf capabilities and serves them on every channel. It star
 [Models](https://github.com/caligrafy/caligrafy-quill/wiki/4.-Models), `get_book` of
 [Relationships](https://github.com/caligrafy/caligrafy-quill/wiki/5.-Relationships) and `list_books` of
 [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries#capability). The server is the Docker server of the
-[Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart), at `http://localhost:8080`; run each
-`php caligrafer.php` command in its container, as written (without Docker, drop `docker compose exec dev-box` and use
-your own address).
+[Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart), at `http://localhost:8080`. Run each
+`php caligrafer.php` command in its container, as written. Without Docker, drop `docker compose exec dev-box` and use
+your own address.
 
 ### 1. The framework tables
 
@@ -166,17 +167,17 @@ It is safe to run again. `docker compose exec dev-box php caligrafer.php doctor 
         }
     }
     ```
-    `level: 1`: a signed-in person needs `permissions` 1 or more in the `users` table (an administrator).
-    `destructive: true`: agents ask the user before they call it.
+    With `level: 1`, a signed-in person needs `permissions` 1 or more in the `users` table (an administrator).
+    With `destructive: true`, agents ask the user before they call it.
 4. Run `docker compose exec dev-box php caligrafer.php capabilities`. Among the framework's own capabilities
-   (users, notifications, the queue), it lists:
+   (users, notifications, the queue), it lists these:
     ```text
      create_book                  books:write    writes    Adds a book to the Bookshelf catalog and returns it with its id and its author. The author must already exist: use list_authors to find author_id.
      delete_book                  books:write    destroys  Deletes a book of the catalog for good, with its loans and its tags. Returns the id of the deleted book.
      get_book                     public         read      Returns one book by its id, with its author, its tags and its loans.
      list_books                   public         read      Lists the books of the Bookshelf catalog, sorted by title, 20 per page, ... (cut here)
     ```
-5. Call it from the command line (full access, with the checks and the audit):
+5. Call it from the command line, which has full access and still runs the checks and the audit:
     ```bash
     docker compose exec dev-box php caligrafer.php call create_book '{"title": "The Dispossessed", "published_year": 1974, "author_id": 1}'
     ```
@@ -200,7 +201,7 @@ It is safe to run again. `docker compose exec dev-box php caligrafer.php doctor 
         }
     }
     ```
-    `call create_book title=Dune` answers the field messages:
+    `call create_book title=Dune` answers with the field messages:
     ```json
     {
         "error": {
@@ -223,7 +224,7 @@ In `application/config/routing/web.php`, inside the `try` block and before `Rout
     Route::page('/books', 'Bookshelf/books', ['data' => ['books' => 'list_books']]);
     Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book'], 'notFound' => 'Bookshelf/notfound']);
 ```
-Write the three views. `application/views/Bookshelf/books.pug`:
+Write the three views. The first is `application/views/Bookshelf/books.pug`:
 ```pug
 extends ../default/master/site
 
@@ -282,24 +283,24 @@ block content
     .cq-cta
       a.btn.btn-primary(href=$home . 'books') All books
 ```
-Open `http://localhost:8080/books`: the books, each with its author. `http://localhost:8080/books/3` shows *Kindred*,
-*Octavia E. Butler, 1979*; `/books/99` shows *Not found*, *There is no book #99*, with status 404.
+Open `http://localhost:8080/books` to see the books, each with its author. `http://localhost:8080/books/3` shows
+*Kindred*, *Octavia E. Butler, 1979*, and `/books/99` shows *Not found*, *There is no book #99*, with status 404.
 
 + A page's `data` capabilities must be read-only. They run as the person who opens the page, with the route
   variables (`{id}`) and the query string as inputs, the route variables winning. The view gets plain arrays
   (`$book['title']`), plus `$authorized` and `$user`, and of the query string only the names you list in `query`.
 + A capability that refuses a visitor sends them to sign in (with the authentication module), or answers 403 or 404.
-+ A form posts to a capability:
++ A form posts to a capability, as in
   `Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Added {title}'])`. It calls the
-  capability as the signed-in person; on invalid input it goes back, and the view shows `errors('title')`,
+  capability as the signed-in person. On invalid input it goes back, and the view shows `errors('title')`,
   `old('title')` and `flash('error')`. Sign-in pages come from `Route::auth()`. Both are on
   [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#form) and
   [Authentication](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#routeauth).
 
 ### 4. A personal access token
 
-A program or an agent proves who it is with a **personal access token**: it has a name, **scopes** (what it may do)
-and, optionally, an owner and an expiry, and it can be revoked on its own. Run:
+A program or an agent proves who it is with a **personal access token**. A token has a name, **scopes** (what it may
+do) and, optionally, an owner and an expiry, and it can be revoked on its own. Run:
 ```bash
 docker compose exec dev-box php caligrafer.php token create "Bookshelf agent" --scopes books:read,books:write
 ```
@@ -310,10 +311,11 @@ docker compose exec dev-box php caligrafer.php token create "Bookshelf agent" --
 
  It is shown only now: store it as a secret (Authorization: Bearer <token>).
 ```
-Keep it in your terminal for the next steps: `TOKEN=cq_1_...` (the whole token). Make a second one that can only read,
-to see the refusals: `token create "Reader" --scopes books:read --expires 90` (it prints `..., expires <date in 90 days>`).
+Keep it in your terminal for the next steps as `TOKEN=cq_1_...` (the whole token). Make a second one that can only
+read, to see the refusals, with `token create "Reader" --scopes books:read --expires 90`. It prints
+`..., expires <date in 90 days>`.
 
-`docker compose exec dev-box php caligrafer.php token list` shows them, never their secret:
+`docker compose exec dev-box php caligrafer.php token list` shows them, but never their secret:
 ```text
  #2    active   Reader                         books:read  never used
  #1    active   Bookshelf agent                books:read books:write  never used
@@ -329,8 +331,8 @@ In `web.php`, before `Route::run();`, add:
     Route::capability('POST', '/api/books', 'create_book');
     Route::capability('DELETE', '/api/books/{id}', 'delete_book');
 ```
-The route variables (`{id}`) become inputs. Then run (a `POST` with neither a token nor `Accept: application/json`
-is taken for a form and answers `403` `[ERROR 3000]`):
+The route variables (`{id}`) become inputs. Then run the requests below. A `POST` with neither a token nor
+`Accept: application/json` is taken for a form and answers `403` `[ERROR 3000]`.
 ```bash
 curl -s http://localhost:8080/api/books/3
 # {"data":{"id":3,"title":"Kindred","published_year":1979,...}}            200: get_book is public
@@ -349,17 +351,18 @@ curl -s -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $T
 With the Reader token, the same `POST` answers
 `{"error":{"code":"forbidden","message":"This needs the scope books:write"}}` (403).
 
-+ **Requests**: a JSON body, form fields, or the query string for `GET`. Then the route variables, which win.
-+ **Responses**: `200` with `{"data": ...}`, `201` when a `POST` changes data, or `{"error": {"code", "message",
++ **Requests** carry a JSON body, form fields, or the query string for `GET`. The route variables come on top, and
+  they win.
++ **Responses** are `200` with `{"data": ...}`, `201` when a `POST` changes data, or `{"error": {"code", "message",
   "fields"}}` with 401 (and `WWW-Authenticate: Bearer`), 403, 404, 409 or 422.
-+ **Who calls**: `Authorization: Bearer <token>`, or the session of a signed-in person. A call made with the session
-  that changes data needs the session's CSRF token in an `X-CSRF-Token` header (403 `Missing or invalid CSRF token:
-  send the X-CSRF-Token header` otherwise); the JS client sends it.
++ **The caller** is named by `Authorization: Bearer <token>`, or by the session of a signed-in person. A call made with
+  the session that changes data needs the session's CSRF token in an `X-CSRF-Token` header (otherwise 403 `Missing or
+  invalid CSRF token: send the X-CSRF-Token header`). The JS client sends it.
 
-### 6. AI agents: MCP
+### 6. AI agents over MCP
 
 [MCP](https://modelcontextprotocol.io) (the Model Context Protocol) is how AI agents such as Claude use tools. With
-`Route::mcp('/mcp')` every capability is a tool: its name, its description, its input schema, and hints that say
+`Route::mcp('/mcp')` every capability is a tool, with its name, its description, its input schema, and hints that say
 whether it only reads (`readOnlyHint`) or destroys data (`destructiveHint`). An agent sees only the tools its token
 allows, and its calls go through the same checks, validation and audit as everyone else's.
 
@@ -387,7 +390,7 @@ curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
 ```json
 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"caligrafy-app","title":"caligrafy-app","version":"2.25.0"},"instructions":"Tools are the capabilities of this application that your token allows. Tools marked destructive delete or overwrite data: confirm with the user first."}}
 ```
-(`serverInfo.name` is your `APP_NAME`.) Then the tools:
+`serverInfo.name` is your `APP_NAME`. Then list the tools:
 ```bash
 curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
      -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' http://localhost:8080/mcp
@@ -417,7 +420,7 @@ curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
 A refused call is a tool result with `"isError": true` and the same fields as REST, so the agent can correct itself.
 A successful one has `"isError": false`, the data as JSON in `content[0].text`, and the object in `structuredContent`.
 
-**Connect Claude Code** to the server:
+**Connect Claude Code** to the server with this command:
 ```bash
 claude mcp add --transport http bookshelf http://localhost:8080/mcp --header "Authorization: Bearer cq_..."
 ```
@@ -425,17 +428,17 @@ claude mcp add --transport http bookshelf http://localhost:8080/mcp --header "Au
 ```bash
 claude mcp add bookshelf -- docker compose exec -T dev-box php caligrafer.php mcp
 ```
-Without a token, stdio has full access, like any command you run yourself (it says so on stderr:
-`caligrafer mcp: no token, full local access (set CALIGRAFY_TOKEN to limit it)`). With `CALIGRAFY_TOKEN=cq_...` (or
+Without a token, stdio has full access, like any command you run yourself. It says so on stderr with
+`caligrafer mcp: no token, full local access (set CALIGRAFY_TOKEN to limit it)`. With `CALIGRAFY_TOKEN=cq_...` (or
 `--token cq_...`) it has the rights of that token.
 
-### 7. Vue apps and the Vite SPA: the JS client
+### 7. Vue apps and the Vite SPA with the JS client
 
 In `web.php`, before `Route::run();`, add:
 ```php
     Route::capabilities('/capabilities');   // GET lists, POST /capabilities/{name} calls: the JS client uses it
 ```
-Generate the client: one JavaScript function per capability. Run:
+Generate the client, which holds one JavaScript function per capability. Run:
 ```bash
 docker compose exec dev-box php caligrafer.php client public/js/capabilities.js
 ```
@@ -443,7 +446,7 @@ docker compose exec dev-box php caligrafer.php client public/js/capabilities.js
  public/js/capabilities.js written: 17 capabilities, calls /capabilities (Route::capabilities('/capabilities') in web.php)
  import { createBook, CapabilityError } from './capabilities.js'
 ```
-(For a Vite SPA, write it in `public/<app>/src/capabilities.js`.) Use it in your app:
+For a Vite SPA, write it in `public/<app>/src/capabilities.js`. Then use it in your app:
 ```js
 import { createBook, listBooks, CapabilityError } from './capabilities.js'
 
@@ -455,12 +458,12 @@ try {
   else throw e
 }
 ```
-+ In a page of the application it uses the **session**: the cookie, and the CSRF token it reads once from
++ In a page of the application it uses the **session**, which means the cookie and the CSRF token it reads once from
   `GET /capabilities`. No key is ever in the bundle.
-+ From Node or another site, give it a token: `configure({ baseUrl: 'http://localhost:8080', token: process.env.CALIGRAFY_TOKEN })`.
++ From Node or another site, give it a token with `configure({ baseUrl: 'http://localhost:8080', token: process.env.CALIGRAFY_TOKEN })`.
 + Run `client` again after you add or change a capability.
 
-`GET /capabilities` answers what the caller may call: `{"data": [{"name", "description", "scope", "level", "readOnly",
+`GET /capabilities` answers with what the caller may call, as `{"data": [{"name", "description", "scope", "level", "readOnly",
 "destructive", "public", "input"}, ...], "csrf": "<the session's CSRF token>"}`. `POST /capabilities/get_book` with
 `{"id": 3}` calls `get_book`.
 
@@ -477,14 +480,14 @@ docker compose exec dev-box php caligrafer.php audit --capability create_book --
  2026-11-07 23:18:25  rest  token  2            create_book                  forbidden  This needs the scope books:write
  2026-11-07 23:18:25  rest  guest  -            create_book                  unauthenticated  Sign in or send a personal access token
 ```
-Each row: when, the channel (`web`, `rest`, `mcp`, `cli`), who (`user`, `token`, `key`, `cli`, `guest`, or `schedule`
+Each row gives when the call happened, the channel (`web`, `rest`, `mcp`, `cli`), who called (`user`, `token`, `key`, `cli`, `guest`, or `schedule`
 and `queue` for jobs) and its id, the capability, the outcome and a short note. Inputs are never stored. A read-only
 capability is written only when it is refused.
 
-**Check** the whole chapter:
-+ `capabilities` lists your four capabilities with the right flags;
-+ the same invalid `create_book` gives the same `fields` from `call`, REST and MCP;
-+ the Reader token gets 403 from REST and does not see `create_book` in `tools/list`;
+**Check** the whole chapter with these points:
++ `capabilities` lists your four capabilities with the right flags.
++ The same invalid `create_book` gives the same `fields` from `call`, REST and MCP.
++ The Reader token gets 403 from REST and does not see `create_book` in `tools/list`.
 + `audit` shows the calls of every channel.
 
 ## One look on every device
@@ -507,7 +510,7 @@ $book = $this->call('create_book', ['title' => 'Tehanu', 'published_year' => 199
 $this->assertCapabilityFails('unauthenticated', 'create_book', ['title' => 'Tehanu'], 'guest');
 $answer = $this->action('open_author_books', ['author_id' => 3])->describe();   // a web-only capability: what it answers
 ```
-Run them with `php caligrafer.php test`: [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App).
+Run them with `php caligrafer.php test`, as [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) explains.
 A capability asks for what it uses in its constructor ([Dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection)),
 and can run later as a [background job](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs) or on a
 [schedule](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs).
@@ -518,32 +521,32 @@ and can run later as a [background job](https://github.com/caligrafy/caligrafy-q
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
-| `name` | (required) | snake_case, letters, digits and `_`, starting with a letter, at most 64 characters; unique in the application. How every channel calls it |
-| `description` | `''` | one or two sentences: what it does and what it returns. Agents read it to choose the tool |
-| `scope` | `''` | the scope a token needs, `resource:action` (`books:write`). `''`: any token |
-| `level` | `0` | the minimum `permissions` of the user (signed in, or the owner of the token). `0`: anyone signed in |
-| `readOnly` | `false` | it changes nothing: not audited when it succeeds; can be page data and a download; `readOnlyHint` for agents |
-| `destructive` | `false` | it deletes or overwrites data: `destructiveHint`, agents ask the user first |
+| `name` | (required) | snake_case, letters, digits and `_`, starting with a letter, at most 64 characters, and unique in the application. Every channel calls it by this name |
+| `description` | `''` | one or two sentences that say what it does and what it returns. Agents read it to choose the tool |
+| `scope` | `''` | the scope a token needs, `resource:action` (`books:write`). `''` means any token |
+| `level` | `0` | the minimum `permissions` of the user (signed in, or the owner of the token). `0` means anyone signed in |
+| `readOnly` | `false` | it changes nothing. It is not audited when it succeeds, it can be page data and a download, and agents see `readOnlyHint` |
+| `destructive` | `false` | it deletes or overwrites data. Agents see `destructiveHint` and ask the user first |
 | `public` | `false` | anyone may call it, without signing in or a token |
 | `mcp` | `true` | `false` keeps it out of MCP (a capability only a browser can use). REST still reaches it |
-| `webOnly` | `false` | `true` (2.21.0): [`Route::action`](#webonly) reaches it, nothing else |
-| `async` | `false` | `true` (2.23.0): a slow capability; [Snap](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks) runs it in the background as a Track card: Task. Other channels call it as before |
+| `webOnly` | `false` | with `true` (2.21.0), [`Route::action`](#webonly) reaches it and nothing else does |
+| `async` | `false` | `true` (2.23.0) marks a slow capability. [Snap](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks) runs it in the background as a Track card: Task. Other channels call it as before |
 
 `php caligrafer.php service <Folder>/<Name> [--scope <scope>] [--read-only]` writes the class in
 `application/services/<Folder>/<Name>.php`, the name in snake_case (`CreateBook` -> `create_book`). Without
-`--scope` it writes `scope: ''` (G76). There is no `--destructive`: write `destructive: true` yourself.
+`--scope` it writes `scope: ''` (G76). There is no `--destructive`, so write `destructive: true` yourself.
 
 ### The class
 
 | Part | Meaning |
 | --- | --- |
-| `public $rules` | input => [validation rules](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation). **Only these inputs reach `handle()`**: an input with no rule is listed with `''` |
+| `public $rules` | input => [validation rules](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation). **Only these inputs reach `handle()`**, so an input with no rule is listed with `''` |
 | `public $filters` | input => filters applied before validation (`trim`) |
 | `public $descriptions` | input => what it is, for the schema agents and clients see |
-| `handle(array $input, Context $context)` | does the work and returns data: an array, a model, a list of models, a value (models become arrays of their columns) |
+| `handle(array $input, Context $context)` | does the work and returns data, which can be an array, a model, a list of models or a value (models become arrays of their columns) |
 | `__construct(...)` | what it uses, given by the [container](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection) |
 
-A service does not render a view, redirect, print, or read the request or the session: the channel does that. A
+A service does not render a view, redirect, print, or read the request or the session, because the channel does that. A
 web-only capability is the one exception, [below](#webonly).
 
 `$this->capability($name, $input, $context)` (2.21.0) calls another capability as the same person, with its checks, its
@@ -555,15 +558,15 @@ validation and its audit, and throws its `ServiceError`.
 #[Capability(name: 'open_author_books', description: 'Opens the books of an author.', readOnly: true, public: true, webOnly: true)]
 ```
 
-For a request that belongs to the browser: a sign-in between two sites, a page that chooses where to go, a gate, a payment
-page. A capability declared `webOnly: true` keeps its `public`, `scope` and `level` checks, its validation and its audit,
+A web-only capability serves a request that belongs to the browser, such as a sign-in between two sites, a page that
+chooses where to go, a gate or a payment page. A capability declared `webOnly: true` keeps its `public`, `scope` and `level` checks, its validation and its audit,
 and may also return a `Caligrafy\Web` (`Web::view`, `Web::redirect`, `Web::json`, `Web::text`), read `session()` and
-`request()`, sign people in, and change data on a `GET`. A JSON call to it needs the page's `X-CSRF-Token` or a token that grants `*`, signed in or not (2.21.1), and its route variables win over the query string (2.21.2). In exchange, **`Route::action` is the only way to it**: REST, MCP, the
+`request()`, sign people in, and change data on a `GET`. A JSON call to it needs the page's `X-CSRF-Token` or a token that grants `*`, signed in or not (2.21.1), and its route variables win over the query string (2.21.2). In exchange, **`Route::action` is the only way to it**. REST, MCP, the
 JS client, `php caligrafer.php call`, `Route::page`, `Route::form` and a controller's `$this->call()` answer `not_found`, and it
-is not listed in `GET /capabilities`, MCP or `php caligrafer.php capabilities`. A `service` command has no flag for it: add
-`webOnly: true` to the attribute. Everything: [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly).
+is not listed in `GET /capabilities`, MCP or `php caligrafer.php capabilities`. A `service` command has no flag for it, so add
+`webOnly: true` to the attribute. [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly) covers everything about it.
 
-**From the rules to the input schema** (what MCP and `GET /capabilities` show):
+**From the rules to the input schema.** MCP and `GET /capabilities` show a schema built from the rules:
 
 | Rule | Schema |
 | --- | --- |
@@ -573,9 +576,9 @@ is not listed in `GET /capabilities`, MCP or `php caligrafer.php capabilities`. 
 | `max_len,N`, `min_len,N`, `exact_len,N` | `maxLength`, `minLength` |
 | `min_numeric,N`, `max_numeric,N` | `minimum`, `maximum` (`current_year` is this year) |
 | `contains_list,a;b` | `"enum": ["a", "b"]` |
-| `file` | `"description": "The URL or the path of a file"` (web pages and REST upload the file: [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#files)) |
+| `file` | `"description": "The URL or the path of a file"` (web pages and REST upload the file, see [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#files)) |
 
-### Refusals: `ServiceError`
+### Refusals with `ServiceError`
 
 | Throw | Code | Status | When |
 | --- | --- | --- | --- |
@@ -585,9 +588,9 @@ is not listed in `GET /capabilities`, MCP or `php caligrafer.php capabilities`. 
 | `ServiceError::notFound('There is no book #12')` | `not_found` | 404 | the thing does not exist |
 | `ServiceError::conflict('This book is already lent to Ana')` | `conflict` | 409 | it clashes with the current state |
 
-`$e->kind`, `$e->fields`, `$e->status()`, `$e->toArray()` (`{"error": {"code", "message", "fields"}}`).
+A caught error offers `$e->kind`, `$e->fields`, `$e->status()` and `$e->toArray()` (`{"error": {"code", "message", "fields"}}`).
 
-### `Context`: who calls
+### `Context` says who calls
 
 | Member | Meaning |
 | --- | --- |
@@ -597,36 +600,36 @@ is not listed in `GET /capabilities`, MCP or `php caligrafer.php capabilities`. 
 | `$context->allows('books:write', 1)` | whether this caller has that scope and level |
 | `$context->userId()`, `$context->level()` | the user's id, and `permissions` (0 without a user) |
 | `$context->authenticated()` | anyone but a guest |
-| `$context->actorType()`, `$context->actorId()` | who acts: `user`, `token`, `key`, `cli`, `guest`, or the system of a job or an event (`schedule`, `queue`, `webhook`), and its id. A capability only a webhook, the scheduler or the queue may run refuses every other `actorType()` |
+| `$context->actorType()`, `$context->actorId()` | who acts (`user`, `token`, `key`, `cli`, `guest`, or the system of a job or an event (`schedule`, `queue`, `webhook`)) and its id. A capability only a webhook, the scheduler or the queue may run refuses every other `actorType()` |
 
-**Scopes and levels** (`allows()`): the command line and the legacy key pass everything. A signed-in person needs
-`permissions >= level` (no scopes). A token needs the scope (exact, `books:*` or `*`); when it has an owner
-(`--user <id>`), the owner needs the level too. A token **without an owner** is limited by its scopes only: the level
+**Scopes and levels** (`allows()`) work like this. The command line and the legacy key pass everything. A signed-in person needs
+`permissions >= level` (no scopes). A token needs the scope (exact, `books:*` or `*`), and when it has an owner
+(`--user <id>`), the owner needs the level too. A token **without an owner** is limited by its scopes only. The level
 does not apply to it, so give it destructive scopes with care (G53).
 
 ### Tokens
 
 | Command | What it does |
 | --- | --- |
-| `php caligrafer.php token create "<name>" --scopes a:read,b:write [--user <id>] [--expires <days>]` | creates it and prints it once (`cq_<id>_<40 hex>`); only its SHA-256 hash is kept, in `caligrafy_tokens` |
+| `php caligrafer.php token create "<name>" --scopes a:read,b:write [--user <id>] [--expires <days>]` | creates it and prints it once (`cq_<id>_<40 hex>`). Only its SHA-256 hash is kept, in `caligrafy_tokens` |
 | `php caligrafer.php token list` | `#<id> active/revoked/expired <name> <scopes> [user <id>] last used <when>/never used` |
-| `php caligrafer.php token revoke <id>` | `Token #2 revoked`; the number alone (`revoke #2` revokes nothing, G77) |
+| `php caligrafer.php token revoke <id>` | `Token #2 revoked`. Give the number alone (`revoke #2` revokes nothing, G77) |
 
-A revoked, expired or unknown token is a visitor: `401`. From PHP: `Caligrafy\Tokens::create($name, $scopes, $userId,
-time() + 86400 * 90)` returns `['id', 'token']`. An application online has no shell: give signed-in people a page
+A revoked, expired or unknown token is a visitor and gets `401`. From PHP, `Caligrafy\Tokens::create($name, $scopes, $userId,
+time() + 86400 * 90)` returns `['id', 'token']`. An application online has no shell, so give signed-in people a page
 that creates their token (G79).
 
 ### MCP over HTTP
 
-+ `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON: `initialize`, `ping`,
-  `tools/list`, `tools/call`. A notification (no `id`) gets `202` and no body. `GET` and `DELETE` answer `405`.
-+ Protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` (another request gets the first).
-+ Personal access tokens only: without one, `401` with `WWW-Authenticate: Bearer error="invalid_token"` and the
++ It takes `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON. The methods are
+  `initialize`, `ping`, `tools/list` and `tools/call`. A notification (no `id`) gets `202` and no body. `GET` and `DELETE` answer `405`.
++ It speaks the protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05` (another request gets the first).
++ It takes personal access tokens only. Without one, it answers `401` with `WWW-Authenticate: Bearer error="invalid_token"` and the
   JSON-RPC body `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer
-  <personal access token>"}}`, whatever the headers (2.19.1: before, a post with no token and no
-  `Accept: application/json` was taken for a form and answered `403` `[ERROR 3000]`). The session is never used there.
+  <personal access token>"}}`, whatever the headers. This is so since 2.19.1, and before it a post with no token and no
+  `Accept: application/json` was taken for a form and answered `403` `[ERROR 3000]`. The session is never used there.
 + A browser request from another site (`Origin` header) is refused with `403 Origin not allowed`. To allow a
-  browser-based client, list its origin in `.env`: `MCP_ALLOWED_ORIGINS=https://inspector.example`.
+  browser-based client, list its origin in `.env`, as in `MCP_ALLOWED_ORIGINS=https://inspector.example`.
 + A tool the token cannot see, or one that does not exist, answers `{"error": {"code": -32602, "message": "Unknown tool: create_book"}}`.
 
 ### Commands
@@ -634,8 +637,8 @@ that creates their token (G79).
 | Command | What it does |
 | --- | --- |
 | `php caligrafer.php platform install` | the framework tables (tokens, audit, jobs, cache, migrations, notifications) |
-| `php caligrafer.php capabilities [--json \| --markdown]` | the capabilities: a table, with the input schemas, or Markdown for your documentation |
-| `php caligrafer.php call <name> ['{"key": "value"}' \| key=value ...] [--token <token>] [--guest]` | calls one, prints `{"data"}` or `{"error"}` (exit 1) |
+| `php caligrafer.php capabilities [--json \| --markdown]` | the capabilities, as a table, with the input schemas, or as Markdown for your documentation |
+| `php caligrafer.php call <name> ['{"key": "value"}' \| key=value ...] [--token <token>] [--guest]` | calls one and prints `{"data"}` or `{"error"}` (exit 1) |
 | `php caligrafer.php client [<file>] [--prefix /capabilities]` | the JS client (default `public/js/capabilities.js`) |
 | `php caligrafer.php mcp [--token <token>]` | MCP over stdio |
 | `php caligrafer.php audit [--capability <name>] [--limit <n>]` | the latest calls, 50 by default |
@@ -644,40 +647,40 @@ All of them are on [Caligrafer](https://github.com/caligrafy/caligrafy-quill/wik
 
 ## Other ways
 
-+ **A controller** [`Route::form`, `Route::page`, `Route::action`]: a controller you keep calls the capability as the
++ **A controller** [`Route::form`, `Route::page`, `Route::action`]. A controller you keep calls the capability as the
   signed-in person with `$this->call('create_book')`, the inputs being the posted fields and the route variables. New code
-  does not need one: [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers) shows how to move it.
-+ **A script** [`php caligrafer.php call`]: `Caligrafy\Capabilities::call('get_book', ['id' => 3], Caligrafy\Context::cli())`
-  (with the checks and the audit), or `Caligrafy\Container::make(GetBook::class)->run(['id' => 3])` (validation only:
-  no checks, no audit; it returns the model).
-+ **The legacy API key** [tokens]: keys made with `generatekeys` and `generateapikey` all encrypt the same `APP_KEY`:
+  does not need one, and [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers) shows how to move it.
++ **A script** [`php caligrafer.php call`]. Use `Caligrafy\Capabilities::call('get_book', ['id' => 3], Caligrafy\Context::cli())`
+  (with the checks and the audit), or `Caligrafy\Container::make(GetBook::class)->run(['id' => 3])` (validation only,
+  with no checks and no audit, and it returns the model).
++ **The legacy API key** [tokens]. Keys made with `generatekeys` and `generateapikey` all encrypt the same `APP_KEY`, so
   each one gives full access, and none can be revoked without changing `APP_KEY`. They keep working for old programs
   (`Authorization: Bearer <key>` on REST, never on MCP). Once your programs use tokens, set `LEGACY_API_KEY=false` in
-  `.env`; `doctor` reminds you while they are allowed. `Route::action` and controller routes accept JSON calls with a
-  token that has the scope `*`. Never put a token or a key in a page or a Vue bundle: browser code uses the session.
+  `.env`. `doctor` reminds you while they are allowed. `Route::action` and controller routes accept JSON calls with a
+  token that has the scope `*`. Never put a token or a key in a page or a Vue bundle, because browser code uses the session.
 
 ## Common mistakes
 
-+ **An input with no rule** (G52): it never reaches `handle()`. List it in `$rules`, with `''` when it has no rule.
-+ **`service` without `--scope`** (G76): `scope: ''` lets any token call it.
-+ **A write over the session without `X-CSRF-Token`** (G54): 403. Use the JS client, or send the `csrf` of `GET /capabilities`.
-+ **A capability that is not read-only as page data** (G83): refused. Pages show read-only capabilities; forms use `Route::form`.
-+ **`webOnly: true` on a feature agents or programs need** (G143): they get "There is no capability". Keep the work in a plain
++ **An input with no rule** (G52). It never reaches `handle()`. List it in `$rules`, with `''` when it has no rule.
++ **`service` without `--scope`** (G76). `scope: ''` lets any token call it.
++ **A write over the session without `X-CSRF-Token`** (G54). It gets 403. Use the JS client, or send the `csrf` of `GET /capabilities`.
++ **A capability that is not read-only as page data** (G83). It is refused. Pages show read-only capabilities, and forms use `Route::form`.
++ **`webOnly: true` on a feature agents or programs need** (G143). They get "There is no capability". Keep the work in a plain
   capability and let the web-only one call it with `$this->capability()`.
-+ **Sending the legacy key to MCP** (G56): 401. MCP takes tokens only.
-+ **Trusting the level with an application token** (G53): a token without `--user` passes any level. Create agent
++ **Sending the legacy key to MCP** (G56). It gets 401, because MCP takes tokens only.
++ **Trusting the level with an application token** (G53). A token without `--user` passes any level. Create agent
   tokens with `--user <id>` when the level matters.
-+ **Using `register_user` over REST or MCP** (G81): refused; sign-up is the sign-up page.
-+ **Forgetting `php caligrafer.php client` after a change**: the Vue app calls the old functions.
++ **Using `register_user` over REST or MCP** (G81). It is refused, because sign-up happens on the sign-up page.
++ **Forgetting `php caligrafer.php client` after a change.** The Vue app calls the old functions.
 
 ## Related pages
 
-+ [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability): the short tour
-+ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes): `Route::form`, `Route::auth`, `Route::download`, `Route::webhook`
-+ [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) and [Relationships](https://github.com/caligrafy/caligrafy-quill/wiki/5.-Relationships): reading data in `handle()`
-+ [Validation](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation): the rules of `$rules`
-+ [Authentication](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication): users, levels, tokens for agents
++ [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability) gives the short tour
++ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) covers `Route::form`, `Route::auth`, `Route::download` and `Route::webhook`
++ [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) and [Relationships](https://github.com/caligrafy/caligrafy-quill/wiki/5.-Relationships) show how to read data in `handle()`
++ [Validation](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation) lists the rules of `$rules`
++ [Authentication](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication) covers users, levels and tokens for agents
 + [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App), [Dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection), [Caching](https://github.com/caligrafy/caligrafy-quill/wiki/Caching)
-+ [Caligrafer](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer): every command
++ [Caligrafer](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer) lists every command
 
 >[Next Section: Claude Code Plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin)

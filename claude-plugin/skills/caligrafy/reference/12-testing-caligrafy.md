@@ -3,7 +3,7 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-This page is for contributors to Caligrafy Quill: how the framework is tested, how to run all or part of the tests, how to add a test, and how a release is prepared. You do not need any of it to build an application with Caligrafy. How the framework itself is built (the request lifecycle, capabilities, the `Context`, the design decisions) is in [ARCHITECTURE.md](https://github.com/caligrafy/caligrafy-quill/blob/master/ARCHITECTURE.md).
+This page is for contributors to Caligrafy Quill, the open-source framework itself. It explains how the framework is tested, how to run all or part of the tests, how to add a test and how a release is prepared. You do not need any of it to build an application with Caligrafy. How the framework itself is built (the request lifecycle, capabilities, the `Context`, the design decisions) is described in [ARCHITECTURE.md](https://github.com/caligrafy/caligrafy-quill/blob/master/ARCHITECTURE.md).
 
 Run every command from the root of a **clean checkout of the framework** (`git clone https://github.com/caligrafy/caligrafy-quill.git`), not from one of your projects.
 
@@ -27,23 +27,23 @@ composer install
 ./qa/run.sh --keep     # leaves the stack and the generated files in place, for debugging
 ```
 
-`qa/run.sh` starts its own Docker stack (`qa/docker-compose.yml`, compose project `quillqa`): the web server built from `docker/Dockerfile` (stage `dev-php`, with the checkout mounted into it) on the first free port from `8090`, MySQL 8.4 on the first free port from `3316`, and Stripe's official mock (`stripe/stripe-mock`). The ports never clash with your development server (`8080`, `3306`); set them with `QA_WEB_PORT` and `QA_DB_PORT`. No API key is needed: OpenAI, Groq and the other Agent providers, Coinbase, Watson and SMTP are replaced by small mock servers from `qa/fixtures`.
+`qa/run.sh` starts its own Docker stack (`qa/docker-compose.yml`, compose project `quillqa`). The stack holds the web server built from `docker/Dockerfile` (stage `dev-php`, with the checkout mounted into it) on the first free port from `8090`, MySQL 8.4 on the first free port from `3316`, and Stripe's official mock (`stripe/stripe-mock`). The ports never clash with your development server (`8080`, `3306`), and you can set them with `QA_WEB_PORT` and `QA_DB_PORT`. No API key is needed, because OpenAI, Groq and the other Agent providers, Coinbase, Watson and SMTP are replaced by small mock servers from `qa/fixtures`.
 
-Before the phases, it generates what a project needs and removes it at the end: a `.env` from `framework/settings/.env.example` (marked `# QA-GENERATED`, with `DB_HOST=mysql` and the database `quillqa`), an `application` folder copied from the templates (marked with `application/.qa-generated`) plus the fixtures of `qa/fixtures/application` and `qa/fixtures/facelogin`, the QA routes added to `web.php` (with every commented route of the template turned on, and the 2.19 declarative routes), the client apps `public/qaapp`, `public/qabot`, `public/qafacedetect` and `public/qafacelogin`, and the tables of `models/Auth/create_db.sql`, `qa/fixtures/books.sql`, the face login fixture and `platform install`. Inside the web container it also serves the Watson mock (port `8769`) and the push service mock (port `8770`).
+Before the phases, it generates what a project needs, and it removes all of it at the end. It generates a `.env` from `framework/settings/.env.example` (marked `# QA-GENERATED`, with `DB_HOST=mysql` and the database `quillqa`), an `application` folder copied from the templates (marked with `application/.qa-generated`) plus the fixtures of `qa/fixtures/application` and `qa/fixtures/facelogin`, the QA routes added to `web.php` (with every commented route of the template turned on, and the 2.19 declarative routes), the client apps `public/qaapp`, `public/qabot`, `public/qafacedetect` and `public/qafacelogin`, and the tables of `models/Auth/create_db.sql`, `qa/fixtures/books.sql`, the face login fixture and `platform install`. Inside the web container it also serves the Watson mock (port `8769`) and the push service mock (port `8770`).
 
-> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present: move them aside or use a clean checkout. Note that every Caligrafer command except `version` and `doctor` creates `.env` from the template when it is missing: delete that copy before you run the suite.
+> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present. Move them aside or use a clean checkout. Every Caligrafer command except `version` and `doctor` creates `.env` from the template when it is missing, so delete that copy before you run the suite.
 
 ### Phases
 
 | Phase | Runs | Covers |
 | - | - | - |
-| Database scripts | `mysql` in the `mysql` container | `models/Auth/create_db.sql` can be run again without deleting users; `platform install` can be run again |
+| Database scripts | `mysql` in the `mysql` container | `models/Auth/create_db.sql` can be run again without deleting users, and `platform install` can be run again |
 | Framework tests | `qa/tests/cli_tests.php` in the web container | Models (CRUD with falsy values, SQL injection, relationships and pivots), validation, the database connection, helpers, OpenAI request building, the Assistant on the Responses and Conversations APIs, Stripe against stripe-mock, Coinbase Business with real JWT signatures, the Groq Agent and the other Agent providers, Watson |
 | Unit tests | `vendor/bin/phpunit --colors=never --do-not-cache-result` in the web container | The PHPUnit tests of `qa/unit` (see [below](#unit)) |
-| HTTP tests | `qa/tests/http_tests.php` on the host, against `http://localhost:8090` (or the next free port) | The front controller, the web app manifest and service worker, server files that must not be served, client apps (`?app=`), CSRF and API access, the REST API example of the wiki, uploads, the authentication module, the AI controller, face login with liveness and passkeys, the [declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) (2.19.0: `Route::auth`, `Route::form`, file inputs, `Route::webhook`, `Route::download`; 2.19.1: the `POST /logout` form), MCP without a token (`401`, 2.19.1), `backups/` denied (2.19.1), HTTP status codes |
-| Doctor tests | `qa/tests/doctor_tests.sh` | `php caligrafer.php doctor` against the mocks: good and wrong keys, unknown models, leading spaces, DNS errors, Agent providers, masked secrets |
-| FileInfo hosts | `qa/run.sh` itself | The `.htaccess` rules on a host that only allows `AllowOverride FileInfo`: pages still load, server files and uploaded scripts answer `403`, `sw.js` keeps `Service-Worker-Allowed` and the manifest its type |
-| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`; since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin |
+| HTTP tests | `qa/tests/http_tests.php` on the host, against `http://localhost:8090` (or the next free port) | The front controller, the web app manifest and service worker, server files that must not be served, client apps (`?app=`), CSRF and API access, the REST API example of the wiki, uploads, the authentication module, the AI controller, face login with liveness and passkeys, the [declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) (`Route::auth`, `Route::form`, file inputs, `Route::webhook` and `Route::download` in 2.19.0, the `POST /logout` form in 2.19.1), MCP without a token (`401`, 2.19.1), `backups/` denied (2.19.1), HTTP status codes |
+| Doctor tests | `qa/tests/doctor_tests.sh` | `php caligrafer.php doctor` against the mocks, with good and wrong keys, unknown models, leading spaces, DNS errors, Agent providers, masked secrets |
+| FileInfo hosts | `qa/run.sh` itself | The `.htaccess` rules on a host that only allows `AllowOverride FileInfo`. Pages still load, server files and uploaded scripts answer `403`, `sw.js` keeps `Service-Worker-Allowed` and the manifest its type |
+| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`, and since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin |
 
 The suite exits with `0` when every phase passes. Each check prints `PASS` or `FAIL` with the reason.
 
@@ -52,9 +52,9 @@ The suite exits with `0` when every phase passes. Each check prints `PASS` or `F
 | To run | Command |
 | - | - |
 | The unit tests only | `vendor/bin/phpunit` (no Docker) |
-| The tooling tests only | `sh qa/tests/tooling_tests.sh` (no Docker; add `QA_SKIP_SPA=1` to skip the Vue SPA build, which needs npm and the network). It ends with `<n> passed, <n> failed` |
+| The tooling tests only | `sh qa/tests/tooling_tests.sh` (no Docker). Add `QA_SKIP_SPA=1` to skip the Vue SPA build, which needs npm and the network. It ends with `<n> passed, <n> failed` |
 | The liveness and passkey client tests | `node qa/tests/liveness_tests.js` |
-| A phase that needs the stack | `./qa/run.sh --keep` once, then for example `docker compose -f qa/docker-compose.yml exec -T web php qa/tests/cli_tests.php` or `php qa/tests/http_tests.php`; clean up with `docker compose -f qa/docker-compose.yml down -v` and remove the generated files |
+| A phase that needs the stack | `./qa/run.sh --keep` once, then for example `docker compose -f qa/docker-compose.yml exec -T web php qa/tests/cli_tests.php` or `php qa/tests/http_tests.php`. Clean up with `docker compose -f qa/docker-compose.yml down -v` and remove the generated files |
 
 ### Options
 
@@ -63,11 +63,11 @@ The suite exits with `0` when every phase passes. Each check prints `PASS` or `F
 | `QA_WIKI=<wiki clone>` | The tooling phase also checks that the wiki mirrors of the Claude plugin are up to date with that clone (`sync-wiki.py --check`). Without it, the check is skipped |
 | `QA_NO_BUILD=1` | Reuses the existing `quillqa-web` image instead of rebuilding it. Use it on networks where the image build fails |
 | `QA_SKIP_SPA=1` | Skips the Vue SPA build of the tooling phase |
-| `QA_WEB_PORT`, `QA_DB_PORT` | Ports of the stack (default: the first free ports from `8090` and `3316`) |
+| `QA_WEB_PORT`, `QA_DB_PORT` | Ports of the stack (by default the first free ports from `8090` and `3316`) |
 
 The tooling phase runs `claude plugin validate` only when the `claude` command is installed, and then also checks that Claude Code runs the plugin version of the checkout.
 
-For example, before a release:
+For example, run this before a release:
 ```bash
 git clone https://github.com/caligrafy/caligrafy-quill.wiki.git ../caligrafy-quill.wiki
 QA_WIKI=../caligrafy-quill.wiki ./qa/run.sh
@@ -75,7 +75,7 @@ QA_WIKI=../caligrafy-quill.wiki ./qa/run.sh
 
 ### One stack at a time
 
-The stack always has the same compose project name (`quillqa`) and ports, and the suite writes `.env`, `application` and the `public/qa*` apps into the checkout. Two runs at the same time, even from two checkouts, share the same containers: one run tears down the stack of the other. Check that no QA stack is running before you start one:
+The stack always has the same compose project name (`quillqa`) and ports, and the suite writes `.env`, `application` and the `public/qa*` apps into the checkout. Two runs at the same time, even from two checkouts, share the same containers, so one run tears down the stack of the other. Check that no QA stack is running before you start one:
 ```bash
 docker ps --filter name=quillqa
 ```
@@ -84,8 +84,8 @@ docker ps --filter name=quillqa
 
 On some slow or proxied networks, `apt-get install` in `docker/Dockerfile` grows to several GB while it retries and the build is killed ("Killed", "cannot allocate memory"). Give Docker more memory, close other containers, or build on another network. Once a `quillqa-web` image exists, run the suite with `QA_NO_BUILD=1 ./qa/run.sh`.
 
-### Build once: the cross-channel tests
-The HTTP phase proves that one capability behaves the same on every channel, with the Bookshelf capabilities of `qa/fixtures/application/services/Books`: a book created on a web page (`BookPageController`, `Controller::call()`) is the same through REST (`Route::capability`), the generic endpoint, MCP over HTTP and stdio, and the generated JS client run in Node; invalid input gets the same field errors everywhere; a token without the scope, or an owner without the level, is refused on REST and MCP alike; and the audit log names each channel. Tokens are created with `php caligrafer.php token create` inside the web container, like a user would.
+### Build once and the cross-channel tests
+The HTTP phase proves that one capability behaves the same on every channel, with the Bookshelf capabilities of `qa/fixtures/application/services/Books`. A book created on a web page (`BookPageController`, `Controller::call()`) is the same through REST (`Route::capability`), the generic endpoint, MCP over HTTP and stdio, and the generated JS client run in Node. Invalid input gets the same field errors everywhere. A token without the scope, or an owner without the level, is refused on REST and MCP alike. The audit log names each channel. Tokens are created with `php caligrafer.php token create` inside the web container, like a user would.
 
 ## Unit tests (PHPUnit)
 
@@ -96,7 +96,7 @@ vendor/bin/phpunit qa/unit/RouteTest.php       # one file
 vendor/bin/phpunit --filter testBase64Url      # one test
 ```
 
-The configuration is `phpunit.xml.dist`: test suite `unit` (the folder `qa/unit`), bootstrap `qa/unit/bootstrap.php`, and warnings or risky tests make the run fail.
+The configuration is `phpunit.xml.dist`. It sets the test suite `unit` (the folder `qa/unit`) and the bootstrap `qa/unit/bootstrap.php`, and warnings or risky tests make the run fail.
 
 ### What each test file covers
 
@@ -136,24 +136,24 @@ The configuration is `phpunit.xml.dist`: test suite `unit` (the folder `qa/unit`
 
 ### How the bootstrap loads the framework
 
-The unit tests run without a web server, a database or a `.env`. `qa/unit/bootstrap.php` does only what the tested classes need:
+The unit tests run without a web server, a database or a `.env`. `qa/unit/bootstrap.php` does only what the tested classes need, in this order:
 
 1. defines a test `APP_KEY` (constant and environment variable),
 2. requires `vendor/autoload.php` and `framework/helpers/corehelpers.php`,
-3. requires the core classes and interfaces under test one by one (the list is in `qa/unit/bootstrap.php`: `Errors`, `Route`, `Request`, `Model`... `ClassMap`, `View`, `Migrations`, `Container`, `Cache`, `Query`, `Form`, `Uploads`, `AuthRoutes`, `Webhook`, `Download`..., `Rest`, `Mcp/Server`, `Mcp/Http`, `Client` and `framework/database/Database.php`, with `DB_ACTIVATE=false`: the query tests give `Database::useConnection()` an in-memory SQLite),
-4. requires the fixtures of `qa/unit/fixtures`: test controllers in the global, `Shop` and `Caligrafy\Controllers` namespaces, `QaSoftAuthenticator`, a software WebAuthn authenticator (EC P-256, "none" attestation) also used by the HTTP tests, the test capabilities of `services.php`, and `query.php` (an executor that records the queries of the query builder, and test models).
+3. requires the core classes and interfaces under test one by one (the list in `qa/unit/bootstrap.php` holds `Errors`, `Route`, `Request`, `Model`... `ClassMap`, `View`, `Migrations`, `Container`, `Cache`, `Query`, `Form`, `Uploads`, `AuthRoutes`, `Webhook`, `Download`..., `Rest`, `Mcp/Server`, `Mcp/Http`, `Client` and `framework/database/Database.php`, with `DB_ACTIVATE=false`, and the query tests give `Database::useConnection()` an in-memory SQLite),
+4. requires the fixtures of `qa/unit/fixtures`, which are test controllers in the global, `Shop` and `Caligrafy\Controllers` namespaces, `QaSoftAuthenticator`, a software WebAuthn authenticator (EC P-256, "none" attestation) also used by the HTTP tests, the test capabilities of `services.php`, and `query.php` (an executor that records the queries of the query builder, and test models).
 
-It never calls `Framework::init()`: no route is dispatched. Classes whose constructor needs the live request or the database are built without their constructor (`ReflectionClass::newInstanceWithoutConstructor()`), and the tests set the properties they need. `Passkey` keeps its credentials in memory by overriding its 4 storage methods. Tests that need files (`UpgraderTest`, `DoctorWebAppTest`) create a temporary project and delete it in `tearDown()`.
+It never calls `Framework::init()`, so no route is dispatched. Classes whose constructor needs the live request or the database are built without their constructor (`ReflectionClass::newInstanceWithoutConstructor()`), and the tests set the properties they need. `Passkey` keeps its credentials in memory by overriding its 4 storage methods. Tests that need files (`UpgraderTest`, `DoctorWebAppTest`) create a temporary project and delete it in `tearDown()`.
 
 ### Why `qa/unit` and not `tests/`
 
-`tests/` belongs to the applications: since 2.18.0 it holds an app's own tests (`php caligrafer.php test`, [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App)), and projects keep it when they update. The framework's unit tests therefore live in `qa/unit`, which the framework never loads (and which `.htaccess` denies to browsers). Before 2.18.0 the framework also loaded every PHP file of `tests/` on every request.
+`tests/` belongs to the applications. Since 2.18.0 it holds an app's own tests (`php caligrafer.php test`, [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App)), and projects keep it when they update. The framework's unit tests therefore live in `qa/unit`, which the framework never loads (and which `.htaccess` denies to browsers). Before 2.18.0 the framework also loaded every PHP file of `tests/` on every request.
 
 ### Adding a unit test
 
 1. Create `qa/unit/<Something>Test.php` with a `final class <Something>Test extends TestCase` (`use PHPUnit\Framework\TestCase;`) and `public function test...(): void` methods.
 2. If the class under test is not loaded yet, add it to the list of `qa/unit/bootstrap.php`.
-3. Keep it independent of the network, the database and `.env`: build objects without their constructor when it reads the request or connects, restore every superglobal (`$_SERVER`, `$_SESSION`) and setting you change in `tearDown()`.
+3. Keep it independent of the network, the database and `.env`. Build objects without their constructor when it reads the request or connects, and restore every superglobal (`$_SERVER`, `$_SESSION`) and setting you change in `tearDown()`.
 4. Run `vendor/bin/phpunit`.
 
 ```php
@@ -180,9 +180,9 @@ final class ErrorsExampleTest extends TestCase
 | `coinbase_mock.php` | Coinbase Business Checkouts API. It logs each request with its `Authorization` header to `qa_coinbase_mock.log`, and `cli_tests.php` verifies the JWT signatures |
 | `watson_mock.php` | watsonx Assistant v2 (sessions and messages) |
 | `smtp_mock.php` | An SMTP greeter for the doctor `mail` check |
-| `push_mock.php` | A web push service for the notifications tests: `/ok/*` accepts (201), `/gone/*` answers 410, `/fail/*` 500; each accepted push is logged with its headers |
+| `push_mock.php` | A web push service for the notifications tests. `/ok/*` accepts (201), `/gone/*` answers 410 and `/fail/*` 500, and each accepted push is logged with its headers |
 | `echo.php` | Answers with the request it received (method, URI, body, `Authorization` header) to inspect outgoing calls such as `httpRequest()` |
-| `application/` | QA code copied into the generated `application`: `QaController` (errors, uploads, the install module), `BookController` and `Book` (the REST API example of the wiki), `BookPageController` (a page calling a capability), a project `AIController` (a name that collides with an example controller), `Shop/OrderController` (namespaced controller), the Bookshelf capabilities of `services/Books`, the jobs of `services/QaJobs`, the capabilities of the declarative routes in `services/QaRoutes`, and the `Qa` views |
+| `application/` | QA code copied into the generated `application`, namely `QaController` (errors, uploads, the install module), `BookController` and `Book` (the REST API example of the wiki), `BookPageController` (a page calling a capability), a project `AIController` (a name that collides with an example controller), `Shop/OrderController` (namespaced controller), the Bookshelf capabilities of `services/Books`, the jobs of `services/QaJobs`, the capabilities of the declarative routes in `services/QaRoutes`, and the `Qa` views |
 | `books.sql` | Tables of the REST API example |
 | `facelogin/` | The face login example of the recipe, with the controllers `FaceLoginController` and `PasskeyController` (the recipe itself now declares these addresses with `Route::action`), the tables (`create_db.sql`) and the client app |
 | `docs/` | The components example of the Vue pages of the wiki |
@@ -194,28 +194,28 @@ The mocks are plain PHP scripts served with `php -S` inside the web container (f
 
 Choose the phase by what the check needs:
 
-+ **Framework code that needs the database or a mock** (models, payments, AI request building): add a `qa_test()` to `qa/tests/cli_tests.php`, in the right `qa_section()`. The helpers of `qa/tests/lib.php` are `qa_test($name, $fn)`, `qa_assert($condition, $message)`, `qa_equals($expected, $actual)`, `qa_contains($needle, $haystack)` and `qa_not_contains()`.
++ **Framework code that needs the database or a mock** (models, payments, AI request building). Add a `qa_test()` to `qa/tests/cli_tests.php`, in the right `qa_section()`. The helpers of `qa/tests/lib.php` are `qa_test($name, $fn)`, `qa_assert($condition, $message)`, `qa_equals($expected, $actual)`, `qa_contains($needle, $haystack)` and `qa_not_contains()`.
     ```php
     qa_test('endWith() compares the whole needle', function () {
         qa_assert(endWith('caligrafy.php', '.php'));
         qa_assert(!endWith('caligrafy.php', 'xphp'));
     });
     ```
-+ **Behavior seen by a browser or an API client** (status codes, headers, routes): add a `qa_test()` to `qa/tests/http_tests.php`. If it needs a route, add it to the routes that `qa/run.sh` inserts into `web.php`, and its controller to `qa/fixtures/application/controllers`.
-+ **Files, Caligrafer commands, scaffolds, front-end libraries, the plugin**: add an `ok`/`ko` check to `qa/tests/tooling_tests.sh`. It runs on the host and works in `qa/tmp`.
-+ **doctor**: add a variant `.env` and a check to `qa/tests/doctor_tests.sh`.
++ **Behavior seen by a browser or an API client** (status codes, headers, routes). Add a `qa_test()` to `qa/tests/http_tests.php`. If it needs a route, add it to the routes that `qa/run.sh` inserts into `web.php`, and its controller to `qa/fixtures/application/controllers`.
++ **Files, Caligrafer commands, scaffolds, front-end libraries, the plugin.** Add an `ok`/`ko` check to `qa/tests/tooling_tests.sh`. It runs on the host and works in `qa/tmp`.
++ **doctor.** Add a variant `.env` and a check to `qa/tests/doctor_tests.sh`.
 
 Make the check fail first (break the code it protects), then make it pass. Never print a secret in a check message.
 
 ## Release process
 
-With [Claude Code](https://claude.com/claude-code) in the framework repository, the `caligrafy-contributor` skill (`.claude/skills/caligrafy-contributor/SKILL.md`) follows this process after every framework change, then asks whether to review the [course](https://github.com/caligrafy/caligrafy-quill-course) and whether to update and deploy caligrafy.com and Caligrafy Cloud, and ends with a report (plugin, README and wiki, course, and an inventory of every Caligrafy folder with its versions). It is for contributors only: releases leave it out (`.gitattributes`), `php caligrafer.php update` never adds it to a project, and `php caligrafer.php initialize` deletes it from a clone.
+With [Claude Code](https://claude.com/claude-code) in the framework repository, the `caligrafy-contributor` skill (`.claude/skills/caligrafy-contributor/SKILL.md`) follows this process after every framework change, then asks whether to review the [course](https://github.com/caligrafy/caligrafy-quill-course) and whether to update and deploy caligrafy.com and Caligrafy Cloud, and ends with a report (plugin, README and wiki, course, and an inventory of every Caligrafy folder with its versions). It is for contributors only. Releases leave it out (`.gitattributes`), `php caligrafer.php update` never adds it to a project, and `php caligrafer.php initialize` deletes it from a clone.
 
 The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`git clone https://github.com/caligrafy/caligrafy-quill.wiki.git ../caligrafy-quill.wiki`).
 
-1. **Claude plugin.** Update what the change touches in `claude-plugin/`: `skills/caligrafy/reference/api-reference.md` and `gotchas.md` (written by hand from the source: a new behavior goes in the API reference, a pitfall found becomes the next `G<n>`, and the range `G1-G<n>` of `skills/caligrafy/SKILL.md` follows), `ui-guidelines.md` when the look changes, every other skill and the `caligrafy-reviewer` agent, read in full against the change.
-2. **README and root documents.** `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7: its rules, its links), `claude-plugin/README.md`: change what the change makes wrong or incomplete.
-3. **Wiki.** Every page the change affects, read in full. A minor or major release gets a page `Release-notes:-X.Y.0.md`, linked in `_Sidebar.md`; a patch release gets a short `Release-notes:-X.Y.Z.md` too (`php caligrafer.php update` links to the release notes of the exact version it installs). The banner image is only on `Home.md`. Then refresh the plugin's mirrors of the wiki:
+1. **Claude plugin.** Update what the change touches in `claude-plugin/`. This means `skills/caligrafy/reference/api-reference.md` and `gotchas.md`, which are written by hand from the source (a new behavior goes in the API reference, a pitfall found becomes the next `G<n>`, and the range `G1-G<n>` of `skills/caligrafy/SKILL.md` follows). It also means `ui-guidelines.md` when the look changes, and every other skill and the `caligrafy-reviewer` agent, read in full against the change.
+2. **README and root documents.** In `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7, with its rules and its links) and `claude-plugin/README.md`, change what the change makes wrong or incomplete.
+3. **Wiki.** Update every page the change affects, read in full. A minor or major release gets a page `Release-notes:-X.Y.0.md`, linked in `_Sidebar.md`, and a patch release gets a short `Release-notes:-X.Y.Z.md` too (`php caligrafer.php update` links to the release notes of the exact version it installs). The banner image is only on `Home.md`. Then refresh the plugin's mirrors of the wiki:
     ```bash
     python3 claude-plugin/scripts/sync-wiki.py ../caligrafy-quill.wiki            # rewrite the mirrors
     python3 claude-plugin/scripts/sync-wiki.py ../caligrafy-quill.wiki --check    # exit 1 when a mirror is stale
@@ -226,14 +226,14 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     php qa/build-llms-full.php ../caligrafy-quill.wiki            # rewrite it
     php qa/build-llms-full.php ../caligrafy-quill.wiki --check    # exit 1 when it is stale (the suite runs this with QA_WIKI)
     ```
-4. **Plugin version.** Bump `version` in `claude-plugin/.claude-plugin/plugin.json` (minor with a framework minor, patch otherwise), add a line at the top of the changelog of `claude-plugin/README.md`, update the "Current version" line of the [Claude Code plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin) page, and validate:
+4. **Plugin version.** Bump `version` in `claude-plugin/.claude-plugin/plugin.json` (minor with a framework minor, patch otherwise), add a line at the top of the changelog of `claude-plugin/README.md`, update the "Current version" line of the [Claude Code plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin) page, and validate the plugin:
     ```bash
     claude plugin validate ./claude-plugin --strict
     claude plugin validate . --strict             # the marketplace
     php caligrafer.php plugin                     # refreshes Claude Code's copy of the plugin in this checkout
     ```
     The tooling phase fails while Claude Code runs an older copy than the checkout's plugin.
-5. **Framework version.** Set `Caligrafy\Framework::VERSION` in `framework/core/Framework.php` ([semantic versioning](https://semver.org): major when projects can break, minor for features, patch for fixes) and add its section at the top of `CHANGELOG.md`. The `VersionTest` unit test checks the format and the changelog.
+5. **Framework version.** Set `Caligrafy\Framework::VERSION` in `framework/core/Framework.php` ([semantic versioning](https://semver.org), which means major when projects can break, minor for features and patch for fixes) and add its section at the top of `CHANGELOG.md`. The `VersionTest` unit test checks the format and the changelog.
 6. **Templates changed?** When a file of `framework/settings/application` changed, rebuild the template history:
     ```bash
     php qa/build-template-history.php
@@ -244,13 +244,13 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     QA_WIKI=../caligrafy-quill.wiki ./qa/run.sh
     ```
     Before the release is tagged, the only expected failure is `caligrafer version` (it compares the version with the tag on the commit). After the tag, `sh qa/tests/tooling_tests.sh` must pass entirely.
-8. **Commit, tag and push.** Commit only the files of the change (see `CONTRIBUTING.md`), then tag the release and push `master`, the tag and the wiki. Packagist picks the tag up:
+8. **Commit, tag and push.** Commit only the files of the change (see `CONTRIBUTING.md`), then tag the release and push `master`, the tag and the wiki. Packagist picks the tag up by itself:
     ```bash
     git tag -a v2.19.0 -m "Caligrafy Quill 2.19.0"
     git push origin master v2.19.0
     git -C ../caligrafy-quill.wiki push
     ```
-9. **GitHub release.** Create it from the tag with its `CHANGELOG.md` section as its notes (it is public: the maintainer decides). Until it exists, `php caligrafer.php update` without a version does not offer the release:
+9. **GitHub release.** Create it from the tag with its `CHANGELOG.md` section as its notes. It is public, so the maintainer decides. Until it exists, `php caligrafer.php update` without a version does not offer the release:
     ```bash
     gh release create v2.19.0 --title "Caligrafy Quill 2.19.0" --notes-file <its CHANGELOG section> --latest
     ```
@@ -258,7 +258,7 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
 ## Related pages
 
 + [Release notes: 2.19.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0)
-+ [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App): the tests of an application, not of the framework
++ [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) covers the tests of an application, not of the framework
 + [Claude Code plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin)
 + [ARCHITECTURE.md](https://github.com/caligrafy/caligrafy-quill/blob/master/ARCHITECTURE.md)
 

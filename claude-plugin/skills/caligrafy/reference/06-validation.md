@@ -9,12 +9,12 @@
 
 # Validation
 
-Validation checks that an input follows the rules the application expects before any code uses it; filtering cleans
+Validation checks that an input follows the rules the application expects before any code uses it. Filtering cleans
 an input (trims it, lowers its case) before the check. In Caligrafy both are written once, in the `$rules` and
-`$filters` of a capability. The framework applies them on every call: a form (`Route::form`), the REST API, a Vue app,
+`$filters` of a capability. The framework applies them on every call, so a form (`Route::form`), the REST API, a Vue app,
 the command line and AI agents all get the same message for each field. The rules also become the JSON Schema that
 agents and the JS client see. The rules are those of [GUMP](https://github.com/Wixel/GUMP) 2.3 (the validation
-library Caligrafy uses), plus Caligrafy's own: `exists`, `unique`, `current_year` and the file rules.
+library Caligrafy uses), plus Caligrafy's own rules `exists`, `unique`, `current_year` and the file rules.
 
 ## With Claude
 
@@ -28,19 +28,19 @@ Claude writes the `$rules`, `$filters` and `$descriptions` of the capability in 
 
 **Check**
 
-- [ ] Every input `handle()` reads is in `$rules` (`''` when it has no rule): the others never reach it.
-- [ ] Mandatory inputs have `required`; a mandatory file input has `required|file` (or `required_file`, 2.19.1).
-- [ ] A foreign key has `exists,<table>.id`; a value that must be unique has `unique,<table>.<column>` and the
+- [ ] Every input `handle()` reads is in `$rules` (`''` when it has no rule), because the others never reach it.
+- [ ] Mandatory inputs have `required`, and a mandatory file input has `required|file` (or `required_file`, 2.19.1).
+- [ ] A foreign key has `exists,<table>.id`, and a value that must be unique has `unique,<table>.<column>` and the
       column keeps its `UNIQUE` index.
 - [ ] `php caligrafer.php call <name>` with a wrong input answers `invalid` with a message per field.
 
 ## By hand
 
-Before you start: the Bookshelf tables of
+Before you start, create the Bookshelf tables of
 [Routing, step 1](https://github.com/caligrafy/caligrafy-quill/wiki/2.-Routing#definingroutes).
 
 1. **Write the rules.** Run `docker compose exec dev-box php caligrafer.php service Bookshelf/CreateBook --scope books:write` and replace the
-   content of `application/services/Bookshelf/CreateBook.php` with:
+   content of `application/services/Bookshelf/CreateBook.php` with this class.
 
    ```php
    <?php
@@ -80,13 +80,13 @@ Before you start: the Bookshelf tables of
 
    (`Book` is the model of [Routing, step 2](https://github.com/caligrafy/caligrafy-quill/wiki/2.-Routing#definingroutes).)
 
-2. **Send wrong inputs.** Run:
+2. **Send wrong inputs.** Run this command.
 
    ```bash
    docker compose exec dev-box php caligrafer.php call create_book title= published_year=2999 author_id=9
    ```
 
-   It prints (the year is the year of today):
+   It prints these errors, where the year is the year of today.
 
    ```json
    {
@@ -105,10 +105,10 @@ Before you start: the Bookshelf tables of
    The same `fields` come back to a form (`errors('title')`), to REST (`422`) and to an agent (`isError: true`).
 
 3. **Send good ones.** Run `docker compose exec dev-box php caligrafer.php call create_book "title=  Dawn " published_year=1987 author_id=2`.
-   It prints `{"data": {"id": 6, "title": "Dawn", ..., "author": {"id": 2, "name": "Octavia E. Butler", ...}}}`: the
+   It prints `{"data": {"id": 6, "title": "Dawn", ..., "author": {"id": 2, "name": "Octavia E. Butler", ...}}}`. The
    `trim` filter removed the spaces before the check.
 
-4. **See what agents see.** Run `docker compose exec dev-box php caligrafer.php capabilities --json`. The `input` of `create_book` is:
+4. **See what agents see.** Run `docker compose exec dev-box php caligrafer.php capabilities --json`. The `input` of `create_book` is this schema.
 
    ```json
    {
@@ -126,19 +126,19 @@ Before you start: the Bookshelf tables of
 
 **Check**
 
-- [ ] Each wrong field has its own message; a right field has none.
+- [ ] Each wrong field has its own message, and a right field has none.
 - [ ] The schema lists every input, with `required` for the mandatory ones.
 
 ## How the rules are applied
 
-+ **Syntax**: rules are separated by `|`, a rule's argument follows a `,`, and a list inside an argument uses `;`:
-  `'cover' => 'required|file|extension,png;jpg|max_size,2mb'`.
-+ **Order**: the filters run first, then the rules. Each field stops at its first broken rule, so a field has one
++ **Syntax.** Rules are separated by `|`, a rule's argument follows a `,`, and a list inside an argument uses `;`, as
+  in `'cover' => 'required|file|extension,png;jpg|max_size,2mb'`.
++ **Order.** The filters run first, then the rules. Each field stops at its first broken rule, so a field has one
   message.
-+ **Empty inputs**: a field with neither `required` nor `required_file` is not checked when it is empty or missing:
++ **Empty inputs.** A field with neither `required` nor `required_file` is not checked when it is empty or missing, so
   `'summary' => 'max_len,2000'` accepts no summary. Add `required` when the value must be there.
-+ **Only declared inputs**: only the keys of `$rules` reach `handle()`; an input with no rule is declared with `''`.
-+ **Values stay strings**: a rule checks a value, it does not convert it. `integer` accepts `"5"` and `handle()`
++ **Only declared inputs.** Only the keys of `$rules` reach `handle()`, and an input with no rule is declared with `''`.
++ **Values stay strings.** A rule checks a value and does not convert it. `integer` accepts `"5"` and `handle()`
   gets `"5"`.
 + **An unknown rule name** stops the call with an error (`'x' validator does not exist`).
 + **Messages** are GUMP's English messages, built from the field name (`published_year` -> "Published Year").
@@ -148,14 +148,14 @@ Before you start: the Bookshelf tables of
 
 | Rule | What it checks | Message | In the JSON Schema |
 | --- | --- | --- | --- |
-| `exists,<table>.<column>` | the value is in that column: a foreign key that points at a real row | "There is no such author" (the table in the singular) | nothing added |
+| `exists,<table>.<column>` | the value is in that column, like a foreign key that points at a real row | "There is no such author" (the table in the singular) | nothing added |
 | `unique,<table>.<column>` | no row has the value yet | "This name is already used" (the column) | nothing added |
-| `unique,<table>.<column>,<ignoreColumn>,<ignoreField>` | the same, leaving out the row whose `<ignoreColumn>` equals the input `<ignoreField>` (an update); `<ignoreField>` defaults to `<ignoreColumn>` | the same | nothing added |
-| `min_numeric,current_year`, `max_numeric,current_year` | the year of today, read when the input is checked | GUMP's `min_numeric` / `max_numeric` message with the year | `minimum` / `maximum`: this year |
+| `unique,<table>.<column>,<ignoreColumn>,<ignoreField>` | the same, leaving out the row whose `<ignoreColumn>` equals the input `<ignoreField>` (an update). `<ignoreField>` defaults to `<ignoreColumn>` | the same | nothing added |
+| `min_numeric,current_year`, `max_numeric,current_year` | the year of today, read when the input is checked | GUMP's `min_numeric` / `max_numeric` message with the year | `minimum` / `maximum`, this year |
 | `file` | a file input ([below](#filevalidation)) | | `"description": "The URL or the path of a file"` |
 | `extension,<a>;<b>` (with `file`) | the file's type is in the list | "This type of file is not accepted: png, jpg, webp" | nothing added |
-| `max_size,<size>` (with `file`) | the file is at most that size: bytes, or `kb`, `mb`, `gb` (`500kb`, `1.5mb`) | "The file is too large (at most 2 MB)" | nothing added |
-| `required_file` | in a capability, a file input that must be sent, like `required\|file` (2.19.1; before, it did not make the file required) | "The Cover field needs a file" | listed in `required`, `"description": "The URL or the path of a file"` |
+| `max_size,<size>` (with `file`) | the file is at most that size, in bytes or `kb`, `mb`, `gb` (`500kb`, `1.5mb`) | "The file is too large (at most 2 MB)" | nothing added |
+| `required_file` | in a capability, a file input that must be sent, like `required\|file` (2.19.1, and before that it did not make the file required) | "The Cover field needs a file" | listed in `required`, `"description": "The URL or the path of a file"` |
 
 ```php
 public $rules = array(
@@ -170,8 +170,8 @@ public $rules = array('id' => 'required|integer', 'name' => 'required|max_len,15
 
 + `exists` and `unique` run one bound query through the query builder, on the app's database (in tests, the test
   database). The table and the column are checked as the builder checks names (letters, digits and `_`, one optional
-  `db.` prefix): a wrong name stops with an error and is never sent to the database.
-+ They are checks, not constraints: two sign-ups at the same instant can both pass `unique`. Keep the column's
+  `db.` prefix). A wrong name stops with an error and is never sent to the database.
++ They are checks, not constraints, so two sign-ups at the same instant can both pass `unique`. Keep the column's
   `UNIQUE` index and catch the duplicate.
 + A rule named `exists` or `unique` that your app added with `GUMP::add_validator()` before the first validation is
   kept instead of the framework's.
@@ -179,10 +179,10 @@ public $rules = array('id' => 'required|integer', 'name' => 'required|max_len,15
 
 ## Every rule
 
-GUMP 2.3.2 (the version in `composer.lock`), checked in `vendor/wixel/gump/gump.class.php`. "Schema" is what
-`Capabilities::schemaFromRules()` adds to the input's JSON Schema; every input is `"type": "string"` unless a rule
-says otherwise, and `required` lists it in `required`. On a non-string type, `format`, `minLength` and `maxLength`
-are left out; on a string, `minimum` and `maximum` are.
+These are the rules of GUMP 2.3.2 (the version in `composer.lock`), checked in `vendor/wixel/gump/gump.class.php`.
+"Schema" is what `Capabilities::schemaFromRules()` adds to the input's JSON Schema. Every input is `"type": "string"`
+unless a rule says otherwise, and `required` lists it in `required`. On a non-string type, `format`, `minLength` and
+`maxLength` are left out, and on a string, `minimum` and `maximum` are.
 
 **Presence and type**
 
@@ -192,7 +192,7 @@ are left out; on a string, `minimum` and `maximum` are.
 | `integer` | is an integer | `"type": "integer"` |
 | `numeric` | is a number or a numeric string | `"type": "number"` |
 | `float` | is a number with a decimal point | `"type": "number"` |
-| `boolean` | is yes/no, on/off, 1/0 or true/false; `boolean,strict`: only true/false | `"type": "boolean"` |
+| `boolean` | is yes/no, on/off, 1/0 or true/false, or only true/false with `boolean,strict` | `"type": "boolean"` |
 | `valid_json_string` | is valid JSON | |
 | `valid_array_size_greater,n`, `valid_array_size_lesser,n`, `valid_array_size_equal,n` | is an array with at least, at most, exactly `n` items | |
 
@@ -207,7 +207,7 @@ are left out; on a string, `minimum` and `maximum` are.
 | `min_numeric,n` | is a number `>= n` (`current_year` allowed) | `minimum` |
 | `max_numeric,n` | is a number `<= n` (`current_year` allowed) | `maximum` |
 | `even`, `odd`, `prime` | is an even, odd, prime number | |
-| `word_count,min;3;max;5` | has 3 to 5 words. Write the `;` form: with commas (`word_count,min,3,max,5`) the numbers are dropped and every value passes | |
+| `word_count,min;3;max;5` | has 3 to 5 words. Write the `;` form, because with commas (`word_count,min,3,max,5`) the numbers are dropped and every value passes | |
 
 **Text and characters**
 
@@ -225,7 +225,7 @@ are left out; on a string, `minimum` and `maximum` are.
 | `regex,/pattern/` | matches the regular expression |
 | `camel_case`, `snake_case`, `url_slug` | is in that format |
 | `strong_password` | has 8 characters or more with an upper case letter, a lower case letter, a digit and a special character |
-| `no_sql_injection`, `no_xss` | has none of the common SQL injection or script patterns (a filter of last resort: bind values and escape output anyway) |
+| `no_sql_injection`, `no_xss` | has none of the common SQL injection or script patterns (a filter of last resort, so bind values and escape output anyway) |
 
 **Lists and other fields**
 
@@ -265,14 +265,14 @@ are left out; on a string, `minimum` and `maximum` are.
 
 | Rule | Passes when the value is | Schema |
 | --- | --- | --- |
-| `date` | a date (ISO 8601); `date,d/m/Y` with that format | `"format": "date"` (also with a custom format) |
+| `date` | a date (ISO 8601), or with that format for `date,d/m/Y` | `"format": "date"` (also with a custom format) |
 | `min_age,18` | a date of birth (`Y-m-d`) at least 18 years ago | |
 | `future_date`, `past_date` | after, before now | |
 | `business_day` | a Monday to Friday | |
 | `valid_time` | `HH:MM` or `HH:MM:SS` | |
 | `date_range,2024-01-01;2024-12-31` | between the two dates | |
 
-**Uploaded files with GUMP** (in the `check()` of a controller you keep, on `$_FILES`; in a capability, use [the `file` rule](#filevalidation))
+**Uploaded files with GUMP** (in the `check()` of a controller you keep, on `$_FILES`. In a capability, use [the `file` rule](#filevalidation).)
 
 | Rule | Passes when |
 | --- | --- |
@@ -281,7 +281,7 @@ are left out; on a string, `minimum` and `maximum` are.
 
 ## Filters
 
-Filters change an input before the rules run. Write them in `$filters`, separated by `|`:
+Filters change an input before the rules run. Write them in `$filters`, separated by `|`, as in
 `public $filters = array('title' => 'trim', 'email' => 'trim|lower_case');`. Only filters of declared inputs run.
 
 | Filter | What it does |
@@ -298,12 +298,12 @@ Filters change an input before the rules run. Write them in `$filters`, separate
 | `rmpunctuation` | removes punctuation |
 | `noise_words` | removes noise words (and, the, of...) |
 | `ms_word_characters` | turns Word's curly quotes, dashes and ellipses into plain characters |
-| any PHP function of one value | `base64_encode`, `json_decode`, `strtolower`... (`function_exists()`); an unknown name stops with an error |
+| any PHP function of one value | `base64_encode`, `json_decode`, `strtolower`... (`function_exists()`). An unknown name stops with an error |
 
-## Other ways: validating in a controller
+## Other ways to validate, in a controller
 
 A controller in older code ([Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers#when))
-can validate data itself. The framework's rules work there too. These checks are for the web only: a capability is
+can validate data itself. The framework's rules work there too. These checks are for the web only, because a capability is
 the place for rules that every channel must follow.
 
 ```php
@@ -336,13 +336,13 @@ class CheckController extends Controller
 | `$this->filter($data, $filters)` | the filtered data |
 | `$this->check($data, $rules)` | as `validate()` |
 | `$this->check($data, [], $filters)` | as `filter()` |
-| `$this->check($data, $rules, $filters)` | the **filtered data** when valid, the **errors** when not: both are arrays, so `!== true` cannot tell them apart. Filter, then validate |
-| `$this->validator->is_valid($data, $rules, $messages)` | `true`, or a list of readable messages (with HTML); `$messages` is `['username' => ['alpha_numeric' => 'Letters and digits only']]` |
+| `$this->check($data, $rules, $filters)` | the **filtered data** when valid, the **errors** when not. Both are arrays, so `!== true` cannot tell them apart. Filter, then validate |
+| `$this->validator->is_valid($data, $rules, $messages)` | `true`, or a list of readable messages (with HTML). `$messages` is `['username' => ['alpha_numeric' => 'Letters and digits only']]` |
 
-Your own rule, for capabilities and controllers alike: write it in a file of its own under `application/`, for
-example `application/rules/isbn.php`. The class map runs a file with top-level code at start, for web requests and for
+You can add your own rule, for capabilities and controllers alike. Write it in a file of its own under
+`application/`, for example `application/rules/isbn.php`. The class map runs a file with top-level code at start, for web requests and for
 the command line alike (`application/config/config.php` is not read by `php caligrafer.php call`, so a rule added
-there is unknown to the command line). Use it as `'isbn' => 'required|isbn'`; the schema adds nothing for it.
+there is unknown to the command line). Use it as `'isbn' => 'required|isbn'`. The schema adds nothing for it.
 
 ```php
 <?php
@@ -354,7 +354,7 @@ GUMP::add_validator('isbn', function ($field, array $input, array $params = [], 
 
 ## File validation
 
-**In a capability**: the `file` rule, with an allow-list and a size.
+**In a capability**, use the `file` rule, with an allow-list and a size.
 
 ```php
 public $rules = array('cover' => 'required|file|extension,png;jpg;webp|max_size,2mb');
@@ -363,16 +363,16 @@ public $rules = array('cover' => 'required|file|extension,png;jpg;webp|max_size,
 + Web pages (`Route::form`) and REST (`Route::capability`, `Route::capabilities`) check the uploaded file (one file,
   the allow-list, the size), save it in `public/uploads/` under a random name once the caller is allowed, and give
   `handle()` its URL. A text sent in that field is dropped. When the capability fails, the file is deleted.
-+ AI agents (MCP) and the command line send a URL or a path: its extension is checked.
-+ Without `extension`, the default list of `uploadFile()` applies; scripts and markup (`php`, `html`, `js`, `svg`...)
++ AI agents (MCP) and the command line send a URL or a path, and its extension is checked.
++ Without `extension`, the default list of `uploadFile()` applies. Scripts and markup (`php`, `html`, `js`, `svg`...)
   are always refused.
-+ GUMP never sees `file`, `extension`, `max_size` or `required_file` in a capability: Caligrafy handles them.
-  `required|file` and `required_file` (2.19.1) make the file required on every channel: no file, URL or path answers
++ GUMP never sees `file`, `extension`, `max_size` or `required_file` in a capability, because Caligrafy handles them.
+  `required|file` and `required_file` (2.19.1) make the file required on every channel. No file, URL or path answers
   `"cover": "The Cover field needs a file"`, and the JSON Schema lists the input in `required`. Before 2.19.1,
   `required_file` alone left the file optional.
-+ The complete example: [Declarative routes: file inputs](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#files).
++ [Declarative routes: file inputs](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#files) gives the complete example.
 
-**In a controller** (other ways): check `$_FILES` with GUMP's file rules, then save with `uploadFile()`:
+**In a controller** (other ways), check `$_FILES` with GUMP's file rules, then save with `uploadFile()`.
 
 ```php
 $result = $this->check($_FILES, array('image' => 'required_file|extension,png;jpg'));
@@ -383,21 +383,21 @@ if ($result === true) {
 
 ## Common mistakes
 
-+ **No `required`**: an empty input passes every other rule.
-+ **`required_file` in a capability before 2.19.1**: the file was optional. Write `required|file`, which works on every
++ **No `required`.** An empty input passes every other rule.
++ **`required_file` in a capability before 2.19.1.** The file was optional. Write `required|file`, which works on every
   version.
-+ **`word_count,min,3,max,5`**: the commas drop the numbers and every value passes. Write `word_count,min;3;max;5`.
-+ **An input `handle()` reads but `$rules` does not list**: it never arrives. Declare it with `''`.
-+ **`unique` without the `UNIQUE` index**: two requests at the same instant can both pass.
-+ **`date,d/m/Y` and agents**: the schema still says `"format": "date"` (ISO). Describe the format in `$descriptions`.
-+ **`check()` with rules and filters, tested with `!== true`**: the filtered data is an array too.
-+ **Appending `date('Y')` to a rule**: write `max_numeric,current_year`; the rules are read by the schema as written.
++ **`word_count,min,3,max,5`.** The commas drop the numbers and every value passes. Write `word_count,min;3;max;5`.
++ **An input `handle()` reads but `$rules` does not list.** It never arrives. Declare it with `''`.
++ **`unique` without the `UNIQUE` index.** Two requests at the same instant can both pass.
++ **`date,d/m/Y` and agents.** The schema still says `"format": "date"` (ISO). Describe the format in `$descriptions`.
++ **`check()` with rules and filters, tested with `!== true`.** The filtered data is an array too.
++ **Appending `date('Y')` to a rule.** Write `max_numeric,current_year`, because the schema reads the rules as written.
 
 ## Related pages
 
 + [Build once: write a capability](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#service)
-+ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes): forms that show these messages
-+ [Views: forms](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#formhelpers): `errors()`, `old()`
++ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) shows forms that display these messages
++ [Views: forms](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#formhelpers) covers `errors()` and `old()`
 + [GUMP](https://github.com/Wixel/GUMP)
 
 >[Next Section: Learn about Views](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views)

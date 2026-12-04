@@ -3,13 +3,15 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/How-Caligrafy-Works
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-Caligrafy is a PHP framework built on one idea: **build once, experience everywhere**. You write each feature of your application once, as a **capability**, and every way people and programs reach the application (web pages, Vue apps, a REST API, AI agents) calls that same capability. This page explains the few ideas behind it in about 5 minutes. To try it first, follow the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart).
+Caligrafy Quill is an open-source framework that bridges the server and the client. You write the server side in PHP, with your tables, your models and your **capabilities**. A capability is one feature of your application, written once. Caligrafy then carries each capability to the client side. Pug pages rendered on the server get their data from it, and JavaScript and Vue code calls it through a generated client, where `create_task` becomes `createTask()` and refused inputs come back as messages under each field. iOS and Android apps, a REST API and AI agents over MCP call the same capability too, with the same rules, the same permissions and the same audit log. The idea is **build once, experience everywhere**.
 
-You can build with Claude Code, which follows these ideas for you (`/caligrafy-quill:idea`, see the [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude)), or by hand, following [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability). Both produce the same project.
+This page explains the few ideas behind it in about 5 minutes. To try it first, follow the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart).
+
+You can build by hand, following [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability), or with Claude Code, which follows these ideas for you (`/caligrafy-quill:idea`, see the [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude)). Both produce the same project. Claude Code is a way to build with the framework, and [Caligrafy Cloud](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#cloud) is a place to host what you build. Neither is the framework itself.
 
 ## A capability is a feature, written once
 
-A **capability** is one thing your application can do: list the books, add a book, lend a book. It is a small PHP class in `application/services/` that says four things:
+A **capability** is one thing your application can do, such as list the books, add a book or lend a book. It is a small PHP class in `application/services/` that says four things:
 
 | What | Where in the class | Example |
 | --- | --- | --- |
@@ -46,11 +48,11 @@ class CreateBook extends Service
 }
 ```
 
-A capability returns data, or refuses with a `ServiceError` (`invalid`, `unauthenticated`, `forbidden`, `not_found`, `conflict`). It does not draw a page, redirect or answer HTTP itself. That is what lets every experience use it. (A few requests only make sense in a browser, such as a sign-in between two sites: those are [web-only capabilities](#webonly).) Inside it, the [query builder](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) reads the data: `Book::with('author')->where('author_id', 2)->paginate(20, $input['page'] ?? 1)`.
+A capability returns data, or refuses with a `ServiceError` (`invalid`, `unauthenticated`, `forbidden`, `not_found`, `conflict`). It does not draw a page, redirect or answer HTTP itself, and that is what lets every experience use it. (A few requests only make sense in a browser, such as a sign-in between two sites. Those are [web-only capabilities](#webonly).) Inside a capability, the [query builder](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) reads the data, for example `Book::with('author')->where('author_id', 2)->paginate(20, $input['page'] ?? 1)`.
 
 ## Experiences call the capabilities
 
-An **experience** is a way to reach your application. Each one is shaped for its audience, and each one calls the same capabilities. One line of `application/config/routing/web.php` connects each:
+An **experience** is a way to reach your application. Each one is shaped for its audience, and each one calls the same capabilities. One line of `application/config/routing/web.php` connects each one:
 
 | Experience | Who uses it | How it reaches `create_book` |
 | --- | --- | --- |
@@ -60,11 +62,11 @@ An **experience** is a way to reach your application. Each one is shaped for its
 | AI agents (MCP) | Claude, Cursor and other agents | the `create_book` tool (`Route::mcp('/mcp')`) |
 | The command line and tests | you | `php caligrafer.php call create_book title=Kindred published_year=1979 author_id=2`, `$this->call('create_book', [...])` in a test |
 
-The other needs of a web application are one line each, and call capabilities too ([Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes)): `Route::auth()` for sign-in, sign-out and sign-up, `Route::webhook()` for the events a payment provider posts, `Route::download()` for a CSV export or many files as one ZIP, `Route::redirect()` for an address that moved, and `Route::action()` for whatever a page or a form cannot say. Every request of the application is declared this way: there is no controller to write. Work that runs later or on a timer is a capability too, pushed as a [background job](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs) or named in a [schedule](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs).
+The other needs of a web application are one line each, and they call capabilities too ([Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes)). `Route::auth()` for sign-in, sign-out and sign-up, `Route::webhook()` for the events a payment provider posts, `Route::download()` for a CSV export or many files as one ZIP, `Route::redirect()` for an address that moved, and `Route::action()` for whatever a page or a form cannot say. Every request of the application is declared this way, so there is no controller to write. Work that runs later or on a timer is a capability too, pushed as a [background job](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs) or named in a [schedule](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs).
 
 ### Web-only capabilities
 
-Most features belong on every experience. A few belong to the browser: a sign-in between two sites, a face sign-in, a page that chooses where to go, a gate, a page that creates a payment. They need the session, or they answer with a page or a redirect. Such a capability is declared `webOnly: true`, and returns a `Caligrafy\Web`:
+Most features belong on every experience. A few belong to the browser, such as a sign-in between two sites, a face sign-in, a page that chooses where to go, a gate, or a page that creates a payment. They need the session, or they answer with a page or a redirect. Such a capability is declared `webOnly: true` and returns a `Caligrafy\Web`:
 
 ```php
 #[Capability(name: 'open_author_books', description: 'Opens the books of an author.', readOnly: true, public: true, webOnly: true)]
@@ -80,37 +82,37 @@ class OpenAuthorBooks extends Service
 }
 ```
 
-`Route::action('/authors/{author_id}/books', 'open_author_books');` serves it, and **nothing else reaches it**: REST, MCP, the JavaScript client, the command line, `Route::page` and `Route::form` answer "There is no capability". It keeps the rules of every capability (who may call it, its inputs, its audit log). It may also read the session, sign people in, and change data on a `GET`, which is why it stays on the web. What other experiences need stays in plain capabilities, which it calls with `$this->capability()`.
+`Route::action('/authors/{author_id}/books', 'open_author_books');` serves it, and **nothing else reaches it**. REST, MCP, the JavaScript client, the command line, `Route::page` and `Route::form` answer "There is no capability". It keeps the rules of every capability (who may call it, its inputs, its audit log). It may also read the session, sign people in, and change data on a `GET`, which is why it stays on the web. What other experiences need stays in plain capabilities, which it calls with `$this->capability()`.
 
 ## Who is calling
 
-Every call knows who makes it, in its `Context`:
+Every call knows who makes it, through its `Context`:
 
 + **People** sign in (password, passkey). A capability can ask for a minimum permission level, `level: 1`, read from the `permissions` column of `users`.
 + **Programs and AI agents** use a **personal access token** (`php caligrafer.php token create "my agent" --scopes books:read,books:write`). A token reaches only the capabilities its scopes allow, can expire, and can be revoked on its own.
-+ **Public** capabilities (`public: true`) need neither: use it for data anyone may read.
++ **Public** capabilities (`public: true`) need neither. Use them for data anyone may read.
 
 ## What happens on every call
 
 Whatever the experience, every call goes through the same steps:
 
-1. **Find** the capability (unknown: `404`).
-2. **Check who calls**: signed in or a token (`401`), with the scope and the level (`403`), unless the capability is public.
+1. **Find** the capability (an unknown one gets `404`).
+2. **Check who calls**, signed in or with a token (`401`), with the scope and the level (`403`), unless the capability is public.
 3. **Check the inputs** against `$rules`, keeping only the declared inputs (`422`, with a message per field).
 4. **Run** `handle()`.
-5. **Record** it in the audit log: every change and every refusal (`php caligrafer.php audit`). Reads that succeed are not recorded.
+5. **Record** every change and every refusal in the audit log (`php caligrafer.php audit`). Reads that succeed are not recorded.
 
 So a book without an author gets `The Author Id field is required` on the web page, over REST and for an agent, and a token without `books:write` is refused everywhere.
 
 ## From your computer to the internet
 
-The project you build is the project you put online, unchanged:
+The project you build is the project you put online, unchanged.
 
-+ a production `Dockerfile` at its root builds it (PHP, Apache, your libraries, no development tools);
-+ when the container starts, `php caligrafer.php deploy` creates the framework tables, runs every new or changed `create_db.sql`, then the [migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations) that never ran, and Apache starts;
++ A production `Dockerfile` at its root builds it (PHP, Apache, your libraries, no development tools).
++ When the container starts, `php caligrafer.php deploy` creates the framework tables, runs every new or changed `create_db.sql`, then the [migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations) that never ran, and Apache starts.
 + `php caligrafer.php cloud deploy <name>` puts it at `https://<name>.caligrafy.com` with [Caligrafy Cloud](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#cloud), or you run the same image on [your own server](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#ownserver).
 
-Online, every experience calls the same capabilities with the same rules. With Claude, the whole path is three steps: **describe it** (the idea becomes a plan), **approve it** (your OK; Claude builds once and checks every experience) and **ship it** (GitHub and Caligrafy Cloud).
+Online, every experience calls the same capabilities with the same rules. With Claude, the whole path takes three steps. You **describe it**, and the idea becomes a plan. You **approve it**, and Claude builds once and checks every experience. Then you **ship it** to GitHub and Caligrafy Cloud.
 
 ## Where things live
 
@@ -131,15 +133,15 @@ public/
 └── <app>/                   Vue apps and single page applications
 ```
 
-**One rule keeps every experience the same: only capabilities touch models.** Pages get their data from capabilities (`Route::page` with `data`, or the JavaScript client), forms post to capabilities (`Route::form`), custom requests are capabilities too (`Route::action`), REST and AI agents call capabilities. `Route::page` also gives every view who is signed in (`$authorized`, `$user`).
+**One rule keeps every experience the same. Only capabilities touch models.** Pages get their data from capabilities (`Route::page` with `data`, or the JavaScript client). Forms post to capabilities (`Route::form`), custom requests are capabilities too (`Route::action`), and REST and AI agents call capabilities. `Route::page` also gives every view who is signed in (`$authorized`, `$user`).
 
-Caligrafy is also a classic MVC framework (routes, controllers, models, views). Existing controllers keep working: they call capabilities with `$this->call()`, and the [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers) page shows how to move one. New code does not need them: start with capabilities and the declarative routes, and use `Route::action` for what a page or a form cannot say.
+Caligrafy is also a classic MVC framework (routes, controllers, models, views). Existing controllers keep working. They call capabilities with `$this->call()`, and the [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers) page shows how to move one. New code does not need them, so start with capabilities and the declarative routes, and use `Route::action` for what a page or a form cannot say.
 
 ## Related pages
 
 + [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) and [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude)
-+ [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability): a complete feature, by hand
-+ [Build Once: Services, Capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP): every option
++ [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability), a complete feature built by hand
++ [Build Once: Services, Capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP), with every option
 + [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) and [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries)
 + [Putting it online](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online)
 

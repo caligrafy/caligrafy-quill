@@ -3,9 +3,9 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-In this tutorial you add a **Bookshelf** to the project of the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart): an `authors` and a `books` table, four capabilities (list the books, get one, list the authors, add a book), a page with a form, a REST API, tools for AI agents, sign-in, a test and a migration. It is the Bookshelf of the [course](https://github.com/caligrafy/caligrafy-quill-course), with the same tables and the same code. About 30 minutes. Every command runs in the project folder, with the Docker server of the Quickstart running.
+In this tutorial you add a **Bookshelf** to the project of the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart). It has an `authors` and a `books` table, four capabilities (list the books, get one, list the authors, add a book), a page with a form, a REST API, tools for AI agents, sign-in, a test and a migration. It is the Bookshelf of the [course](https://github.com/caligrafy/caligrafy-quill-course), with the same tables and the same code, and it takes about 30 minutes. Every command runs in the project folder, with the Docker server of the Quickstart running.
 
-A **capability** is one feature of the application, written once as a PHP class: its inputs and their rules, who may use it, and the work. Pages, REST, the JavaScript client and AI agents all call the same capability.
+A **capability** is one feature of the application, written once as a PHP class on the server. The class states its inputs and their rules, who may use it, and the work it does. Caligrafy carries it to the client side, so pages, REST, the JavaScript client and AI agents all call the same capability.
 
 ## With Claude
 
@@ -14,13 +14,13 @@ A **capability** is one feature of the application, written once as a PHP class:
 /caligrafy-quill:new-resource Book title:string published_year:int summary:text author:fk
 ```
 
-For each entity, the `new-resource` skill writes the table script (`application/models/Book/create_db.sql`, the parent table first, with the foreign key `author_id`), the model, the five capabilities `list_books`, `get_book`, `create_book`, `update_book` and `delete_book` in `application/services/Books/` (scopes `books:read` and `books:write`), their REST routes, the pages with `Route::page` and the forms with `Route::form`. It then offers to run the SQL (`/caligrafy-quill:db`), calls each capability and asks the `caligrafy-reviewer` agent to review the files. The skill keeps one folder per entity (`models/Book/`, `services/Books/`, `views/Books/`); the steps below keep the whole Bookshelf in `Bookshelf/` folders, as the course does: both work. For one feature at a time, `/caligrafy-quill:new-capability create_book books:write` does the same for one capability and checks that every channel answers and refuses the same way.
+For each entity, the `new-resource` skill writes the table script (`application/models/Book/create_db.sql`, the parent table first, with the foreign key `author_id`), the model, the five capabilities `list_books`, `get_book`, `create_book`, `update_book` and `delete_book` in `application/services/Books/` (scopes `books:read` and `books:write`), their REST routes, the pages with `Route::page` and the forms with `Route::form`. It then offers to run the SQL (`/caligrafy-quill:db`), calls each capability and asks the `caligrafy-reviewer` agent to review the files. The skill keeps one folder per entity (`models/Book/`, `services/Books/`, `views/Books/`); the steps below keep the whole Bookshelf in `Bookshelf/` folders, as the course does. Both work. For one feature at a time, `/caligrafy-quill:new-capability create_book books:write` does the same for one capability and checks that every channel answers and refuses the same way.
 
-**Check** before you say OK:
+**Check** these points before you say OK:
 + `docker compose exec dev-box php caligrafer.php capabilities` lists the new capabilities with the scopes you expect (`books:read`, `books:write`) and `read` only on the reads.
-+ `author_id` has the rule `exists,authors.id`: a book with an unknown author is refused with a message, not a database error.
++ `author_id` has the rule `exists,authors.id`, so a book with an unknown author is refused with a message, not a database error.
 + No capability that changes data is `public: true`, unless you asked for it.
-+ `web.php` has no controller: the forms are `Route::form` lines.
++ `web.php` has no controller, and the forms are `Route::form` lines.
 + The page opens, and an empty form shows a message under each required field.
 
 ## By hand
@@ -121,7 +121,7 @@ docker compose exec dev-box php caligrafer.php sql application/models/Bookshelf/
 ```text
  application/models/Bookshelf/create_db.sql run on caligrafy
 ```
-The primary key is always `id`. `Book::query()` reads the table `books` and `Author::query()` the table `authors`: the class name in lower case plus `s`. The foreign key `author_id` links a book to its author, and `Book::with('author')` reads that author with the book. Online, `php caligrafer.php deploy` runs every new or changed `create_db.sql` when the app starts. A later change to a table that holds data is a migration: see [step 9](#migration).
+The primary key is always `id`. `Book::query()` reads the table `books` and `Author::query()` the table `authors`, which is the class name in lower case plus `s`. The foreign key `author_id` links a book to its author, and `Book::with('author')` reads that author with the book. Online, `php caligrafer.php deploy` runs every new or changed `create_db.sql` when the app starts. A later change to a table that holds data is a migration, as [step 9](#migration) shows.
 
 ### 2. Four capabilities
 
@@ -273,11 +273,11 @@ class CreateBook extends Service
 ```
 
 What each part does:
-+ `description` is what an AI agent reads to choose the tool: say what it does and what it returns.
-+ `$rules` lists every input the capability accepts, with its [validation rules](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation). Only these inputs reach `handle()`. `exists,authors.id` refuses an author that is not in `authors`; `max_numeric,current_year` refuses a year after this one. `$filters` clean the inputs first; `$descriptions` describe them to clients and agents.
-+ `scope` is what a token needs. `readOnly: true` marks a capability that changes nothing (only those can feed a page). `public: true` lets anyone call it without signing in: right for the reads, and for `create_book` only until [step 7](#secure).
++ `description` is what an AI agent reads to choose the tool, so say what it does and what it returns.
++ `$rules` lists every input the capability accepts, with its [validation rules](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation). Only these inputs reach `handle()`. `exists,authors.id` refuses an author that is not in `authors`, and `max_numeric,current_year` refuses a year after this one. `$filters` clean the inputs first, and `$descriptions` describe them to clients and agents.
++ `scope` is what a token needs. `readOnly: true` marks a capability that changes nothing (only those can feed a page). `public: true` lets anyone call it without signing in, which is right for the reads, and for `create_book` only until [step 7](#secure).
 + `handle()` reads and writes with the [query builder](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) (`Book::with('author')`, `Book::find()`, `Book::insert()`), every value bound, and returns data. It never draws a page, redirects or prints. It refuses with a `ServiceError` (`notFound`, `invalid`, `forbidden`, `conflict`).
-+ `paginate(20, $input['page'] ?? 1)` returns `data` (the rows), `total`, `page`, `per_page` and `pages`. Always pass the page: REST, MCP and the command line have no query string.
++ `paginate(20, $input['page'] ?? 1)` returns `data` (the rows), `total`, `page`, `per_page` and `pages`. Always pass the page, because REST, MCP and the command line have no query string.
 
 Try them before any route:
 ```bash
@@ -339,10 +339,10 @@ Add these lines to `application/config/routing/web.php`, inside the `try` block,
     Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);
     Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book'], 'notFound' => 'Bookshelf/notfound']);
 ```
-+ `Route::page` shows a view with the results of read-only capabilities: in the view, `$books` is the answer of `list_books` and `$authors` the answer of `list_authors`, as arrays. The query string becomes inputs (`/books?author_id=2`, `?page=2`), and `query` gives the view `$author_id` (`''` when absent). On `/books/{id}`, the `id` of the address is the input of `get_book`; an unknown id renders the `notFound` view with status `404`.
++ `Route::page` shows a view with the results of read-only capabilities. In the view, `$books` is the answer of `list_books` and `$authors` the answer of `list_authors`, as arrays. The query string becomes inputs (`/books?author_id=2`, `?page=2`), and `query` gives the view `$author_id` (`''` when absent). On `/books/{id}`, the `id` of the address is the input of `get_book`, and an unknown id renders the `notFound` view with status `404`.
 + `Route::form` takes the form's `POST`, checks its CSRF token, calls `create_book` with its fields as the person who sent it, and redirects to `success` (`{id}` comes from the new book) with the `flash` message. Refused input goes back to the form with a message per field ([Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#form)).
 
-Create the folder `application/views/Bookshelf` and three views. Views are [Pug](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views) in PHP mode: variables start with `$`, and strings join with `.`.
+Create the folder `application/views/Bookshelf` and three views. Views are [Pug](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views) in PHP mode, so variables start with `$` and strings join with `.`.
 
 **`application/views/Bookshelf/books.pug`**
 ```pug
@@ -461,16 +461,16 @@ block content
             a.btn.btn-primary(href="{$home}books") All books
 ```
 
-Open **http://localhost:8080/books**:
-+ The five sample books and Dawn, added in step 2, are listed by title, each with its author: `Page 1 of 1, 6 books`.
-+ Click an author: `/books?author_id=2` lists only the books of Octavia E. Butler.
-+ Submit the form with an empty title and year: the page comes back with `Some of the inputs are invalid` under the button, `The Title field is required` and `The Published Year field is required` under their fields, and the author you chose still selected.
-+ Add *The Dispossessed*, Ursula K. Le Guin, 1974: you land on `/books/7`, which shows the title, `by Ursula K. Le Guin, 1974` and `Book added`.
+Open **http://localhost:8080/books** and try it:
++ The five sample books and Dawn, added in step 2, are listed by title, each with its author, under `Page 1 of 1, 6 books`.
++ Click an author, and `/books?author_id=2` lists only the books of Octavia E. Butler.
++ Submit the form with an empty title and year. The page comes back with `Some of the inputs are invalid` under the button, `The Title field is required` and `The Published Year field is required` under their fields, and the author you chose still selected.
++ Add *The Dispossessed*, Ursula K. Le Guin, 1974. You land on `/books/7`, which shows the title, `by Ursula K. Le Guin, 1974` and `Book added`.
 + `http://localhost:8080/books/99` shows *Not found* and `There is no book #99`, with status `404`.
 
 ### 4. A REST API
 
-The Quickstart's `Route::capabilities('/capabilities')` already serves every capability to programs: `POST /capabilities/<name>` with the inputs as JSON, and `GET /capabilities` lists what the caller may use.
+The Quickstart's `Route::capabilities('/capabilities')` already serves every capability to programs. `POST /capabilities/<name>` takes the inputs as JSON, and `GET /capabilities` lists what the caller may use.
 ```bash
 curl -X POST -H "Accept: application/json" -H "Content-Type: application/json" \
      -d '{"title": "Wild Seed", "published_year": 1980, "author_id": 2}' \
@@ -522,13 +522,13 @@ Connect Claude Code with it:
 ```bash
 claude mcp add --transport http bookshelf http://localhost:8080/mcp --header "Authorization: Bearer cq_2_..."
 ```
-Ask "add The Lathe of Heaven by Ursula K. Le Guin, 1971, to my shelf": the agent calls `list_authors` to find her id, then `create_book`. The same call with `curl`:
+Ask "add The Lathe of Heaven by Ursula K. Le Guin, 1971, to my shelf". The agent calls `list_authors` to find her id, then `create_book`. The same call with `curl`:
 ```bash
 curl -H "Authorization: Bearer cq_2_..." -H "Content-Type: application/json" \
      -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_book","arguments":{"title":"The Lathe of Heaven","published_year":1971,"author_id":1}}}' \
      http://localhost:8080/mcp
 ```
-The answer has `"isError":false` and the new book, with its author, in `structuredContent`. Without `author_id`, it has `"isError":true` and the same `fields` as REST. `tools/list` shows the books tools and the public ones; the user administration tools stay hidden from this token. Without a token, `/mcp` answers `401` with a `WWW-Authenticate: Bearer` header and the JSON-RPC error `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer <personal access token>"}}` (2.19.1; before, a browser's session cookie got a `403` CSRF page instead).
+The answer has `"isError":false` and the new book, with its author, in `structuredContent`. Without `author_id`, it has `"isError":true` and the same `fields` as REST. `tools/list` shows the books tools and the public ones; the user administration tools stay hidden from this token. Without a token, `/mcp` answers `401` with a `WWW-Authenticate: Bearer` header and the JSON-RPC error `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer <personal access token>"}}` (2.19.1. Before that, a browser's session cookie got a `403` CSRF page instead).
 
 ### 6. The JavaScript client, for Vue apps and page scripts
 
@@ -540,7 +540,7 @@ docker compose exec dev-box php caligrafer.php client
  public/js/capabilities.js written: 22 capabilities, calls /capabilities (Route::capabilities('/capabilities') in web.php)
  import { createBook, CapabilityError } from './capabilities.js'
 ```
-Each capability is a function (`list_books` becomes `listBooks`). In a page of the application it sends the visitor's session; elsewhere, `configure({ baseUrl, token })`:
+Each capability is a function (`list_books` becomes `listBooks`). In a page of the application it sends the visitor's session. Elsewhere, use `configure({ baseUrl, token })`:
 ```js
 import { listBooks, createBook, CapabilityError } from './capabilities.js'
 
@@ -552,11 +552,11 @@ try {
   if (e instanceof CapabilityError) console.log(e.status, e.fields.author_id)   // 422 The Author Id field is required
 }
 ```
-Vue apps: see [Vue apps: the JS client](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#client).
+For Vue apps, see [the JS client of Vue apps](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#client).
 
-### 7. Before you go online: sign-in
+### 7. Sign-in, before you go online
 
-`public: true` on `create_book` lets anyone add books. Close it: readers keep the catalog, and only people who signed in, or a program with a token, add books.
+`public: true` on `create_book` lets anyone add books, so close it. Readers keep the catalog, and only people who signed in, or a program with a token, add books.
 
 1. Create the `users` table of the authentication module:
     ```bash
@@ -580,13 +580,13 @@ Vue apps: see [Vue apps: the JS client](https://github.com/caligrafy/caligrafy-q
     )]
     ```
 
-Now:
+Now the Bookshelf behaves like this:
 + A visitor who submits the form on `/books` is sent to `/login`.
 + `POST /api/books` without a token gets `401` and `Sign in or send a personal access token`.
-+ The `books agent` token still adds books (`201`): it has `books:write`.
-+ Create an account at `/register` (usernames are letters and digits, for example `sam42`; to sign in with an email instead, see [Signing in with an email](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin)); you are sent to `/login`. Sign in: you land on `/books`, and the form adds the book.
++ The `books agent` token still adds books (`201`), because it has `books:write`.
++ Create an account at `/register`, and you are sent to `/login`. Usernames are letters and digits, for example `sam42`. To sign in with an email instead, see [Signing in with an email](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin). Sign in, and you land on `/books`, where the form adds the book.
 
-`docker compose exec dev-box php caligrafer.php audit` lists every change and every refusal: when, through which channel, who, which capability:
+`docker compose exec dev-box php caligrafer.php audit` lists every change and every refusal, with when, through which channel, who and which capability:
 ```text
  2026-11-08 00:15:31  web   user   1            create_book                  ok
  2026-11-08 00:15:30  web   guest  -            register_user                ok
@@ -594,7 +594,7 @@ Now:
  2026-11-08 00:15:18  rest  guest  -            create_book                  unauthenticated  Sign in or send a personal access token
  2026-11-08 00:15:18  web   guest  -            create_book                  unauthenticated  Sign in or send a personal access token
 ```
-To keep a capability for administrators (`permissions` of 1 or more in `users`), add `level: 1` to its `#[Capability]`. The Tasks example is still public: remove its `public: true` the same way, or remove the example.
+To keep a capability for administrators (`permissions` of 1 or more in `users`), add `level: 1` to its `#[Capability]`. The Tasks example is still public, so remove its `public: true` the same way, or remove the example.
 
 ### 8. A test
 
@@ -650,18 +650,18 @@ Time: 00:00.077, Memory: 20.00 MB
 
 OK (3 tests, 7 assertions)
 ```
-Each test runs in a transaction that is rolled back: the books it adds do not stay. More in [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App).
+Each test runs in a transaction that is rolled back, so the books it adds do not stay. More in [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App).
 
-### 9. Later: change the table with a migration
+### 9. Later, change the table with a migration
 
-Once `books` holds data (on your computer or online), never edit its `create_db.sql` to change it: write a migration, a numbered SQL file that runs once. Give books an optional ISBN that two books never share:
+Once `books` holds data (on your computer or online), never edit its `create_db.sql` to change it. Write a migration instead, a numbered SQL file that runs once. Give books an optional ISBN that two books never share:
 ```bash
 docker compose exec dev-box php caligrafer.php migrate make add_books_isbn
 ```
 ```text
  application/migrations/20261108001545_add_books_isbn.sql written: add its SQL, then php caligrafer.php migrate
 ```
-Add the SQL at the end of the file it wrote (one statement: the column and its unique index are added together, or not at all):
+Add the SQL at the end of the file it wrote. It is one statement, so the column and its unique index are added together, or not at all:
 ```sql
 -- add_books_isbn
 -- Runs once (php caligrafer.php migrate, and at every deploy). Never edit it after it ran: write a new one.
@@ -680,7 +680,7 @@ docker compose exec dev-box php caligrafer.php migrate
 ```
 Then give the code the new column:
 1. In `application/models/Bookshelf/Book.php`, add `public $isbn;` after `public $summary;`.
-2. Make `application/services/Bookshelf/CreateBook.php` read (the `isbn` input, its filter and its description, and an empty ISBN saved as `NULL`, which the unique index allows on many books):
+2. Make `application/services/Bookshelf/CreateBook.php` read as follows, with the `isbn` input, its filter and its description, and an empty ISBN saved as `NULL`, which the unique index allows on many books:
     ```php
     <?php
 
@@ -735,29 +735,29 @@ A second book with the same ISBN is now refused on every channel with `"isbn": "
 ### Check
 
 + `php caligrafer.php capabilities` lists `list_books`, `get_book` and `list_authors` as `public` and `read`, and `create_book` as `books:write` and `writes`.
-+ `/books` lists the books with their authors; an empty form shows a message under each required field; a new book opens its own page with `Book added`.
-+ `curl http://localhost:8080/api/books` answers `200`; a `POST` without a token answers `401`; with the `books agent` token, `201`.
++ `/books` lists the books with their authors, an empty form shows a message under each required field, and a new book opens its own page with `Book added`.
++ `curl http://localhost:8080/api/books` answers `200`, a `POST` without a token answers `401`, and with the `books agent` token it answers `201`.
 + `php caligrafer.php test` ends with `OK`.
 + `php caligrafer.php migrate status` shows `add_books_isbn` as run.
 
 ## Common mistakes
 
-+ **A capability without `--scope`.** `service` then writes `scope: ''`: the capability needs no scope, so any token can call it. Give every capability a scope.
++ **A capability without `--scope`.** `service` then writes `scope: ''`, so the capability needs no scope and any token can call it. Give every capability a scope.
 + **A foreign key without `exists`.** Without `exists,authors.id` in `$rules`, a book with an unknown author reaches the database, which refuses it with a foreign key error instead of a message under the field.
-+ **`paginate()` without a page in a capability.** It then reads `$_GET`, which REST, MCP and the command line do not have: pass `$input['page'] ?? 1`, with `'page' => 'integer'` in `$rules`.
-+ **A page fed by a capability that writes.** `Route::page` data accepts only `readOnly` capabilities: it stops with an error otherwise.
++ **`paginate()` without a page in a capability.** It then reads `$_GET`, which REST, MCP and the command line do not have. Pass `$input['page'] ?? 1`, with `'page' => 'integer'` in `$rules`.
++ **A page fed by a capability that writes.** `Route::page` data accepts only `readOnly` capabilities, and it stops with an error otherwise.
 + **`flash()`, `errors()` and `old()` last one request.** Point `success` (and `back`) at the page that shows them.
-+ **A `POST` with `curl` without `Accept: application/json`.** It is treated as a form without a CSRF token: `[ERROR 3000]` (403).
-+ **Editing a `create_db.sql` that already ran online** to change a table: the change is a migration (step 9).
-+ **Model code outside a capability.** Pages, forms, custom requests (`Route::action`) and scripts call capabilities; only capabilities read and write models.
++ **A `POST` with `curl` without `Accept: application/json`.** It is treated as a form without a CSRF token and refused with `[ERROR 3000]` (403).
++ **Editing a `create_db.sql` that already ran online** to change a table. The change belongs in a migration (step 9).
++ **Model code outside a capability.** Pages, forms, custom requests (`Route::action`) and scripts call capabilities, and only capabilities read and write models.
 
 ## What you built
 
-One feature, written once in four small classes, used from a web page, by other programs and by AI agents, with the same rules everywhere. Next:
-+ [How Caligrafy works](https://github.com/caligrafy/caligrafy-quill/wiki/How-Caligrafy-Works): the ideas behind it.
-+ [Build Once: Services, Capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP): every option of a capability, tokens, MCP over stdio, the audit log.
-+ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes): forms that change and delete (`update_book`, `delete_book`), sign-in options, webhooks and downloads.
-+ [Models](https://github.com/caligrafy/caligrafy-quill/wiki/4.-Models), [Relationships](https://github.com/caligrafy/caligrafy-quill/wiki/5.-Relationships) and [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries): loans, tags, filters and search.
+One feature, written once in four small classes, used from a web page, by other programs and by AI agents, with the same rules everywhere. Here is where to go next:
++ [How Caligrafy works](https://github.com/caligrafy/caligrafy-quill/wiki/How-Caligrafy-Works) explains the ideas behind it.
++ [Build Once: Services, Capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP) covers every option of a capability, tokens, MCP over stdio and the audit log.
++ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) covers forms that change and delete (`update_book`, `delete_book`), sign-in options, webhooks and downloads.
++ [Models](https://github.com/caligrafy/caligrafy-quill/wiki/4.-Models), [Relationships](https://github.com/caligrafy/caligrafy-quill/wiki/5.-Relationships) and [Queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) cover loans, tags, filters and search.
 + [Putting it online](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online).
 
 >[Next: Build Once: Services, Capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP)

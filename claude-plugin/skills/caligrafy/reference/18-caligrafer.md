@@ -3,13 +3,13 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-**Caligrafer** is the command line tool of Caligrafy: `caligrafer.php` at the root of every project, and the shell launcher `.bin/caligrafer`. It sets a project up, creates capabilities and client apps, runs SQL and migrations, manages the tokens of programs and AI agents, runs jobs and tests, checks the project, updates it, and puts it online. This page lists every command, with the usage text the command prints.
+**Caligrafer** is the command line tool of the Caligrafy framework. It is `caligrafer.php` at the root of every project, together with the shell launcher `.bin/caligrafer`. It sets a project up, creates capabilities and client apps, runs SQL and migrations, manages the tokens of programs and AI agents, runs jobs and tests, checks the project, updates it, and puts it online. This page lists every command, with the usage text the command prints.
 
-**Since 2.26.0**: `php caligrafer.php add <payments | ai | push | passkeys | snap | async | facedetect>` (an optional feature's SDK or files), `optimize` (every view compiled and the class map built, as the production image does at start) and `async <check | start>` (the experimental async server).
+**Since 2.26.0**, three more commands exist. `php caligrafer.php add <payments | ai | push | passkeys | snap | async | facedetect>` adds an optional feature's SDK or files, `optimize` compiles every view and builds the class map, as the production image does at start, and `async <check | start>` runs the experimental async server.
 
 ## With Claude
 
-The plugin's skills run Caligrafer for you: `/caligrafy-quill:server` (the Docker server), `/caligrafy-quill:db` (`sql`, `migrate`), `/caligrafy-quill:new-capability` (`service`, `client`, `token`, `call`), `/caligrafy-quill:update` (`update`, `upgrade`), `/caligrafy-quill:ship` and `/caligrafy-quill:deploy` (`cloud`). Ask in plain words, for example "list my capabilities" or "create a token for my agent with books:read": Claude runs the command and shows the output, never a secret it does not have to.
+The plugin's skills run Caligrafer for you. They are `/caligrafy-quill:server` (the Docker server), `/caligrafy-quill:db` (`sql`, `migrate`), `/caligrafy-quill:new-capability` (`service`, `client`, `token`, `call`), `/caligrafy-quill:update` (`update`, `upgrade`), `/caligrafy-quill:ship` and `/caligrafy-quill:deploy` (`cloud`). Ask in plain words, for example "list my capabilities" or "create a token for my agent with books:read". Claude runs the command and shows the output, and never shows a secret it does not have to.
 
 ## By hand
 
@@ -17,25 +17,25 @@ Open a terminal in the project folder and run, for example:
 ```bash
 docker compose exec dev-box php caligrafer.php capabilities
 ```
-It prints one line per capability: its name, who may call it, whether it reads, writes or destroys, and its description.
+It prints one line per capability, with its name, who may call it, whether it reads, writes or destroys, and its description.
 
 ## How to run it
 
 | Where PHP runs | Run Caligrafer with |
 | --- | --- |
-| **Docker** (the Quickstart) | `docker compose exec dev-box php caligrafer.php <command>`; add `-T` when the output goes to a file or a script |
+| **Docker** (the Quickstart) | `docker compose exec dev-box php caligrafer.php <command>`, adding `-T` when the output goes to a file or a script |
 | Your own PHP 8.3+ | `php caligrafer.php <command>`, in the project folder |
-| Either, for setting up and the server | `.bin/caligrafer <command>`: see [`.bin/caligrafer`](#bin) |
+| Either, for setting up and the server | `.bin/caligrafer <command>` (see [`.bin/caligrafer`](#bin)) |
 
-`php caligrafer.php` with no command, or with a command it does not know, prints the list of commands. Except `version` and `doctor`, every command first creates `.env` from `framework/settings/.env.example` when it is missing. Any command reads another environment file with `--env <file>` (for example `php caligrafer.php sql application/models/Bookshelf/create_db.sql --env .env.testing`); a file that does not exist prints `Environment file not found: <file>` and exits with `1`. In the rest of this page, `php caligrafer.php` means the first two forms.
+`php caligrafer.php` with no command, or with a command it does not know, prints the list of commands. Except `version` and `doctor`, every command first creates `.env` from `framework/settings/.env.example` when it is missing. Any command reads another environment file with `--env <file>` (for example `php caligrafer.php sql application/models/Bookshelf/create_db.sql --env .env.testing`). A file that does not exist prints `Environment file not found: <file>` and exits with `1`. In the rest of this page, `php caligrafer.php` means the first two forms.
 
 ## Every command
 
 | Command | What it does |
 | --- | --- |
-| [`quickstart`](#quickstart) | Sets a project up in one step (Docker, MAMP, XAMPP or LAMP); `--example` adds the Tasks example |
-| [`initialize`](#initialize) | Prepares a fresh copy of the framework: `application/`, `.env`, keys |
-| [`created`](#created) | Run by Composer after `composer create-project`: says the next command |
+| [`quickstart`](#quickstart) | Sets a project up in one step (Docker, MAMP, XAMPP or LAMP). `--example` adds the Tasks example |
+| [`initialize`](#initialize) | Prepares a fresh copy of the framework, with `application/`, `.env` and keys |
+| [`created`](#created) | Run by Composer after `composer create-project`, it says the next command |
 | [`server`](#server) | Starts, stops or rebuilds the Docker development server |
 | [`version`](#version) | Prints the version of Caligrafy Quill |
 | [`doctor`](#doctor) | Read-only health check of the project and its services |
@@ -48,12 +48,12 @@ It prints one line per capability: its name, who may call it, whether it reads, 
 | [`sql`](#sql) | Runs a SQL script on the database |
 | [`migrate`](#migrate) | Runs, lists or writes migrations |
 | [`platform install`](#platform) | Creates the framework tables |
-| [`snap`](#snap) | Snap Cards and the assistant: its tables, a starter hints file, what is ready |
+| [`snap`](#snap) | Sets up Snap Cards and the assistant, with its tables, a starter hints file and what is ready |
 | [`token`](#token) | Creates, lists and revokes personal access tokens |
 | [`mcp`](#mcp) | An MCP server over stdio, for AI agents on this computer |
 | [`audit`](#audit) | The latest capability calls and refusals |
-| [`schedule`](#schedule) | Scheduled jobs: list, run, history |
-| [`queue`](#queue) | Background jobs: work, list, retry |
+| [`schedule`](#schedule) | Lists, runs and shows the history of scheduled jobs |
+| [`queue`](#queue) | Works, lists and retries background jobs |
 | [`notify`](#notify) | Web push keys, and a test notification |
 | [`test`](#test) | Runs the app's tests, or writes one |
 | [`cache clear`](#cache) | Empties the cache, the compiled views and the class map |
@@ -78,14 +78,22 @@ php caligrafer.php quickstart --example --yes --url http://localhost/myapp   # y
 ```
 | Option | Effect |
 | --- | --- |
-| `--example` | adds the Tasks example: five capabilities, a model, a page, the `tasks` table, its routes, `public/js/capabilities.js` |
+| `--example` | adds the Tasks example, with five capabilities, a model, a page, the `tasks` table, its routes and `public/js/capabilities.js` |
 | `--yes` | allows `initialize` to delete the framework's `.git` (`.bin/caligrafer` asks instead) |
-| `--docker`, `--local` | (`.bin/caligrafer` only) the server; without them: the local server when Apache (`httpd` or `apache2`) runs and PHP is installed, else Docker |
+| `--docker`, `--local` | (`.bin/caligrafer` only) the server. Without them, the local server is used when Apache (`httpd` or `apache2`) runs and PHP is installed, else Docker |
 | `--url <address>` | the address of the project on a local server, when it is not in a known web folder |
 | `--no-db` | skips the database steps |
 | `--db-defaults` | without a terminal, uses the local server's MySQL defaults instead of skipping the database |
 
-Steps, each run only when needed: `initialize` (refused without `--yes` when a `.git` exists); with Docker, `DB_ACTIVATE=true`, `DB_HOST=mysql` and `DB_DATABASE=caligrafy` in `.env`; on a local server, `APP_ROOT` from the project's place in the web folder (MAMP's settings are read) and the MySQL settings asked with the server's defaults; the database (`CREATE DATABASE IF NOT EXISTS`) and `platform install`; `Route::capabilities('/capabilities')`, `Route::mcp('/mcp')` and `Route::notifications()` above `Route::run()` in `web.php`; the example. A local MySQL that does not answer sets `DB_ACTIVATE=false` again. It never overwrites a file. The output is shown in the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart).
+It runs these steps, each only when needed:
++ `initialize` (refused without `--yes` when a `.git` exists);
++ with Docker, `DB_ACTIVATE=true`, `DB_HOST=mysql` and `DB_DATABASE=caligrafy` in `.env`;
++ on a local server, `APP_ROOT` from the project's place in the web folder (MAMP's settings are read) and the MySQL settings asked with the server's defaults;
++ the database (`CREATE DATABASE IF NOT EXISTS`) and `platform install`;
++ `Route::capabilities('/capabilities')`, `Route::mcp('/mcp')` and `Route::notifications()` above `Route::run()` in `web.php`;
++ the example.
+
+A local MySQL that does not answer sets `DB_ACTIVATE=false` again. It never overwrites a file. The output is shown in the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart).
 
 ### `initialize`
 ```text
@@ -106,7 +114,7 @@ Preparing and signing the project for usage...
  APP_KEY=...
  API_KEY=...
 ```
-It writes `APP_KEY` and `API_KEY` to `.env` (a project that has both keeps them: `Existing APP_KEY and API_KEY kept`), sets `APP_ROOT`, writes `framework/librairies/app/.env` for the Vue SPA template, copies `framework/settings/application` to `application/` when it does not exist (with `application/.caligrafy-manifest.json`, which [`upgrade`](#upgrade) reads), makes `public/uploads` writable, removes the contributor skill, and gives the project's Claude Code plugin source its own name. In a terminal it asks before deleting `.git`; without a terminal it keeps it. `quickstart` runs it for you.
+It writes `APP_KEY` and `API_KEY` to `.env` (a project that has both keeps them and prints `Existing APP_KEY and API_KEY kept`), sets `APP_ROOT`, writes `framework/librairies/app/.env` for the Vue SPA template, copies `framework/settings/application` to `application/` when it does not exist (with `application/.caligrafy-manifest.json`, which [`upgrade`](#upgrade) reads), makes `public/uploads` writable, removes the contributor skill, and gives the project's Claude Code plugin source its own name. In a terminal it asks before deleting `.git`, and without a terminal it keeps it. `quickstart` runs it for you.
 
 ### `created`
 Run by Composer at the end of `composer create-project caligrafy/caligrafy-quill <folder>`. It prints the folder, the next command (`.bin/caligrafer quickstart --example`, or `php caligrafer.php quickstart --example` on Windows), the address on a running MAMP, XAMPP or LAMP, and whether Docker is running. You do not run it yourself.
@@ -129,25 +137,25 @@ Caligrafy Server successfully started.
  mysql username: root 
  mysql password: root 
 ```
-The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), `mysql` (MySQL 8.4), `phpmyadmin` (5.2.3) and `scheduler` (runs [`schedule work`](#schedule)). The first start builds the PHP image; later starts take seconds; `rebuild` rebuilds it after a change to `docker/Dockerfile`. The ports are the ones Docker published, so a `docker-compose.override.yml` that moves them (another project holds 8080) is followed: `Hostname: http://localhost:8170` with `"8170:80"` in it (2.24.0; when the containers are not running, the compose files and their override say). `php caligrafer.php server start` works by hand too (2.24.0); when a local Apache is running, `.bin/caligrafer server start` uses that server and says so. Without `.bin/caligrafer`: `docker compose up -d dev-box` and `docker compose stop`.
+The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), `mysql` (MySQL 8.4), `phpmyadmin` (5.2.3) and `scheduler` (runs [`schedule work`](#schedule)). The first start builds the PHP image, and later starts take seconds. `rebuild` rebuilds it after a change to `docker/Dockerfile`. The ports are the ones Docker published, so a `docker-compose.override.yml` that moves them (another project holds 8080) is followed, and it prints `Hostname: http://localhost:8170` with `"8170:80"` in it (2.24.0). When the containers are not running, the compose files and their override give the ports. `php caligrafer.php server start` works by hand too (2.24.0). When a local Apache is running, `.bin/caligrafer server start` uses that server and says so. Without `.bin/caligrafer`, run `docker compose up -d dev-box` and `docker compose stop`.
 
 ### `.bin/caligrafer`
 ```bash
 .bin/caligrafer quickstart [--docker | --local] [quickstart options]
 .bin/caligrafer <command> [options]
 ```
-+ `quickstart`: chooses the server, asks before deleting `.git`, installs the PHP libraries when `vendor/` is missing (your Composer, else the `composer:2` image), starts `dev-box` and runs `php caligrafer.php quickstart` in it (Docker), or runs it with your PHP (local). It then registers the project's Claude Code plugin when the `claude` command is installed.
-+ Any other command: with PHP and Composer on the computer, it runs `./caligrafer.php <command>` with your arguments (`initialize` and `server` get `off` added when no local Apache runs). A folder without `application/` or `.env` only accepts `initialize`, `version`, `doctor` and `update`.
-+ Without PHP or Composer, it runs `.bin/server start|stop`: the `prod-box` container, with the code copied into the image, at `http://localhost:8080/caligrafy-quill`.
++ `quickstart` chooses the server, asks before deleting `.git`, installs the PHP libraries when `vendor/` is missing (your Composer, else the `composer:2` image), starts `dev-box` and runs `php caligrafer.php quickstart` in it (Docker), or runs it with your PHP (local). It then registers the project's Claude Code plugin when the `claude` command is installed.
++ For any other command, with PHP and Composer on the computer, it runs `./caligrafer.php <command>` with your arguments (`initialize` and `server` get `off` added when no local Apache runs). A folder without `application/` or `.env` only accepts `initialize`, `version`, `doctor` and `update`.
++ Without PHP or Composer, it runs `.bin/server start|stop`, which starts the `prod-box` container, with the code copied into the image, at `http://localhost:8080/caligrafy-quill`.
 
 ### `version`
 ```bash
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.25.0
+Caligrafy Quill 2.34.2
 ```
-It works before `composer install` and never creates `.env`. In code: `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
+It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 
 ## Build features
 
@@ -164,7 +172,7 @@ php caligrafer.php service Bookshelf/ListBooks --scope books:read --read-only
  Created application/services/Bookshelf/CreateBook.php: capability 'create_book' (scope books:write)
  Fill in $rules and handle(), then serve it: a page (Route::page data), a form (Route::form), REST (Route::capability or Route::capabilities), MCP (Route::mcp)
 ```
-For a [web-only capability](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly), add `webOnly: true` to its attribute by hand. The capability's name is the snake_case of the class name. Always give `--scope`: without it the capability needs no scope, and any token can call it. It refuses to overwrite a file, and needs `application/`. Fill the class as [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability#capabilities) shows.
+For a [web-only capability](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly), add `webOnly: true` to its attribute by hand. The capability's name is the snake_case of the class name. Always give `--scope`, because without it the capability needs no scope, and any token can call it. It refuses to overwrite a file, and needs `application/`. Fill the class as [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability#capabilities) shows.
 
 ### `capabilities`
 ```text
@@ -179,7 +187,7 @@ php caligrafer.php capabilities --json       # with the input schemas
  create_book                  books:write    writes    Adds a book to the Bookshelf catalog and returns it with its id and its author. The author must already exist: use list_authors to find author_id. The ISBN is optional and unique.
  get_book                     public         read      Returns one book of the catalog with its author (id, name, bio), by the id of the book.
 ```
-The columns: the name; who may call it (`public`, the scope, or `signed in` when it has no scope); `read`, `writes` or `destroys`; the description. The framework's own capabilities (users, notifications, `queue_work`) are listed too.
+The columns are the name, who may call it (`public`, the scope, or `signed in` when it has no scope), `read`, `writes` or `destroys`, and the description. The framework's own capabilities (users, notifications, `queue_work`) are listed too.
 
 ### `call`
 ```text
@@ -193,7 +201,7 @@ php caligrafer.php call create_book '{"title": "Dawn", "published_year": 1987, "
 php caligrafer.php call create_book title=Dawn published_year=1987 author_id=2 --guest          # as a visitor who is not signed in
 php caligrafer.php call create_book title=Dawn published_year=1987 author_id=2 --token cq_...   # as a token (or CALIGRAFY_TOKEN=cq_...)
 ```
-It prints the same JSON as REST: `{"data": ...}` with exit code `0`, or `{"error": {"code": "invalid", "message": "...", "fields": {...}}}` with exit code `1`. Without `--token` or `--guest` it has full access, like any script you run (channel `cli` in the audit log).
+It prints the same JSON as REST, `{"data": ...}` with exit code `0`, or `{"error": {"code": "invalid", "message": "...", "fields": {...}}}` with exit code `1`. Without `--token` or `--guest` it has full access, like any script you run (channel `cli` in the audit log).
 
 ### `client`
 ```text
@@ -229,7 +237,7 @@ php caligrafer.php bot helper          # a Watson chatbot:               http://
  Project created in the public folder.
  Type cd public/catalog to access it anytime
 ```
-Each one copies a template into `public/<name>` (`create`: `framework/librairies/app`; the others: `framework/plugins/<type>`). The name cannot be `app`, `bot`, `__bots__`, `css`, `facedetect`, `fonts`, `images`, `js`, `ml`, `resources` or `uploads`. `create` (2.19.1) gives a single page application that calls the application with the visitor's session: no API key in the bundle, `apiHeaders()` of `src/common/app.js` adds the `X-CSRF-Token` header, hash history (`#/page`), `base: './'` in `vite.config.js`, and `dist/` is committed (the production image does not run `npm`). It also runs `npm install` when `npm` is available; the Docker `dev-box` has no Node.js, so it says the packages are not installed: run `npm install` in `public/<name>` on your computer, then `npm run dev`. Learn more: [Vue as a library](https://github.com/caligrafy/caligrafy-quill/wiki/9.7.0-Setting-up-Vue.js-as-a-library), [the single page application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application), [face detection](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.2-Face-Detection-and-Face-Recognition), [machine learning](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.3-Machine-Learning), [chatbots](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.1-Creating-Bots-with-Watson).
+Each one copies a template into `public/<name>` (`framework/librairies/app` for `create`, and `framework/plugins/<type>` for the others). The name cannot be `app`, `bot`, `__bots__`, `css`, `facedetect`, `fonts`, `images`, `js`, `ml`, `resources` or `uploads`. `create` (2.19.1) gives a single page application that calls the application with the visitor's session. There is no API key in the bundle, `apiHeaders()` of `src/common/app.js` adds the `X-CSRF-Token` header, it uses hash history (`#/page`) and `base: './'` in `vite.config.js`, and `dist/` is committed (the production image does not run `npm`). It also runs `npm install` when `npm` is available. The Docker `dev-box` has no Node.js, so there it says the packages are not installed, and you run `npm install` in `public/<name>` on your computer, then `npm run dev`. Learn more in [Vue as a library](https://github.com/caligrafy/caligrafy-quill/wiki/9.7.0-Setting-up-Vue.js-as-a-library), [the single page application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application), [face detection](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.2-Face-Detection-and-Face-Recognition), [machine learning](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.3-Machine-Learning), [chatbots](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.1-Creating-Bots-with-Watson).
 
 ## Data
 
@@ -243,7 +251,7 @@ php caligrafer.php sql application/models/Bookshelf/create_db.sql
 ```text
  application/models/Bookshelf/create_db.sql run on caligrafy
 ```
-Runs a SQL script on the database of `.env` (`DB_ACTIVATE=true`): `/* */` and `--` comments removed, the statements run one by one. A failure prints `<file> could not be run: <reason>` and exits with `1`. It creates the tables of a new database; a change to a table that holds data is a [migration](#migrate).
+Runs a SQL script on the database of `.env` (`DB_ACTIVATE=true`). The `/* */` and `--` comments are removed, and the statements run one by one. A failure prints `<file> could not be run: <reason>` and exits with `1`. It creates the tables of a new database, while a change to a table that holds data is a [migration](#migrate).
 
 ### `migrate`
 ```text
@@ -261,7 +269,7 @@ php caligrafer.php migrate --env .env.testing    # on the database of another en
 
  1 migration(s) run on caligrafy
 ```
-Then `Nothing to migrate: caligrafy is up to date`. `--env <file>` can come anywhere after `migrate` (`migrate status --env .env.testing`); before 2.19.1 it was read as the sub-command. Each file runs once and is recorded in `caligrafy_migrations`; a file edited after it ran shows `changed` and never runs again: write a new one. `make` needs no database. [`deploy`](#deploy) runs the pending ones online. Learn more in [Migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations).
+Then `Nothing to migrate: caligrafy is up to date`. `--env <file>` can come anywhere after `migrate` (`migrate status --env .env.testing`). Before 2.19.1 it was read as the sub-command. Each file runs once and is recorded in `caligrafy_migrations`. A file edited after it ran shows `changed` and never runs again, so write a new one. `make` needs no database. [`deploy`](#deploy) runs the pending ones online. Learn more in [Migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations).
 
 ### `platform install`
 ```text
@@ -274,7 +282,7 @@ php caligrafer.php platform install
 ```text
  Framework tables ready: caligrafy_tokens, caligrafy_audit, caligrafy_job_runs, the notifications tables, caligrafy_jobs, caligrafy_cache, caligrafy_migrations and Snap's tables
 ```
-Safe to run again. `quickstart` and `deploy` run it; `doctor` says when the tables are missing.
+It is safe to run again. `quickstart` and `deploy` run it, and `doctor` says when the tables are missing.
 
 ### `snap`
 ```bash
@@ -297,7 +305,7 @@ php caligrafer.php snap views     # each card that shows data: its card view, st
   [!!] list_books                 Bookshelf/books.pug changed since its card view was made: write it again
   [--] get_user                   no card view: a card designed from its data
 ```
-`snap views` exits 1 when a card view is stale. Since 2.23.0 (`views` since 2.25.0). See
+`snap views` exits 1 when a card view is stale. The command exists since 2.23.0, and `views` since 2.25.0. See
 [Snap Cards and the assistant](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#looks).
 
 ### `cache clear`
@@ -318,7 +326,7 @@ See [Caching](https://github.com/caligrafy/caligrafy-quill/wiki/Caching).
 php caligrafer.php env cache    # .env compiled to .env.php: pages read it without parsing .env (php caligrafer.php env clear removes it)
 php caligrafer.php env clear    # .env.php removed: pages read .env again
 ```
-Pages read `.env.php` instead of parsing `.env` on every request, as long as `.env` is exactly what it was compiled from (its content is compared, not its date): edit `.env` and pages read it again at once. [`deploy`](#deploy) runs `env cache` at every start in production. `.env.php` holds the same secrets as `.env` and is in `.gitignore`: never commit it. `env cache` exits with `1` when there is no `.env`.
+Pages read `.env.php` instead of parsing `.env` on every request, as long as `.env` is exactly what it was compiled from (its content is compared, not its date). When you edit `.env`, pages read it again at once. [`deploy`](#deploy) runs `env cache` at every start in production. `.env.php` holds the same secrets as `.env` and is in `.gitignore`, so never commit it. `env cache` exits with `1` when there is no `.env`.
 
 ## Programs and AI agents
 
@@ -346,9 +354,9 @@ php caligrafer.php token revoke 2
 ```text
  #2    active   books agent                    books:read books:write  last used 2026-11-07 23:17:49
 ```
-+ `--scopes` (required): `resource:action` values separated by commas; `books:*` for every action on books; `*` for everything.
-+ `--expires <days>`: the token stops working after that many days.
-+ `--user <id>`: the token acts for that user, so a capability's `level` applies to them.
++ `--scopes` (required) takes `resource:action` values separated by commas, `books:*` for every action on books, or `*` for everything.
++ `--expires <days>` makes the token stop working after that many days.
++ `--user <id>` makes the token act for that user, so a capability's `level` applies to them.
 
 Only the token's hash is kept. `revoke` takes the number without `#` and stops the token at once. It needs the framework tables. Learn more in [Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens).
 
@@ -360,7 +368,7 @@ mcp [--token <token>]: MCP server over stdio for local AI agents (Claude Code, C
 claude mcp add myapp -- php caligrafer.php mcp                                  # your own PHP
 claude mcp add myapp -- docker compose exec -T dev-box php caligrafer.php mcp   # Docker
 ```
-One JSON-RPC message per line on standard input, one answer per line on standard output. Without a token it has full access and prints `caligrafer mcp: no token, full local access (set CALIGRAFY_TOKEN to limit it)` on standard error; with `CALIGRAFY_TOKEN` (or `--token <token>`) it sees only what the token allows. For agents that reach the application over the network, use `Route::mcp('/mcp')` and a token: see [AI agents: MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#mcp).
+One JSON-RPC message per line on standard input, one answer per line on standard output. Without a token it has full access and prints `caligrafer mcp: no token, full local access (set CALIGRAFY_TOKEN to limit it)` on standard error. With `CALIGRAFY_TOKEN` (or `--token <token>`) it sees only what the token allows. For agents that reach the application over the network, use `Route::mcp('/mcp')` and a token, as [AI agents: MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#mcp) explains.
 
 ### `audit`
 ```text
@@ -374,7 +382,7 @@ php caligrafer.php audit --capability create_book --limit 200
  2026-11-07 23:17:49  rest  token  2            create_book                  ok
  2026-11-07 23:17:49  rest  guest  -            create_book                  unauthenticated  Sign in or send a personal access token
 ```
-When, the channel (`web`, `rest`, `mcp`, `cli`), the caller (`user`, `token`, `key`, `cli`, `guest`, or the system of a job, with its id), the capability, the outcome and its detail. Every change and every refusal is recorded; successful reads and inputs are not.
+Each line shows when, the channel (`web`, `rest`, `mcp`, `cli`), the caller (`user`, `token`, `key`, `cli`, `guest`, or the system of a job, with its id), the capability, the outcome and its detail. Every change and every refusal is recorded, while successful reads and inputs are not.
 
 ## Jobs and tests
 
@@ -390,7 +398,7 @@ php caligrafer.php schedule due                 # the jobs due this minute
 php caligrafer.php schedule work                # every minute until stopped (the scheduler container runs it)
 php caligrafer.php schedule history             # the latest runs ([<job>] [--limit 50])
 ```
-With no `application/config/schedule.php`: `No scheduled jobs (application/config/schedule.php declares them)`. Exit codes: `0` ok, `1` a job failed or timed out, `2` the file is invalid, `3` skipped (still running). Learn more in [Scheduled jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs).
+With no `application/config/schedule.php`, it prints `No scheduled jobs (application/config/schedule.php declares them)`. The exit codes are `0` for ok, `1` when a job failed or timed out, `2` when the file is invalid, and `3` when a run was skipped (still running). Learn more in [Scheduled jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs).
 
 ### `queue`
 ```text
@@ -430,7 +438,7 @@ php caligrafer.php test make Books   # tests/BooksTest.php written: php caligraf
 php caligrafer.php test              # every test of tests/
 php caligrafer.php test Books        # only the tests whose name matches
 ```
-PHPUnit with `framework/testing/bootstrap.php` and `Caligrafy\Testing\TestCase`. Each test runs in a transaction that is rolled back; `DB_TEST_DATABASE` or `.env.testing` gives the tests a database of their own. With no test yet: `No tests yet: php caligrafer.php test make <Name> writes tests/<Name>Test.php`. Without PHPUnit (`composer install --no-dev`) it says so and exits with `1`. Learn more in [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App).
+It runs PHPUnit with `framework/testing/bootstrap.php` and `Caligrafy\Testing\TestCase`. Each test runs in a transaction that is rolled back, and `DB_TEST_DATABASE` or `.env.testing` gives the tests a database of their own. With no test yet, it prints `No tests yet: php caligrafer.php test make <Name> writes tests/<Name>Test.php`. Without PHPUnit (`composer install --no-dev`) it says so and exits with `1`. Learn more in [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App).
 
 ## Check and maintain
 
@@ -445,7 +453,7 @@ php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.25.0
+Caligrafy doctor (read-only): Caligrafy Quill 2.34.2
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -465,7 +473,7 @@ It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API
   off     back to Caligrafy's own look: DESIGN_STYLE= (stylesheets are kept)
   status  the selected style
 ```
-`list` prints `85 styles (* selected, + stylesheet written)`: 84 from VoltAgent/awesome-design-md (MIT) in `framework/design/vendor/` and `interstellar` in `framework/design/local/`, plus yours in `application/design/<name>/DESIGN.md`. `status` with no style: `OK  Caligrafy's own look (DESIGN_STYLE is empty)`. Pages load `public/css/designs/<name>.css` once it exists; `/caligrafy-quill:design` writes it. Learn more in [Design styles](https://github.com/caligrafy/caligrafy-quill/wiki/Design-Styles).
+`list` prints `85 styles (* selected, + stylesheet written)`. They are 84 from VoltAgent/awesome-design-md (MIT) in `framework/design/vendor/` and `interstellar` in `framework/design/local/`, plus yours in `application/design/<name>/DESIGN.md`. With no style, `status` prints `OK  Caligrafy's own look (DESIGN_STYLE is empty)`. Pages load `public/css/designs/<name>.css` once it exists, and `/caligrafy-quill:design` writes it. Learn more in [Design styles](https://github.com/caligrafy/caligrafy-quill/wiki/Design-Styles).
 
 ### `update`
 ```text
@@ -476,14 +484,14 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release: `Caligrafy Quill 2.25.0 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` It downloads the project's release and the target from GitHub, then:
+On the latest release, it prints `Caligrafy Quill 2.34.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
-2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release: a file you never changed is replaced, a missing one is added, a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone; `application/`, `tests/`, `qa/`, `public/uploads/` and `composer.lock` are never touched here;
-3. merges `composer.json` (packages, scripts and, 2.22.1+, `config.allow-plugins`, where the project kept the release's value) and runs `composer update` for the new or changed packages (`--no-composer`: prints the command), adds the new lines of `.gitignore` and the new settings of `.env` with their defaults;
+2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `public/uploads/` and `composer.lock` are never touched here;
+3. merges `composer.json` (packages, scripts and, 2.22.1+, `config.allow-plugins`, where the project kept the release's value) and runs `composer update` for the new or changed packages (`--no-composer` prints the command instead), adds the new lines of `.gitignore` and the new settings of `.env` with their defaults;
 4. runs `php caligrafer.php upgrade --apply` for `application/`, and refreshes Claude Code's copy of the plugin.
 
-What it replaces is first copied to `backups/caligrafy-update-<from>-to-<to>-<time>/`. With uncommitted git changes it stops (commit first, or `--yes`). It refuses a lower version. Then merge each `.caligrafy-new` into your file, delete it, and run `doctor`; `/caligrafy-quill:update` does the merges with Claude. A project before 2.9.0 gets the command first:
+What it replaces is first copied to `backups/caligrafy-update-<from>-to-<to>-<time>/`. With uncommitted git changes it stops (commit first, or `--yes`). It refuses a lower version. Then merge each `.caligrafy-new` into your file, delete it, and run `doctor`. `/caligrafy-quill:update` does the merges with Claude. A project before 2.9.0 gets the command first:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/framework/core/Updater.php -o framework/core/Updater.php
 php -r "require 'framework/core/Updater.php'; exit((new Caligrafy\Updater('.'))->run());"
@@ -509,7 +517,16 @@ php caligrafer.php upgrade --apply --keep application/views/default/index.pug   
 
  Nothing was changed.
 ```
-Each template file is `missing`, `identical`, `outdated` (an untouched older copy: replaced by `--apply`, with a backup in `backups/caligrafy-upgrade-<time>/`), `customized` (kept, the new version written next to it as `.caligrafy-new`), `kept` (`--keep`, remembered in the manifest), `held` (not added, with the reason: the user capabilities when they would clash with the project, `AuthController` or `AdminController` when its routes do not need them; `--force` adds one) or `routes` (`web.php`, never replaced). It also reports, without changing them: client apps in `public/` that differ from their template, settings of `.env.example` missing from `.env` and obsolete ones, and Bootstrap 3 classes in views and apps. Learn more in [Security and upgrading](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#upgrading).
+Each template file is in one of these states:
++ `missing`;
++ `identical`;
++ `outdated`, an untouched older copy that `--apply` replaces, with a backup in `backups/caligrafy-upgrade-<time>/`;
++ `customized`, kept, with the new version written next to it as `.caligrafy-new`;
++ `kept` with `--keep`, remembered in the manifest;
++ `held`, not added, with the reason (the user capabilities when they would clash with the project, or `AuthController` or `AdminController` when its routes do not need them), and `--force` adds one;
++ `routes`, for `web.php`, which is never replaced.
+
+It also reports, without changing them, client apps in `public/` that differ from their template, settings of `.env.example` missing from `.env` and obsolete ones, and Bootstrap 3 classes in views and apps. Learn more in [Security and upgrading](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#upgrading).
 
 ### `plugin`
 ```text
@@ -562,8 +579,8 @@ The `caligrafy-schedule` line is the list of scheduled jobs, for Caligrafy Cloud
   cloud logout
 ```
 `php caligrafer.php cloud` (or `cloud help`) prints this list. Each app is built from its GitHub repository with its `Dockerfile`, with its own MySQL database, at `https://<name>.caligrafy.com`.
-+ `login` prints a code and an address; open it, approve the code, and the token is saved in `.caligrafy/cloud.json` (ignored by git). In Docker it does not open the browser itself. `CALIGRAFY_CLOUD_TOKEN` and `CALIGRAFY_CLOUD_URL` override the file.
-+ `create` takes the repository from the project's `origin` remote when `--repo` is missing (also in the Docker `dev-box`, which has no `git`: it reads `.git/config`), and says so when there is none. For a private repository it saves the read-only deploy key in `.caligrafy/<name>-deploy-key.pub`.
++ `login` prints a code and an address. Open it and approve the code, and the token is saved in `.caligrafy/cloud.json` (ignored by git). In Docker it does not open the browser itself. `CALIGRAFY_CLOUD_TOKEN` and `CALIGRAFY_CLOUD_URL` override the file.
++ `create` takes the repository from the project's `origin` remote when `--repo` is missing (also in the Docker `dev-box`, which has no `git`, by reading `.git/config`), and says so when there is none. For a private repository it saves the read-only deploy key in `.caligrafy/<name>-deploy-key.pub`.
 + `deploy` follows the build (up to 15 minutes) unless `--no-wait`.
 + `secret set` adds a setting to the app's `.env`, applied at the next deploy.
 + `submit` sends the listing the `/caligrafy-quill:marketplace` skill wrote, then deploys.
@@ -579,7 +596,7 @@ generateapikey: generates an API key that you can provide to any third party des
 php caligrafer.php generatekeys       #  APP_KEY=...  API_KEY=...
 php caligrafer.php generateapikey     #  API_KEY=... for the APP_KEY of .env
 ```
-They print keys and write nothing. `initialize` already writes the keys: use `generatekeys` for another environment, or to replace a leaked `APP_KEY` (it signs everyone out). Legacy API keys are all the same key and cannot be revoked one by one: for programs and agents, use [`token`](#token).
+They print keys and write nothing. `initialize` already writes the keys, so use `generatekeys` for another environment, or to replace a leaked `APP_KEY` (it signs everyone out). Legacy API keys are all the same key and cannot be revoked one by one, so for programs and agents, use [`token`](#token).
 
 ## Related pages
 

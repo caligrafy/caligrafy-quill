@@ -3,9 +3,9 @@
 > Source: Caligrafy Quill wiki - https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs
 > Bundled with the caligrafy-quill Claude plugin. Content preserved from the wiki; formatting cleaned.
 
-A **background job** runs one of your capabilities later, outside the request: the page answers at once, and the slow
+A **background job** runs one of your capabilities later, outside the request. The page answers at once, and the slow
 part (an email, an AI call, a report, resizing images) happens a moment after, with retries when it fails. A job is a
-capability's name and its input, pushed with `Caligrafy\Queue::push()` and run by a worker. Since 2.18.0.
+capability's name and its input, pushed with `Caligrafy\Queue::push()` and run by a worker. It exists since 2.18.0.
 
 ## With Claude
 
@@ -13,8 +13,8 @@ capability's name and its input, pushed with `Caligrafy\Queue::push()` and run b
 /caligrafy-quill:new-capability When a book is lent, notify the person who lent it of its due date, in the background
 ```
 
-Claude writes two capabilities, the one the page calls (it checks who asks, saves, then pushes the job) and the one that
-does the work, and adds the worker job on `queue_work` to `application/config/schedule.php`.
+Claude writes two capabilities. The page calls the first one, which checks who asks, saves, then pushes the job. The
+second one does the work. Claude also adds the worker job on `queue_work` to `application/config/schedule.php`.
 
 **Check**
 
@@ -26,13 +26,14 @@ does the work, and adds the worker job on `queue_work` to `application/config/sc
 
 When the front desk of **Bookshelf** lends a book, the call answers at once, and a job tells the person who lent it who
 has the book and until when. Start from the loans of the course
-([lesson 13](https://github.com/caligrafy/caligrafy-quill-course/wiki/13-Capstone-Loans): the `loans` table, the `Loan`
-model, `lend_book`) and from [Notifications](https://github.com/caligrafy/caligrafy-quill/wiki/Notifications#example)
-(`platform install`, `notify keys`). The commands run in the Docker server of the Quickstart; without Docker, drop
+([lesson 13](https://github.com/caligrafy/caligrafy-quill-course/wiki/13-Capstone-Loans) has the `loans` table, the
+`Loan` model and `lend_book`) and from [Notifications](https://github.com/caligrafy/caligrafy-quill/wiki/Notifications#example)
+(`platform install`, `notify keys`). The commands run in the Docker server of the Quickstart. Without Docker, drop
 `docker compose exec dev-box`.
 
 **1. Push the job from the capability that takes the request.** Replace
-`application/services/Loans/LendBook.php` with (the course's, plus `use Caligrafy\Queue;` and the `Queue::push` line):
+`application/services/Loans/LendBook.php` with the code below. It is the course's capability, plus
+`use Caligrafy\Queue;` and the `Queue::push` line.
 
 ```php
 <?php
@@ -85,7 +86,7 @@ class LendBook extends Service
 
 The job gets ids, not names or dates to trust later, and only when someone is behind the call.
 
-**2. The capability that does the work.** Write `application/services/Loans/SendLoanReceipt.php`:
+**2. The capability that does the work.** Write `application/services/Loans/SendLoanReceipt.php`.
 
 ```php
 <?php
@@ -127,9 +128,9 @@ class SendLoanReceipt extends Service
 }
 ```
 
-The job runs with full access: the `actorType()` check keeps people from calling it through the REST API.
+The job runs with full access, so the `actorType()` check keeps people from calling it through the REST API.
 
-**3. The worker.** Add the queue to `application/config/schedule.php`:
+**3. The worker.** Add the queue to `application/config/schedule.php`.
 
 ```php
 <?php
@@ -141,11 +142,11 @@ return array(
 );
 ```
 
-Every minute it runs the jobs that are due for up to 50 seconds: the `scheduler` container of the Docker server and
+Every minute it runs the jobs that are due for up to 50 seconds. The `scheduler` container of the Docker server and
 Caligrafy Cloud run it.
 
-**4. Try it.** Lend a book as the front desk, with a token that acts for the administrator (user 1), through the REST
-API (`Route::capabilities()` in `web.php`):
+**4. Try it.** Lend a book as the front desk through the REST API (`Route::capabilities()` in `web.php`), with a token
+that acts for the administrator (user 1).
 
 ```bash
 docker compose exec dev-box php caligrafer.php token create "Front desk" --scopes loans:write --user 1
@@ -153,8 +154,9 @@ curl -X POST -H "Authorization: Bearer cq_<id>_<secret>" -H "Content-Type: appli
   -d '{"book_id": 1, "borrower": "Sam"}' http://localhost:8080/capabilities/lend_book
 ```
 
-It answers at once: `201 {"data":{"id":1,"book_id":1,"borrower":"Sam","due_on":"<in 14 days>",...}}`. The same call again
-answers `409 {"error":{"code":"conflict","message":"This book is already lent to Sam"}}`. The job waits:
+It answers at once with `201 {"data":{"id":1,"book_id":1,"borrower":"Sam","due_on":"<in 14 days>",...}}`. The same call
+again answers `409 {"error":{"code":"conflict","message":"This book is already lent to Sam"}}`. The job waits in the
+queue.
 
 ```bash
 docker compose exec dev-box php caligrafer.php queue list
@@ -163,7 +165,7 @@ docker compose exec dev-box php caligrafer.php queue list
  #1      default  send_loan_receipt        pending  0/3  from 2026-11-07 23:40:15
 ```
 
-Run it now (the scheduler's `queue` job does the same within a minute):
+Run it now. The scheduler's `queue` job does the same within a minute.
 
 ```bash
 docker compose exec dev-box php caligrafer.php queue work --once
@@ -200,17 +202,17 @@ Queue::push('build_report', ['month' => '2026-11'], ['delay' => 600, 'attempts' 
 
 + It returns the job's id. The capability must exist when you push (`InvalidArgumentException` otherwise), and the
   input must encode to JSON.
-+ Jobs are kept in `caligrafy_jobs` (made by `php caligrafer.php platform install` and the deploy step).
-+ **Who it runs as.** A job runs with full access, like a scheduled job (`Context::system`: the audit log records
-  `queue` and `<capability> #<id>`). Check who may ask for the work before you push it, and pass ids rather than data
-  to trust later.
++ Jobs are kept in `caligrafy_jobs`, which `php caligrafer.php platform install` and the deploy step create.
++ **Who it runs as.** A job runs with full access, like a scheduled job. It runs as `Context::system`, and the audit
+  log records `queue` and `<capability> #<id>`. Check who may ask for the work before you push it, and pass ids rather
+  than data to trust later.
 
 ### Workers
 
 | Way | When |
 |---|---|
-| a job on `queue_work` in `schedule.php` (`'every' => '1m', 'timeout' => 55`) | Caligrafy Cloud, and `server start` on your computer; a job starts within a minute and has what is left of it |
-| `php caligrafer.php queue work` | your own server, longer jobs: a loop that runs jobs as they come (Ctrl+C stops it) |
+| a job on `queue_work` in `schedule.php` (`'every' => '1m', 'timeout' => 55`) | Caligrafy Cloud, and `server start` on your computer. A job starts within a minute and has what is left of it |
+| `php caligrafer.php queue work` | your own server and longer jobs, with a loop that runs jobs as they come (Ctrl+C stops it) |
 
 ```bash
 php caligrafer.php queue work                 # runs jobs as they come
@@ -225,10 +227,10 @@ Each job runs in its own process, stopped at its timeout. Run one way or the oth
 ### Failures and retries
 
 + A run that throws or times out is tried again after 30 seconds, then 1 minute, 2 minutes... until its attempts are
-  used; then the job is `failed`.
-+ A refusal of the capability (`invalid`, `not_found`, `forbidden`, `unauthenticated`) fails at once: it would fail
-  again. `queue work` prints `#2 send_loan_receipt: failed (There is no loan #999)`.
-+ A worker that stopped in the middle of a job (a restart) leaves it `running`; the next worker puts it back once its
+  used. Then the job is `failed`.
++ A refusal of the capability (`invalid`, `not_found`, `forbidden`, `unauthenticated`) fails at once, because it would
+  fail again. `queue work` prints `#2 send_loan_receipt: failed (There is no loan #999)`.
++ A worker that stopped in the middle of a job (a restart) leaves it `running`. The next worker puts it back once its
   timeout and one more minute have passed.
 + Finished jobs are kept 7 days.
 
@@ -247,19 +249,19 @@ In a test, `$this->assertQueued('send_loan_receipt')` checks that a job was push
 
 ## Common mistakes
 
-+ **Jobs stay `pending`.** No worker: add the `queue` job to `schedule.php`, or run `queue work`.
-+ **Two workers for one queue.** A `queue_work` job and a `queue work` container side by side: keep one.
-+ **A job reads the signed-in user.** Nobody is signed in when it runs: pass the ids it needs in its input.
-+ **Anyone can trigger the work.** The work capability is also a REST capability: refuse callers whose
++ **Jobs stay `pending`.** There is no worker. Add the `queue` job to `schedule.php`, or run `queue work`.
++ **Two workers for one queue.** A `queue_work` job and a `queue work` container run side by side. Keep one.
++ **A job reads the signed-in user.** Nobody is signed in when it runs, so pass the ids it needs in its input.
++ **Anyone can trigger the work.** The work capability is also a REST capability, so refuse callers whose
   `$context->actorType()` is not `queue` (or `cli`).
-+ **A long job is stopped at 50 seconds** with the scheduler's worker: give it a worker of its own (`queue work`,
++ **A long job is stopped at 50 seconds** with the scheduler's worker. Give it a worker of its own (`queue work`, with
   timeouts up to 900 seconds).
 
 ## Related pages
 
 + [Scheduled jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Scheduled-Jobs)
 + [Notifications](https://github.com/caligrafy/caligrafy-quill/wiki/Notifications)
-+ [Snap Cards: a capability declared `async: true` runs in the queue as a Track card: Task](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks)
++ [Snap Cards](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks) run a capability declared `async: true` in the queue as a Track Task card.
 + [Authentication: tokens](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#agents)
 + [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App)
 

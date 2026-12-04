@@ -6,6 +6,13 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.34.2] - 2026-12-03
+
+### Changed
+- **The documentation teaches.** The README, the wiki, the plugin's mirrored pages, caligrafy.com and Caligrafy Cloud are rewritten in one instructive voice, with whole sentences instead of chains of colons and dashes. Each introduction now explains that Caligrafy Quill is a framework that bridges the server and the client. You write the tables, models and capabilities in PHP, and Caligrafy carries each capability to Pug pages, JavaScript and Vue code, phone apps, a REST API and AI agents. `CONTRIBUTING.md` describes this voice for future pages.
+- **Payment's doc comments** now say that `createCheckout()` merges `$payment_intent_data` at the top level of the Checkout Session, so it can replace `line_items` with several lines, and that `chargeSavedCard()` merges `$transfer` into the PaymentIntent, so it can carry `receipt_email`. The code is unchanged.
+- **Claude Code plugin 1.46.2** adds gotcha G192. In a Pug view, an arrow function works only on a `-` code line. Anywhere else it stops the page with a misleading `unexpected token "isset"`.
+
 ## [2.34.1] - 2026-11-28
 
 ### Fixed
