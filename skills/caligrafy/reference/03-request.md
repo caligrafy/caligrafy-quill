@@ -9,15 +9,15 @@
 
 # Request
 
-`Caligrafy\Request` holds what a request brings: its method, its address, its route variables, its fields or JSON body,
-its files and its headers. You rarely read it yourself: a capability receives its inputs already collected and checked
+`Caligrafy\Request` holds what a request brings, which is its method, its address, its route variables, its fields or JSON body,
+its files and its headers. You rarely read it yourself, because a capability receives its inputs already collected and checked
 by its route (`Route::page`, `Route::form`, `Route::action`, `Route::capability`...), and a `Context` that says who is
 calling. You read the request in a web-only capability, when the answer depends on something that is not an input (a
 header, how the call was made), and in the controllers you keep.
 
 ## With Claude
 
-Describe the behavior; the `caligrafy` skill knows the request API and reads it only where the inputs are not enough.
+Describe the behavior. The `caligrafy` skill knows the request API and reads it only where the inputs are not enough.
 
 ```text
 "Add GET /authors/{author_id}/books: when the author has one book, go straight to its page; otherwise list them."
@@ -28,15 +28,15 @@ Claude declares `author_id` in `$rules`, so the capability gets it as an input, 
 
 **Check**
 
-- [ ] What can be an input is declared in `$rules`: nothing reads `$_GET`, `$_POST` or `$_FILES` for it.
-- [ ] Only a capability with `webOnly: true` calls `request()`: a plain capability is also reached by REST, MCP, the command
+- [ ] What can be an input is declared in `$rules`, and nothing reads `$_GET`, `$_POST` or `$_FILES` for it.
+- [ ] Only a capability with `webOnly: true` calls `request()`, because a plain capability is also reached by REST, MCP, the command
       line and jobs, which have no such request.
 
 ## By hand
 
 1. **Write a capability that shows what it reads.** Run
    `docker compose exec dev-box php caligrafer.php service Demo/ShowRequest`, and replace the content of
-   `application/services/Demo/ShowRequest.php` with:
+   `application/services/Demo/ShowRequest.php` with this class.
 
    ```php
    <?php
@@ -66,36 +66,36 @@ Claude declares `author_id` in `$rules`, so the capability gets it as an input, 
    }
    ```
 
-2. **Route it.** In `application/config/routing/web.php`, before `Route::run();`:
+2. **Route it.** Add this line to `application/config/routing/web.php`, before `Route::run();`.
 
    ```php
        Route::action('/echo/{id}', 'show_request', ['method' => ['GET', 'PUT']]);
    ```
 
-3. **Call it.** Run:
+3. **Call it.** Run this command.
 
    ```bash
    curl -s "http://localhost:8080/echo/3?sort=title"
    ```
 
-   It prints:
+   It prints this answer.
 
    ```json
    {"input":{"sort":"title","id":"3"},"method":"GET","uri":"echo/3","parameters":{"sort":"title","uri":"echo/3"},"wantsJson":false}
    ```
 
    `uri` is in the parameters of a `GET` because the server's rewrite rule passes the path as `?uri=` (`.htaccess`). The
-   capability's inputs do not have it: only what `$rules` declares reaches `handle()`.
+   capability's inputs do not have it, because only what `$rules` declares reaches `handle()`.
 
 4. **Send a JSON body.** A JSON call to `Route::action` needs a personal access token that grants everything
-   (`php caligrafer.php token create "echo test" --scopes "*"` prints it once) or, from a page, the `X-CSRF-Token` header:
+   (`php caligrafer.php token create "echo test" --scopes "*"` prints it once) or, from a page, the `X-CSRF-Token` header.
 
    ```bash
    curl -s -X PUT -H "Accept: application/json" -H "Authorization: Bearer cq_..." \
         -H "Content-Type: application/json" http://localhost:8080/echo/3 -d '{"title":"Dune"}'
    ```
 
-   It prints:
+   It prints this answer.
 
    ```json
    {"input":{"title":"Dune","id":"3"},"method":"PUT","uri":"echo/3","parameters":{"title":"Dune"},"wantsJson":true}
@@ -108,17 +108,17 @@ Claude declares `author_id` in `$rules`, so the capability gets it as an input, 
 **Check**
 
 - [ ] `input` has the query string or the body and the route variable, as strings (`"3"`).
-- [ ] A form post's parameters include `_token` and `_method`; a JSON body's parameters are the decoded body.
+- [ ] A form post's parameters include `_token` and `_method`, and a JSON body's parameters are the decoded body.
 
 ## Getting the request
 
 + In a web-only capability (`#[Capability(..., webOnly: true)]`, served by
-  [`Route::action`](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly)), a closure route or a helper: `request()`, which builds a
+  [`Route::action`](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly)), a closure route or a helper, call `request()`, which builds a
   new `Request` each time.
-+ In a controller you keep: `$this->request`, built once when the controller is created.
-+ In any other capability: never. Its inputs come from the route (the fields, the query string and the route variables),
++ In a controller you keep, read `$this->request`, built once when the controller is created.
++ In any other capability, never read it. Its inputs come from the route (the fields, the query string and the route variables),
   and `$context` says who calls (`$context->user`, `$context->userId()`). The route variables win over the query string on
-  every declared route: `/echo/3?id=9` gives `id = 3` (`Route::action` and `Route::capability` since 2.21.2). Still check a
+  every declared route, so `/echo/3?id=9` gives `id = 3` (`Route::action` and `Route::capability` since 2.21.2). Still check a
   route variable that decides what is reached against the person.
 
 ## Properties
@@ -130,11 +130,11 @@ Claude declares `author_id` in `$rules`, so the capability gets it as an input, 
 | `$fullUri` | the path, `?`, and the parameters as a query string | `echo/3?title=Dune` |
 | `$uriComponents` | the segments of the path | `['echo', '3']` |
 | `$parsedURI` | the same segments, from `parsePath()` | `['echo', '3']` |
-| `$uriParameters` | `GET`: the query string (`$_GET`); `POST`, `PUT`, `DELETE`: the form fields, else the decoded JSON body | `['title' => 'Dune']` |
+| `$uriParameters` | the query string (`$_GET`) for `GET`, and the form fields, else the decoded JSON body, for `POST`, `PUT` and `DELETE` | `['title' => 'Dune']` |
 | `$parameters` | `$uriParameters`, or the route variables when there are none | `['title' => 'Dune']` |
 | `$currentRoute` | the pattern of the matched route | `echo/{id}` |
-| `$currentBind` | the route variables, plus the query string for a `GET` route; a route variable is never replaced (2.21.7) | `['id' => '3']` |
-| `$fetch` | `$currentBind` as an object: `$this->request->fetch->id` | `{id: "3"}` |
+| `$currentBind` | the route variables, plus the query string for a `GET` route. A route variable is never replaced (2.21.7) | `['id' => '3']` |
+| `$fetch` | `$currentBind` as an object, as in `$this->request->fetch->id` | `{id: "3"}` |
 | `$host` | the `Host` header | `localhost:8080` |
 | `$authorization` | the `Authorization` header | `Bearer cq_...` |
 | `$accept` | the `Accept` header | `application/json` |
@@ -145,46 +145,46 @@ Claude declares `author_id` in `$rules`, so the capability gets it as an input, 
 
 | Method | Returns |
 | --- | --- |
-| `fetch($name)` | a route variable (or, for a `GET` route, a query string value) by name; by position when `$name` is an integer (`fetch(1)` is the first); `''` when there is none |
+| `fetch($name)` | a route variable (or, for a `GET` route, a query string value) by name, or by position when `$name` is an integer (`fetch(1)` is the first), and `''` when there is none |
 | `parameters()` | the request's parameters again (as `$uriParameters`) |
 | `files($field)` | the `$_FILES` entry of a file input (`name`, `type`, `tmp_name`, `error`, `size`), `[]` when there is none |
 | `wantsJson()` | `true` when `Accept` contains `application/json` and not `text/html` (an API call) |
 | `bearer()` | the value after `Bearer ` in `Authorization`, else `null` |
-| `authorizeSessionRequest()` | `true` when the `X-CSRF-Token` header (or a `_token` field) equals the session's CSRF token: a page of this app |
+| `authorizeSessionRequest()` | `true` when the `X-CSRF-Token` header (or a `_token` field) equals the session's CSRF token, which means a page of this app |
 | `authorizeApiRequest($scope = '*')` | `true` for a personal access token that grants `$scope`, or the legacy API key while `LEGACY_API_KEY` is not `false` |
 | `apiRefusal()` | why a JSON call to `Route::action` or a controller route was refused (the text after `Access Denied:`) |
-| `isLegacyApiKey($key)`, `Request::legacyKeysDisabled()` | whether a value is this app's legacy API key; whether `LEGACY_API_KEY=false` turned those keys off |
-| `forClient()` | what a client app's page may see of the request (2.19.1): `method`, `host`, `uri`, `fullUri`, `uriComponents`, `uriParameters` (the query string, without `_token`), `parameters`, `parsedURI`, `currentRoute`, `fetch` and `acceptLanguage`. Never the `Cookie` (the session id), the `Authorization` header or a `POST` body. The `Client/app` view gives it to the app's script as `env.request` |
+| `isLegacyApiKey($key)`, `Request::legacyKeysDisabled()` | whether a value is this app's legacy API key, and whether `LEGACY_API_KEY=false` turned those keys off |
+| `forClient()` | what a client app's page may see of the request (2.19.1), which is `method`, `host`, `uri`, `fullUri`, `uriComponents`, `uriParameters` (the query string, without `_token`), `parameters`, `parsedURI`, `currentRoute`, `fetch` and `acceptLanguage`. Never the `Cookie` (the session id), the `Authorization` header or a `POST` body. The `Client/app` view gives it to the app's script as `env.request` |
 
 **The CSRF check.** Building a `Request` for a `POST`, `PUT` or `DELETE` checks the CSRF token, and stops with `403`
 `[ERROR 3000] Security Error - Cross Site Forgery` when the `_token` field is missing or wrong. It is skipped when the
 request carries a bearer token, sends the session's token in `X-CSRF-Token`, asks for JSON (`wantsJson()`), posts to a
-`Route::webhook` address, a `Route::mcp` address (2.19.1: without a personal access token it answers `401` JSON-RPC
-with `WWW-Authenticate`, never as the session's user) or the notifications unsubscribe page, or comes from a `User-Agent` listed in
+`Route::webhook` address, a `Route::mcp` address (2.19.1, where a call without a personal access token gets a `401` JSON-RPC answer
+with `WWW-Authenticate`, never runs as the session's user) or the notifications unsubscribe page, or comes from a `User-Agent` listed in
 `APPROVED_AGENTS`. The token is read from the form fields only, never from a JSON body.
 
 ## Common mistakes
 
-+ **`fetch('id')` is a string.** Compare with `==` or cast it: `(int) $this->request->fetch('id')`. Give it to a
++ **`fetch('id')` is a string.** Compare with `==` or cast it, as in `(int) $this->request->fetch('id')`. Give it to a
   capability with an `integer` rule rather than checking it yourself.
-+ **`fetch('id')` on a `GET` with `?id=9`** gives the route variable: since 2.21.7 the query string never replaces it. Read the
++ **`fetch('id')` on a `GET` with `?id=9`** gives the route variable, because since 2.21.7 the query string never replaces it. Read the
   query string value under another name.
-+ **`fetch()` of a query string value on a `POST` route** returns `''`: the query string is only merged for `GET`
++ **`fetch()` of a query string value on a `POST` route** returns `''`, because the query string is only merged for `GET`
   routes. Read the body with `parameters()`.
-+ **A JSON body without `Accept: application/json`** fails the CSRF check (`[ERROR 3000]`): the token is only read
++ **A JSON body without `Accept: application/json`** fails the CSRF check (`[ERROR 3000]`), because the token is only read
   from form fields. Send `Accept: application/json` and `X-CSRF-Token` (pages) or a bearer token (programs).
-+ **`fetch()` from the browser sends `Accept: */*`**, which is not JSON: set `Accept: application/json` yourself.
++ **`fetch()` from the browser sends `Accept: */*`**, which is not JSON, so set `Accept: application/json` yourself.
   `axios` sends `application/json, text/plain, */*`, which is.
-+ **Reading the request in a plain capability**: it works for the web only. REST, MCP, the command line and jobs have no
-  such request; declare the input in `$rules` instead, or give it from the route with the `inputs` option of `Route::form`.
++ **Reading the request in a plain capability** works for the web only. REST, MCP, the command line and jobs have no
+  such request, so declare the input in `$rules` instead, or give it from the route with the `inputs` option of `Route::form`.
   A capability that truly needs the request is `webOnly: true`.
 
 ## Related pages
 
-+ [Routing](https://github.com/caligrafy/caligrafy-quill/wiki/2.-Routing): how a request finds its route
-+ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#action): `Route::action` and web-only capabilities
-+ [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers): `$this->request` in the controllers you keep
-+ [Helpers, forms and REST API](https://github.com/caligrafy/caligrafy-quill/wiki/9.-Helpers-,-Forms-&-REST-API): `request()`, `csrf()`, `methodField()`
-+ [Build once: services, capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens): personal access tokens
++ [Routing](https://github.com/caligrafy/caligrafy-quill/wiki/2.-Routing) explains how a request finds its route
++ [Declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#action) covers `Route::action` and web-only capabilities
++ [Controllers](https://github.com/caligrafy/caligrafy-quill/wiki/8.-Controllers) covers `$this->request` in the controllers you keep
++ [Helpers, forms and REST API](https://github.com/caligrafy/caligrafy-quill/wiki/9.-Helpers-,-Forms-&-REST-API) covers `request()`, `csrf()` and `methodField()`
++ [Build once: services, capabilities and MCP](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens) covers personal access tokens
 
 >[Next Section: Learn about Models](https://github.com/caligrafy/caligrafy-quill/wiki/4.-Models)
