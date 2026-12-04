@@ -6434,6 +6434,7 @@ A page has **one** import map. When it maps names of its own (a library it bundl
 | `p From &#36;40 a month` | `p From $40 a month` (`$40` is read as a variable and vanishes) |
 | `- $position = sprintf('%d of %d', $i + 1, count($books))` then `figure(aria-label=$position)` | an attribute value with parentheses and `.` (`aria-label=($i + 1) . ' of ' . count($books)`): a parse error |
 | `- $open = isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()` then `if $open` | a `::` on the `if` line after `??` or in a ternary (`if isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()`): it is read as a Pug filter, `Failed to compile: Unknown filter signUpOpen` |
+| `- $tags = implode(', ', array_map(fn ($t) => '#' . $t, $book['tags']))` then `p= $tags` (or `function ($t) { return '#' . $t; }`) | an arrow function in `p= ...`, an attribute or `#{...}`: a fatal `syntax error, unexpected token "isset"` (the page answers 500) |
 
 `php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`.
 
@@ -20794,7 +20795,7 @@ Each minor release has its release notes (linked from the sidebar), with what ch
 
 Caligrafy Quill ships with its own **[Claude Code](https://code.claude.com) plugin**, `caligrafy-quill`, in the [`claude-plugin/`](https://github.com/caligrafy/caligrafy-quill/tree/master/claude-plugin) folder of every project. When you open a project in Claude Code, Claude knows the framework from its source: capabilities, the declarative routes, the query builder, models, Pug views, authentication, payments, Vue apps, bots, face detection, machine learning and the AI integrations. It builds the Caligrafy way, **build once, experience everywhere**: a feature becomes a capability, and every experience (pages, Vue apps, REST, AI agents) calls it. With `/caligrafy-quill:idea` it goes from your idea to an app online: **Describe it. Approve it. Ship it.**
 
-Current version: **1.46.1**, for Caligrafy Quill v2.34.1.
+Current version: **1.46.2**, for Caligrafy Quill v2.34.1.
 ## <a name="whatyouget"></a>What the plugin gives Claude
 
 | Component | Name | What it does |
@@ -42049,7 +42050,7 @@ Creates a new integrated checkout session
 + `$customerEmail`, default `null`
 + `$locale`, default `null`
 + `$paymentType` `array`, default `null`: the only payment methods the page offers (array('card')); null: every method on in the Stripe dashboard. Sent as allowed_payment_method_types (2.34.1)
-+ `$payment_intent_data` `array`, default `array()`: . Potential attributes: 'application_fee_amount' for charging vendors
++ `$payment_intent_data` `array`, default `array()`: merged at the top level of the Checkout Session, not under Stripe's 'payment_intent_data': it adds or replaces any session field ('line_items' to show several lines, such as a bill and a tip; 'payment_intent_data' =&gt; array('application_fee_amount' =&gt; ..., 'receipt_email' =&gt; ..., 'description' =&gt; ...) for the payment itself; 'customer' to use a saved customer)
 + `$vendor` `array`, default `array()`: . Potential array keys: 'stripe_account' for the vendor account
 
 **Returns** `$result`: to report on the result of the creation
@@ -42327,7 +42328,7 @@ renewed. Their bank may still ask the cardholder to confirm it (3-D Secure): the
 + `$paymentMethodId` `string`: the saved card ('pm_...', savedCard)
 + `$metadata` `array`, default `array()`: key-value pairs kept on the payment
 + `$description` `string`, default `''`: a description of the payment
-+ `$transfer` `array`, default `array()`: for a marketplace (Stripe Connect): 'application_fee_amount' and 'transfer_data' =&gt; array('destination' =&gt; 'acct_...')
++ `$transfer` `array`, default `array()`: merged into the PaymentIntent as is: for a marketplace (Stripe Connect) 'application_fee_amount' and 'transfer_data' =&gt; array('destination' =&gt; 'acct_...'); any other field of the PaymentIntent too, such as 'receipt_email' (Stripe emails its receipt there, in live mode)
 + `$idempotencyKey` `string`, default `null`: sent as Stripe's Idempotency-Key: the same key never charges twice
 
 **Returns** `array`: array('action_success' =&gt; true, 'data' =&gt; the PaymentIntent) or array('action_success' =&gt; false, 'error' =&gt; the message, 'code' =&gt; Stripe's code, 'requires_action' =&gt; bool, 'data' =&gt; the PaymentIntent when Stripe made one)

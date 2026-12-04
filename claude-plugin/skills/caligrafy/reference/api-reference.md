@@ -315,6 +315,7 @@ createTransaction($amount, $currency, $card, $receipt_email = null, $metadata = 
 createPaymentIntent($amount, $currency, $metadata = array(), $receipt_email = null, $description = '', $transfer = array())
 retrieveIntent($intentId)
 createCheckout($amount = 1000, $currency = 'usd', $quantity = 1, $productData = array(), $successUrl = '', $cancelUrl = '', $customerEmail = null, $locale = null, $paymentType = null, $payment_intent_data = array(), $vendor = array())
+   // $payment_intent_data is merged at the top level of the session (not under Stripe's payment_intent_data): it adds or replaces any field, 'line_items' => [...] for several lines (a bill and a tip), 'payment_intent_data' => ['application_fee_amount' => ..., 'receipt_email' => ...] for the payment
    // returns ['action_success', 'data' => session, 'url' => hosted page]; $paymentType (array('card')) is sent as allowed_payment_method_types (2.34.1; current API versions refuse payment_method_types), nothing when null: the dashboard decides
 retrieveCheckout($sessionId)
 createAccount($email = null, $country = null, $type = 'express', $capabilities = array(), $accountInformation = array())   // Stripe Connect
@@ -331,7 +332,7 @@ createSetupCheckout($customerId, $successUrl, $cancelUrl, $currency = 'usd', $lo
    // Checkout mode 'setup' (nothing charged), 'url' like createCheckout; $paymentTypes array('card') -> allowed_payment_method_types (payment_method_types is refused by current API versions); metadata also on the SetupIntent
 savedCard($session)          // session object or 'cs_...': false unless mode setup + status complete + SetupIntent succeeded; data: payment_method, customer, label ('Visa •••• 4242', a non-card: its type), brand, last4, expires ('04/31')
 chargeSavedCard($amount, $currency, $customerId, $paymentMethodId, $metadata = array(), $description = '', $transfer = array(), $idempotencyKey = null)
-   // PaymentIntent off_session + confirm; success only when status 'succeeded'; else 'requires_action' (true for authentication_required or an intent needing the customer), 'code' (Stripe's: card_declined...), 'data' (the intent when Stripe made one). $transfer: application_fee_amount, transfer_data
+   // PaymentIntent off_session + confirm; success only when status 'succeeded'; else 'requires_action' (true for authentication_required or an intent needing the customer), 'code' (Stripe's: card_declined...), 'data' (the intent when Stripe made one). $transfer is merged into the PaymentIntent as is: application_fee_amount, transfer_data, and any other field, such as receipt_email (no parameter of its own; Stripe emails its receipt in live mode)
 removeSavedCard($paymentMethodId)    // detaches it from the customer
 new Payment($client = null)          // a stand-in for StripeClient (tests): used as is, stripe-php not required
 ```

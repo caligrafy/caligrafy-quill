@@ -925,3 +925,11 @@ one-tap payment). `chargeSavedCard()` charges without the customer: a bank that 
 (`createCheckout()`); give each charge an idempotency key made of the order and its amount so a double tap never
 charges twice. Stripe's hosted pages may show an hCaptcha to automated browsers: test the setup page by hand, and the
 charges with Stripe's test payment methods (`pm_card_visa`, `pm_card_authenticationRequired`) attached to a test customer.
+
+**G192. In a Pug view, an arrow function works only on a `-` code line.** In buffered code (`p= implode(', ', array_map(fn ($x) => $x . '!', $a))`),
+in an attribute (`a(title=... fn ($x) => ...)`) and in `#{...}`, Phug stops with a fatal `ParseError: syntax error,
+unexpected token "isset"`: the message names `isset`, which the line does not contain, and the page answers 500 (a
+`try` around the render does not catch it). Compute the value on a code line first,
+`- $tags = implode(', ', array_map(fn ($x) => $x . '!', $a))` then `p= $tags`, or write `function ($x) { return $x . '!'; }`,
+which compiles everywhere; a value several views need goes in a PHP helper (a model's static method). `if` lines with
+`??`, `isset()`, `empty()` or a cast compile (only `::` on an `if` line fails, G148). Verified on 2.34.1 (Phug 2).

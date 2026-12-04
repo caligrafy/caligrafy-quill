@@ -189,7 +189,7 @@ class Payment extends \stdClass {
 	 * @param string $successUrl defines the url that it will redirect to when successful payment
 	 * @param string $cancelUrl defines the url that it will redirect to when the payment fails
 	 * @param array $paymentType the only payment methods the page offers (array('card')); null: every method on in the Stripe dashboard. Sent as allowed_payment_method_types (2.34.1)
-	 * @param array $payment_intent_data. Potential attributes: 'application_fee_amount' for charging vendors
+	 * @param array $payment_intent_data merged at the top level of the Checkout Session, not under Stripe's 'payment_intent_data': it adds or replaces any session field ('line_items' to show several lines, such as a bill and a tip; 'payment_intent_data' => array('application_fee_amount' => ..., 'receipt_email' => ..., 'description' => ...) for the payment itself; 'customer' to use a saved customer)
 	 * @param array $vendor. Potential array keys: 'stripe_account' for the vendor account
 	 * @return $result to report on the result of the creation
 	 * @author Dory A.Azar
@@ -540,7 +540,7 @@ class Payment extends \stdClass {
 	 * @param string $paymentMethodId the saved card ('pm_...', savedCard)
 	 * @param array $metadata key-value pairs kept on the payment
 	 * @param string $description a description of the payment
-	 * @param array $transfer for a marketplace (Stripe Connect): 'application_fee_amount' and 'transfer_data' => array('destination' => 'acct_...')
+	 * @param array $transfer merged into the PaymentIntent as is: for a marketplace (Stripe Connect) 'application_fee_amount' and 'transfer_data' => array('destination' => 'acct_...'); any other field of the PaymentIntent too, such as 'receipt_email' (Stripe emails its receipt there, in live mode)
 	 * @param string $idempotencyKey sent as Stripe's Idempotency-Key: the same key never charges twice
 	 * @return array array('action_success' => true, 'data' => the PaymentIntent) or array('action_success' => false, 'error' => the message, 'code' => Stripe's code, 'requires_action' => bool, 'data' => the PaymentIntent when Stripe made one)
 	 */
