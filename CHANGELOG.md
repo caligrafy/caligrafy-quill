@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.34.3] - 2026-12-07
+
+### Security
+- **PHPMailer 7.4 or later.** Caligrafy now requires `phpmailer/phpmailer` `^7.4` and locks 7.5.0. PHPMailer 7.4.0 fixes eight security advisories published on 2026-12-04, among them header injection through `Priority`, the DKIM settings and an attachment's MIME type, address injection with SMTPUTF8 when mail is not sent over SMTP, data read in the clear after STARTTLS, and a slow regular expression in `html2text()`. `Caligrafy\Mail` sends over SMTP and keeps working as before. `php caligrafer.php update` raises the requirement in your `composer.json` and runs `composer update phpmailer/phpmailer` for you.
+
+### Changed
+- PHPUnit 12.5.47 for the framework's own tests.
+
 ## [2.34.2] - 2026-12-03
 
 ### Changed
