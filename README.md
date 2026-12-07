@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.46.3** - Caligrafy Quill 2.34.3: the API reference says `Caligrafy\Mail` needs PHPMailer 7.4 or later, which fixes eight security advisories; `update` raises the requirement and runs `composer update phpmailer/phpmailer`.
 - **1.46.2** - Caligrafy Quill 2.34.2: G192 (an arrow function in a Pug view works only on a `-` code line, elsewhere a fatal `unexpected token "isset"`); the API reference says `createCheckout()`'s `$payment_intent_data` is merged at the top level of the session (`line_items`) and `chargeSavedCard()`'s `$transfer` into the PaymentIntent (`receipt_email`).
 - **1.46.1** - Caligrafy Quill 2.34.1: `createCheckout()`'s `$paymentType` sent as `allowed_payment_method_types` (G191, the payments page).
 - **1.46.0** - Caligrafy Quill 2.34.0: saved cards in `Caligrafy\Payment` (`createCustomer`, `createSetupCheckout`, `savedCard`, `chargeSavedCard` with `requires_action`, `removeSavedCard`; `new Payment($client)` for tests), the payments page and the API reference, G191.
