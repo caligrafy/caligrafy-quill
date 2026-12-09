@@ -153,7 +153,7 @@ The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), 
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.34.3
+Caligrafy Quill 2.35.0
 ```
 It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 
@@ -448,12 +448,12 @@ doctor [--only openai,groq] [--json] [--env <file>]: read-only health check of t
 ```
 ```bash
 php caligrafer.php doctor
-php caligrafer.php doctor --only database          # project, database, openai, groq, agent, stripe, coinbase, watson, mail
+php caligrafer.php doctor --only database          # project, database, packages, openai, groq, agent, stripe, coinbase, watson, mail
 php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.34.3
+Caligrafy doctor (read-only): Caligrafy Quill 2.35.0
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -462,7 +462,7 @@ Caligrafy doctor (read-only): Caligrafy Quill 2.34.3
 
  3 OK, 0 WARN, 0 FAIL, 0 SKIP
 ```
-It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API key, the Claude Code plugin, `public/uploads`, the web app manifest, the design style, whether `application/` is up to date, the database, the framework tables and the migrations, and every service configured in `.env` (OpenAI, Groq and the other agent providers, Stripe, Coinbase, Watson, mail). Each line is `OK`, `WARN`, `FAIL` or `SKIP` (not configured), with `-> <fix>`. Secrets are never printed. It exits with `1` when a check fails, and an unknown `--only` name lists the valid ones. With Docker, run it in the container so that `mysql` resolves. Run it first whenever something does not work.
+It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API key, the Claude Code plugin, `public/uploads`, the web app manifest, the design style, whether `application/` is up to date, the database, the framework tables and the migrations, the security advisories of the libraries in `composer.lock` (`packages`, 2.35.0, with `composer audit`), and every service configured in `.env` (OpenAI, Groq and the other agent providers, Stripe, Coinbase, Watson, mail). Each line is `OK`, `WARN`, `FAIL` or `SKIP` (not configured), with `-> <fix>`. Secrets are never printed. It exits with `1` when a check fails, and an unknown `--only` name lists the valid ones. With Docker, run it in the container so that `mysql` resolves. Run it first whenever something does not work.
 
 ### `design`
 ```text
@@ -484,7 +484,7 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release, it prints `Caligrafy Quill 2.34.3 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
+On the latest release, it prints `Caligrafy Quill 2.35.0 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
 2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `public/uploads/` and `composer.lock` are never touched here;

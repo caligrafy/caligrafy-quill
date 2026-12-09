@@ -11,7 +11,7 @@ everywhere).
 
 | Component | Name | What it does |
 | - | - | - |
-| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G192) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
+| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G193) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
 | Skill | `/caligrafy-quill:new-resource <Entity> [field:type ...]` | Writes the SQL `create_db.sql`, the Model, the CRUD capabilities, the REST routes, pages with `Route::page` and forms with `Route::form` (no controller) |
 | Skill | `/caligrafy-quill:idea <your idea>` | The Quickstart with Claude, which turns your idea into a complete app online with one confirmation. It plans the app with the user and builds every feature once (tables, capabilities, sign-in, a page, REST, MCP and a token page for agents). Then it checks every experience and ships the app with the `ship` skill |
 | Skill | `/caligrafy-quill:ship [app-name] [--public]` | Puts the project online without handing work to the user. It commits, creates the GitHub repository and pushes (SSH first, then HTTPS, then a browser approval of the GitHub CLI). It signs in to Caligrafy Cloud by a browser approval, creates the app, adds its deploy key, deploys and checks it. It asks only before spending credits (`scripts/github.sh`) |
@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.47.0** - Caligrafy Quill 2.35.0: G193 (`update` refreshes only the libraries a release changes; `doctor --only packages` runs `composer audit` and names the rest); the API reference describes the `packages` check; the update, deploy and ship skills run it before a project is called up to date or put online.
 - **1.46.3** - Caligrafy Quill 2.34.3: the API reference says `Caligrafy\Mail` needs PHPMailer 7.4 or later, which fixes eight security advisories; `update` raises the requirement and runs `composer update phpmailer/phpmailer`.
 - **1.46.2** - Caligrafy Quill 2.34.2: G192 (an arrow function in a Pug view works only on a `-` code line, elsewhere a fatal `unexpected token "isset"`); the API reference says `createCheckout()`'s `$payment_intent_data` is merged at the top level of the session (`line_items`) and `chargeSavedCard()`'s `$transfer` into the PaymentIntent (`receipt_email`).
 - **1.46.1** - Caligrafy Quill 2.34.1: `createCheckout()`'s `$paymentType` sent as `allowed_payment_method_types` (G191, the payments page).

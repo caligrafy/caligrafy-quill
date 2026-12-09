@@ -21,6 +21,7 @@ git status --short && git log origin/HEAD..HEAD --oneline 2>/dev/null   # uncomm
 git remote get-url origin                         # a GitHub repository
 git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' | grep -v '^framework/settings/'  # must print nothing (.env.php too, 2.19.0+)
 php caligrafer.php doctor --only project
+php caligrafer.php doctor --only packages        # 2.35.0+ (else composer audit): no library with a security advisory (G193)
 ```
 
 + **Dockerfile and `Dockerfile.dockerignore`** at the root: 2.4.0 projects have them; an upgraded project copies them

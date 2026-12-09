@@ -933,3 +933,13 @@ unexpected token "isset"`: the message names `isset`, which the line does not co
 `- $tags = implode(', ', array_map(fn ($x) => $x . '!', $a))` then `p= $tags`, or write `function ($x) { return $x . '!'; }`,
 which compiles everywhere; a value several views need goes in a PHP helper (a model's static method). `if` lines with
 `??`, `isset()`, `empty()` or a cast compile (only `::` on an `if` line fails, G148). Verified on 2.34.1 (Phug 2).
+
+**G193. `update` refreshes only the libraries a release changes, not the ones the project added (2.35.0: `doctor` names them).**
+`php caligrafer.php update` merges the release's `composer.json` and runs `composer update` for the packages whose
+requirement changed (PHPMailer in 2.34.3), so a library the project added itself (`add push` brings minishlink/web-push
+with web-token/jwt-library and spomky-labs/pki-framework, `add payments` stripe-php, `add ai` groq-php, `add passkeys`
+lbuchs/webauthn) keeps the version in its `composer.lock`, advisories included. Since 2.35.0 `php caligrafer.php doctor`
+has a `packages` check that runs `composer audit --locked` and gives a WARN naming each package with an advisory and
+`composer update <packages> --with-dependencies`: run that, commit `composer.lock`, deploy. It asks Packagist (SKIP
+without composer or without an answer, 30 s at most), so `doctor --only project` stays offline. Verified on 2.35.0:
+web push apps of 2.34.3 locked jwt-library 4.2.4 and pki-framework 1.6.3 (25 advisories); 4.3.1 and 1.6.4 fix them.
