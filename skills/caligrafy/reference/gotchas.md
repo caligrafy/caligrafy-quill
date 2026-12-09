@@ -941,5 +941,6 @@ with web-token/jwt-library and spomky-labs/pki-framework, `add payments` stripe-
 lbuchs/webauthn) keeps the version in its `composer.lock`, advisories included. Since 2.35.0 `php caligrafer.php doctor`
 has a `packages` check that runs `composer audit --locked` and gives a WARN naming each package with an advisory and
 `composer update <packages> --with-dependencies`: run that, commit `composer.lock`, deploy. It asks Packagist (SKIP
-without composer or without an answer, 30 s at most), so `doctor --only project` stays offline. Verified on 2.35.0:
+without composer or without an answer, 30 s at most), so `doctor --only project` stays offline. 2.35.1 adds composer to the dev server image (`docker/Dockerfile`):
+rebuild it (`docker compose up -d --build dev-box`), or the check is a SKIP inside Docker. Verified on 2.35.0:
 web push apps of 2.34.3 locked jwt-library 4.2.4 and pki-framework 1.6.3 (25 advisories); 4.3.1 and 1.6.4 fix them.
