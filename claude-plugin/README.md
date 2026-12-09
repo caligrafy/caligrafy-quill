@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.47.1** - Caligrafy Quill 2.35.1: the update skill rebuilds the dev server so that `doctor` can run `composer audit` inside Docker (G193 says so).
 - **1.47.0** - Caligrafy Quill 2.35.0: G193 (`update` refreshes only the libraries a release changes; `doctor --only packages` runs `composer audit` and names the rest); the API reference describes the `packages` check; the update, deploy and ship skills run it before a project is called up to date or put online.
 - **1.46.3** - Caligrafy Quill 2.34.3: the API reference says `Caligrafy\Mail` needs PHPMailer 7.4 or later, which fixes eight security advisories; `update` raises the requirement and runs `composer update phpmailer/phpmailer`.
 - **1.46.2** - Caligrafy Quill 2.34.2: G192 (an arrow function in a Pug view works only on a `-` code line, elsewhere a fatal `unexpected token "isset"`); the API reference says `createCheckout()`'s `$payment_intent_data` is merged at the top level of the session (`line_items`) and `chargeSavedCard()`'s `$transfer` into the PaymentIntent (`receipt_email`).

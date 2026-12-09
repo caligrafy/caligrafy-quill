@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.35.1] - 2026-12-09
+
+### Fixed
+- **`doctor`'s `packages` check now works in the Docker dev server.** The dev image had no composer, so the check always reported `SKIP` there, which is where the documentation tells you to run `doctor`. `docker/Dockerfile` now copies composer into the dev image, as the production stage already did. An existing dev server gets it once you rebuild it with `docker compose up -d --build dev-box`. Your data stays in the MySQL volume.
+
 ## [2.35.0] - 2026-12-09
 
 ### Added

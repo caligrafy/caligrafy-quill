@@ -61,6 +61,9 @@ php caligrafer.php doctor --only packages   # 2.35.0+: libraries with security a
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.35.1+: `docker/Dockerfile` puts composer in the dev server, so `doctor` can run `composer audit` there. An existing
+  dev server gets it only once rebuilt: `docker compose up -d --build dev-box` (the data stays in the MySQL volume).
+  Until then the Packages line is a SKIP inside Docker (`composer is not installed here`).
 + 2.35.0+: `doctor`'s Packages line must be OK. A WARN names the libraries with advisories, which `update` leaves as
   they are when the release does not change them (G193): run the `composer update ... --with-dependencies` it gives,
   check the pages that use them, commit `composer.lock`. Without 2.35.0, run `composer audit` instead.

@@ -21,6 +21,9 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
         intl \
         pdo_mysql \
         zip
+# composer in the dev server too, so that php caligrafer.php doctor can run composer audit there (2.35.1)
+ENV COMPOSER_ALLOW_SUPERUSER=1
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 ## Build Prod
 FROM dev-php AS prod-php
