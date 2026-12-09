@@ -57,9 +57,13 @@ if it is a fix, and tell the user what you chose. Views and controllers under `a
 ```bash
 php caligrafer.php version
 php caligrafer.php doctor
+php caligrafer.php doctor --only packages   # 2.35.0+: libraries with security advisories (G193)
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.35.0+: `doctor`'s Packages line must be OK. A WARN names the libraries with advisories, which `update` leaves as
+  they are when the release does not change them (G193): run the `composer update ... --with-dependencies` it gives,
+  check the pages that use them, commit `composer.lock`. Without 2.35.0, run `composer audit` instead.
 + 2.18.0+: `doctor`'s Framework tables line must be OK (else `platform install`). If `tests/.gitignore` holds `*`
   (projects made before 2.18.0; `update` never touches `tests/`), replace it with the line
   `# Your tests: php caligrafer.php test (make <Name> writes one). Never served: the production image leaves tests/ out.`

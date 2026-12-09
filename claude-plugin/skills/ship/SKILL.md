@@ -34,6 +34,7 @@ caligrafer version                                     # 2.7.0+ for the browser 
 ls Dockerfile Dockerfile.dockerignore composer.lock    # 2.4.0 projects have them
 git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' | grep -v '^framework/settings/'   # must print nothing (.env.php included, 2.19.0+)
 caligrafer doctor --only project                       # a WARN "Pages and the API key" must be fixed first (G87)
+caligrafer doctor --only packages                      # 2.35.0+: a WARN names libraries with advisories, update them first (G193)
 ```
 + Every `application/models/*/create_db.sql` runs again online: `CREATE TABLE IF NOT EXISTS`, no `DROP`/`DELETE` (G68).
 + 2.18.0+: `caligrafer migrate status` shows no `changed` migration (G120); `caligrafer test` passes when `tests/` has

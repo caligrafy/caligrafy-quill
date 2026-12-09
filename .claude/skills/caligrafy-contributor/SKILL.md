@@ -138,7 +138,12 @@ every folder: its `Framework::VERSION` is the release, and Claude Code runs the 
 ```bash
 for d in ~/www/*/; do [ -f "$d/framework/core/Framework.php" ] && (cd "$d" && printf '%s ' "$(basename "$d")" && php caligrafer.php doctor --only project 2>&1 | grep -E 'Quill [0-9]|Claude Code plugin' | tr -s ' ' | tr '\n' ' '; echo); done
 ```
-Any folder behind is not done.
+Any folder behind is not done. Then audit every folder's libraries, all of them, not only the ones the release
+changed (`update` leaves a project's own add-ons as they are, G193):
+```bash
+for d in ~/www/*/; do [ -f "$d/composer.lock" ] && [ -f "$d/framework/core/Framework.php" ] && (cd "$d" && printf '%s ' "$(basename "$d")" && php caligrafer.php doctor --only packages 2>&1 | grep 'Security advisories'); done
+```
+A WARN is fixed in that project with the `composer update` it names, then committed, pushed and deployed.
 
 ## 7. The report, every time
 

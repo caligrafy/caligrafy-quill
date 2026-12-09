@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.35.0] - 2026-12-09
+
+### Added
+- **`doctor` checks your libraries for security advisories.** A new `packages` check runs `composer audit` on the project's `composer.lock`. When a library has a known advisory, it gives a `WARN` that names the library and the `composer update` command that fixes it. `php caligrafer.php update` only updates the packages a release changes, so this is how a library your project added itself (web push, payments, an AI SDK, passkeys) stays safe. The check asks Packagist, so it is a `SKIP` when composer is missing or there is no answer, and `doctor --only project` stays offline. Gotcha G193.
+
+### Changed
+- PHPUnit 12.5.48 for the framework's own tests.
+
 ## [2.34.3] - 2026-12-07
 
 ### Security

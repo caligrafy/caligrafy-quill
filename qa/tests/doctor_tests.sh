@@ -60,7 +60,11 @@ agent openrouter-bad AGENT_PROVIDER=openrouter OPENROUTER_API_KEY=sk-or-v1-inval
 agent fireworks-nokey AGENT_PROVIDER=fireworks
 agent unknown-provider AGENT_PROVIDER=llama
 agent groq-llama AGENT_PROVIDER=groq AGENT_MODEL=llama-3.3-70b-versatile
-doctor() { $COMPOSE exec -T web php caligrafer.php doctor --env "$TMP/$1.env" ${2:-} ${3:-} ${4:-} > "$TMP/$1.out" 2>&1; echo $?; }
+# a stand-in composer on the PATH: composer audit prints $TMP/audit.json, so the Packages check never asks Packagist here
+mkdir -p "$TMP/bin"
+printf '#!/bin/sh\ncat /var/www/html/%s/audit.json\n' "$TMP" > "$TMP/bin/composer" && chmod +x "$TMP/bin/composer"
+echo '{"advisories": []}' > "$TMP/audit.json"
+doctor() { $COMPOSE exec -T -e PATH="/var/www/html/$TMP/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" web php caligrafer.php doctor --env "$TMP/$1.env" ${2:-} ${3:-} ${4:-} > "$TMP/$1.out" 2>&1; echo $?; }
 
 CODE=$(doctor all)
 BAD=$(grep -E '^  (WARN|FAIL)' "$TMP/all.out")
@@ -151,6 +155,20 @@ CHECKS=$($COMPOSE exec -T web php -r 'echo implode(",", array_unique(array_colum
 
 cp "$TMP/all.env" "$TMP/unknown.env"; CODE=$(doctor unknown --only openia)
 [ "$CODE" = 1 ] && grep -q 'Unknown check(s): openia' "$TMP/unknown.out" && ok "doctor --only rejects an unknown check" || ko "doctor --only unknown (exit $CODE)" "$(cat "$TMP/unknown.out")"
+
+# Packages (2.35.0): composer audit's advisories are a WARN with the command that updates them; no answer is a SKIP
+cat > "$TMP/audit.json" <<'JSON'
+{"advisories": {"web-token/jwt-library": [{"advisoryId": "A1"}, {"advisoryId": "A2"}], "spomky-labs/pki-framework": [{"advisoryId": "B1"}]}}
+JSON
+cp "$TMP/all.env" "$TMP/audit.env"; CODE=$(doctor audit --only packages)
+[ "$CODE" = 0 ] && grep -q 'WARN  Security advisories: 3 in spomky-labs/pki-framework (1), web-token/jwt-library (2)' "$TMP/audit.out" \
+    && grep -q 'composer update spomky-labs/pki-framework web-token/jwt-library --with-dependencies' "$TMP/audit.out" \
+    && ok "doctor: composer audit advisories are a WARN naming each package and the update command" || ko "doctor packages advisories (exit $CODE)" "$(cat "$TMP/audit.out")"
+echo 'Could not reach repo.packagist.org' > "$TMP/audit.json"
+cp "$TMP/all.env" "$TMP/audit-off.env"; CODE=$(doctor audit-off --only packages)
+[ "$CODE" = 0 ] && grep -q 'SKIP  Security advisories: composer audit gave no answer' "$TMP/audit-off.out" \
+    && ok "doctor: no answer from composer audit is a SKIP" || ko "doctor packages offline (exit $CODE)" "$(cat "$TMP/audit-off.out")"
+echo '{"advisories": []}' > "$TMP/audit.json"
 
 echo
 echo "$PASS passed, $FAIL failed"

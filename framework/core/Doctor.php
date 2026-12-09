@@ -21,10 +21,11 @@ namespace Caligrafy;
  */
 class Doctor
 {
-    const CHECKS = ['project', 'database', 'openai', 'groq', 'agent', 'stripe', 'coinbase', 'watson', 'mail'];
-    const LABELS = ['project' => 'Project', 'database' => 'Database', 'openai' => 'OpenAI', 'groq' => 'Groq', 'agent' => 'Agent provider', 'stripe' => 'Stripe',
+    const CHECKS = ['project', 'database', 'packages', 'openai', 'groq', 'agent', 'stripe', 'coinbase', 'watson', 'mail'];
+    const LABELS = ['project' => 'Project', 'database' => 'Database', 'packages' => 'Packages', 'openai' => 'OpenAI', 'groq' => 'Groq', 'agent' => 'Agent provider', 'stripe' => 'Stripe',
                     'coinbase' => 'Coinbase Business', 'watson' => 'Watson', 'mail' => 'Mail'];
     const TIMEOUT = 8;
+    const AUDIT_TIMEOUT = 30;   // seconds for composer audit, which asks Packagist
 
     // values of framework/settings/.env.example that only mean "not configured yet"
     const PLACEHOLDERS = ['your-smtp-host', 'pk_test_1234', 'sk_test_1234', 'pk_live_1234', 'sk_live_1234'];
@@ -777,6 +778,59 @@ class Doctor
         } else {
             $this->add('watson', 'Watson', 'FAIL', 'the session could not be opened (' . $s['status'] . '): ' . $this->apiError($s), 'check WATSON_ASSISTANT_ID and WATSON_ENVIRONMENT_ID (Environment settings > API details)');
         }
+    }
+
+    /**
+     * The libraries of composer.lock against the security advisories Packagist knows (composer audit, 2.35.0): a WARN
+     * names each package that has one, with the command that updates it. caligrafer update only updates the packages
+     * a release changes, so a package the project added (web push, payments, AI SDKs) is kept current here.
+     */
+    private function packages()
+    {
+        if (!is_file($this->root . '/composer.lock')) { $this->add('packages', 'Security advisories', 'SKIP', 'no composer.lock'); return; }
+        $composer = $this->which('composer');
+        if ($composer === null) { $this->add('packages', 'Security advisories', 'SKIP', 'composer is not installed here', 'run php caligrafer.php doctor where composer is, or composer audit'); return; }
+        $process = @proc_open([$composer, 'audit', '--locked', '--format=json', '--no-interaction', '--abandoned=ignore', '--working-dir=' . $this->root],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) { $this->add('packages', 'Security advisories', 'SKIP', 'composer audit could not start'); return; }
+        stream_set_blocking($pipes[1], false);
+        $out = '';
+        $until = microtime(true) + self::AUDIT_TIMEOUT;
+        while (microtime(true) < $until) {
+            $out .= (string) stream_get_contents($pipes[1]);
+            if (!proc_get_status($process)['running']) { $out .= (string) stream_get_contents($pipes[1]); break; }
+            usleep(100000);
+        }
+        $running = proc_get_status($process)['running'];
+        if ($running) proc_terminate($process);
+        fclose($pipes[1]); fclose($pipes[2]); proc_close($process);
+        $report = json_decode(trim($out), true);
+        if ($running || !is_array($report)) {
+            $this->add('packages', 'Security advisories', 'SKIP', $running ? 'composer audit took longer than ' . self::AUDIT_TIMEOUT . ' s' : 'composer audit gave no answer (offline?)', 'composer audit');
+            return;
+        }
+        $found = array();
+        foreach ((array) ($report['advisories'] ?? array()) as $package => $list) {
+            if (count((array) $list)) $found[$package] = count((array) $list);
+        }
+        if (!$found) {
+            $this->add('packages', 'Security advisories', 'OK', 'none in composer.lock');
+            return;
+        }
+        ksort($found);
+        $this->add('packages', 'Security advisories', 'WARN', array_sum($found) . ' in ' . implode(', ', array_map(function ($p) use ($found) { return "$p ({$found[$p]})"; }, array_keys($found))),
+            'composer update ' . implode(' ', array_keys($found)) . ' --with-dependencies, then commit composer.lock and deploy (composer audit lists each advisory)');
+    }
+
+    /** The path of a command on the PATH, or null */
+    private function which($command)
+    {
+        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
+            foreach (PHP_OS_FAMILY === 'Windows' ? array("$dir/$command.bat", "$dir/$command.exe", "$dir/$command") : array("$dir/$command") as $file) {
+                if ($dir !== '' && is_file($file) && is_executable($file)) return $file;
+            }
+        }
+        return null;
     }
 
     private function mail()

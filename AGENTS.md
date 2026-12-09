@@ -14,7 +14,7 @@ Your code goes in `application/` (routes in `application/config/routing/web.php`
 ## Read before writing code
 - `claude-plugin/skills/caligrafy/SKILL.md` is the index of the framework knowledge and the workflow rules.
 - `claude-plugin/skills/caligrafy/reference/api-reference.md` has the exact signatures, verified against the source.
-- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G192 (read the relevant ones).
+- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G193 (read the relevant ones).
 - `claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md` covers capabilities, tokens and MCP.
 - `claude-plugin/skills/caligrafy/reference/ui-guidelines.md` says how every new page and client app looks (page components).
 - `ARCHITECTURE.md` explains how a request runs and the build-once design.
