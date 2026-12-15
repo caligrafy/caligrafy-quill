@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.47.2** - Caligrafy Quill 2.35.2: the update skill updates the lock of an app in `public/<app>` (`npm update`, `npm audit`), since a release does not change an existing app's lock.
 - **1.47.1** - Caligrafy Quill 2.35.1: the update skill rebuilds the dev server so that `doctor` can run `composer audit` inside Docker (G193 says so).
 - **1.47.0** - Caligrafy Quill 2.35.0: G193 (`update` refreshes only the libraries a release changes; `doctor --only packages` runs `composer audit` and names the rest); the API reference describes the `packages` check; the update, deploy and ship skills run it before a project is called up to date or put online.
 - **1.46.3** - Caligrafy Quill 2.34.3: the API reference says `Caligrafy\Mail` needs PHPMailer 7.4 or later, which fixes eight security advisories; `update` raises the requirement and runs `composer update phpmailer/phpmailer`.
