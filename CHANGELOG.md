@@ -6,6 +6,23 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.36.0] - 2026-12-15
+
+### Added
+- **Public forms answer people, not programs (`Caligrafy\Human`).** Bots were filling a live app's public forms (sign-up, "forgot your password", a waitlist) with real people's email addresses, so the app sent email to strangers. This is called email bombing or subscription bombing, and it also reaches phones through SMS gateway addresses. A capability declared `human: true` now answers a visitor only when a person sent it from a page of the site. In the form, `=human()` next to `=csrf()` prints a token signed with `APP_KEY` that records when the page was shown, and a hidden trap field that people never see. The call is refused when the trap is filled, or when the token is missing, forged, younger than `HUMAN_MIN_SECONDS` (3), older than `HUMAN_MAX_SECONDS` (7200) or already used three times (`Human::USES`, counted in the Cache). Three uses let a person correct a field and send the form again from a page that sends it with JavaScript. With `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, the form also shows Cloudflare Turnstile and its answer is checked with Cloudflare. A Turnstile answer serves only once, so a page that sends the form with JavaScript calls `turnstile.reset()` after each answer. Turnstile is the only layer that stops a real browser driven by a program or an AI agent.
+- **Tests call as a person.** `$this->call($capability, $input, 'person')` in a `Caligrafy\Testing\TestCase` calls as a visitor who sent the site's form, with the fields of `=human()`, for capabilities declared `human: true` (`'guest'` is refused by them).
+- **`#[Capability(..., human: true)]`** checks visitors on every way in: `Route::form`, the JS client through `/capabilities`, and REST. Signed-in people, personal access tokens, the command line, jobs and queues are never asked. REST and MCP visitors have no page, so a capability declared `human: true` refuses them. `human` and `cache` cannot be combined.
+- **`Route::auth(['human' => true])`** checks the sign-up page the same way. The `Auth/register.pug` template now has `=human()` in its form.
+- **`Human::once($scope, $email, $seconds)`** is true the first time an address is seen in a scope within the window and false after, so an app sends one email per address per hour whichever form asks for it.
+- **`HttpCache::keepPrivate()`** marks an answer as this visitor's alone, so no shared cache keeps it. `Human::fields()` calls it, which means a page that prints `=human()` is never kept by the production image's cache or a CDN, even with `Route::page`'s `'cache'` option, because its token belongs to one visitor.
+- The refusal reads `Human::message()`, which is the application's lang key `human.refused` when it has one and an English sentence otherwise. It is the same whatever failed, so a program learns nothing. Every refusal is written to the audit log with the outcome `human` and the reason (`trap`, `token`, `fast`, `expired`, `reused` or `challenge`). Gotcha G194.
+
+### Limits
+- Without Turnstile, a real browser driven by a program that waits a few seconds passes the checks. Behind a proxy `REMOTE_ADDR` is the proxy's address, so the checks never depend on the address.
+
+### How to update
+`php caligrafer.php update`. Nothing changes until you opt in. Add `human: true` to the `#[Capability]` of every public form that sends email or creates accounts, and `=human()` next to `=csrf()` in its form. For the sign-up page, write `Route::auth(['human' => true])`. An untouched `Auth/register.pug` already has `=human()`, and a customized one needs it added by hand (compare it with the `.caligrafy-new` file that `update` writes next to it). To stop browsers driven by programs too, create a Turnstile widget in Cloudflare and set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `.env`. Claude Code plugin 1.48.0: G194.
+
 ## [2.35.2] - 2026-12-14
 
 ### Security

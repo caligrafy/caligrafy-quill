@@ -13,6 +13,7 @@ use Caligrafy\Capabilities;
 use Caligrafy\Container;
 use Caligrafy\Context;
 use Caligrafy\Database;
+use Caligrafy\Human;
 use Caligrafy\Query;
 use Caligrafy\Queue;
 use Caligrafy\ServiceError;
@@ -77,8 +78,9 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
 
     /**
      * Calls a capability as a channel would, with its permission checks, validation and audit
-     * @param Context|object|array|string|null $as null: the command line (full access); 'guest'; a user (see user());
-     *                                              or a Context
+     * @param Context|object|array|string|null $as null: the command line (full access); 'guest'; 'person' (2.36.0: a
+     *                                              visitor who sent the site's form, for capabilities declared human: true);
+     *                                              a user (see user()); or a Context
      * @return mixed its answer
      */
     protected function call($capability, array $input = array(), $as = null)
@@ -171,12 +173,17 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         if ($as === 'guest') {
             return Context::guest('rest');
         }
+        if ($as === 'person') {   // 2.36.0: a visitor who sent the site's form, with the fields of =human() (Caligrafy\Human)
+            $context = Context::guest('web');
+            $context->human = array(Human::TOKEN => Human::token(time() - 60), Human::TRAP => '');
+            return $context;
+        }
         if (is_array($as)) {
             $as = (object) $as;
         }
         if (is_object($as)) {
             return new Context('rest', $as);
         }
-        throw new \InvalidArgumentException("call(): as is null, 'guest', a user (\$this->user(1)) or a Context");
+        throw new \InvalidArgumentException("call(): as is null, 'guest', 'person', a user (\$this->user(1)) or a Context");
     }
 }

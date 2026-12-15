@@ -94,6 +94,7 @@ class Rest
     {
         $body = is_array($request->uriParameters ?? null) ? $request->uriParameters : array();
         unset($body['_token'], $body['_method'], $body['uri']);
+        $body = Human::strip($body);   // the Human fields are the Context's, not the capability's (2.36.0)
         $route = is_array($request->currentBind ?? null) ? $request->currentBind : array();
         unset($route['uri']);
         foreach ($route as $key => $value) {

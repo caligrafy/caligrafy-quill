@@ -122,13 +122,18 @@ their names must be unique (the user capabilities are named `Caligrafy...` for t
 1. It finds the capability. `Capabilities::all()` reads the `#[Capability]` attribute of every `Service` of
    `application/services` and of `framework/services` (notifications, `queue_work`), and two services with the same
    name stop the application.
-2. Unless the capability is `public`, it refuses a guest (`unauthenticated`, 401), then asks the context whether it
+2. A capability declared `human: true` (2.36.0) refuses a guest's call, from any channel but the command line,
+   unless it carries the fields of `=human()` from a page of the site (`Caligrafy\Human`: a signed and timed token, an
+   empty trap field, Cloudflare Turnstile when it is set up). `Context::fromRequest()` takes those fields and
+   `Rest::input()` strips them, so the service never sees them. The refusal is `invalid` (422) with one message, and
+   the audit records the outcome `human`.
+3. Unless the capability is `public`, it refuses a guest (`unauthenticated`, 401), then asks the context whether it
    `allows` the capability's `scope` and `level` (`forbidden`, 403).
-3. It runs `validate()` on the input with the service's `$rules` and `$filters` (GUMP; `invalid`, 422, with field
+4. It runs `validate()` on the input with the service's `$rules` and `$filters` (GUMP; `invalid`, 422, with field
    messages).
-4. The container builds the service (`Container::make()` gives its constructor what it asks for, 2.18.0), then calls
+5. The container builds the service (`Container::make()` gives its constructor what it asks for, 2.18.0), then calls
    `handle($input, $context)`. The result is turned into plain arrays (`Capabilities::plain()`).
-5. It writes the **audit** (`caligrafy_audit`) for every refusal and error, and for every success of a capability that
+6. It writes the **audit** (`caligrafy_audit`) for every refusal and error, and for every success of a capability that
    is not `readOnly`.
 
 A service refuses with `ServiceError::invalid()`, `unauthenticated()`, `forbidden()`, `notFound()` or `conflict()`.

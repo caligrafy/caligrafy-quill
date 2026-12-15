@@ -16,7 +16,8 @@ namespace Caligrafy;
  * (docker/production/cache.conf), a CDN or a proxy then answer the next visitors from memory, without PHP.
  *
  * Never kept: an answer to a signed-in person or a token (it is not marked), an answer that sets a cookie (a session
- * started while answering: a form's CSRF token) and any answer other than 200: guard() turns them into
+ * started while answering: a form's CSRF token), a page with the fields of =human() (2.36.0) and any answer other than
+ * 200: guard() turns them into
  * Cache-Control: private, no-store just before the headers are sent. Vary: Cookie, Authorization keeps the copy for
  * visitors without them.
  */
@@ -25,6 +26,9 @@ class HttpCache
     const MAX = 86400;
 
     private static $armed = false;
+
+    /** @var bool the answer holds something of this visitor alone (2.36.0: a form's Human token) */
+    private static $private = false;
 
     /**
      * Marks the current answer public for $seconds when this request may share it
@@ -75,9 +79,17 @@ class HttpCache
                 $public = true;
             }
         }
-        if ($public && ($cookie || http_response_code() !== 200)) {
+        if ($public && ($cookie || self::$private || http_response_code() !== 200)) {
             header('Cache-Control: private, no-store');
         }
+    }
+
+    /**
+     * The answer holds something of this visitor alone (2.36.0: the token of =human()): it is never kept
+     */
+    public static function keepPrivate()
+    {
+        self::$private = true;
     }
 
     /**
@@ -86,5 +98,6 @@ class HttpCache
     public static function reset()
     {
         self::$armed = false;
+        self::$private = false;
     }
 }

@@ -5,6 +5,7 @@ use Caligrafy\AuthRoutes;
 use Caligrafy\Context;
 use Caligrafy\Database;
 use Caligrafy\Flash;
+use Caligrafy\Human;
 use Caligrafy\Query;
 use Caligrafy\Route;
 use Caligrafy\Throttle;
@@ -339,6 +340,32 @@ final class AuthRoutesTest extends TestCase
         $this->assertSame(0, $this->regenerated, 'not signed in');
         $this->assertArrayNotHasKey('__authorization', $_SESSION);
         $this->assertSame('0', (string) Database::table('users')->where('email', 'bob@example.com')->value('permissions'), 'permissions was not passed');
+    }
+
+    public function testHumanSignUpNeedsTheFieldsOfThePage(): void
+    {
+        $this->database();
+        Auth::authentication('QaAuthUser', 'users');
+        $o = AuthRoutes::options(array('register' => 'qa_register_member', 'identifier' => 'email', 'human' => true));
+        $this->assertTrue($o['human']);
+        $this->assertFalse(AuthRoutes::options(array())['human'], 'off unless asked');
+        $form = array('username' => 'carol', 'email' => 'carol@example.com', 'passcode' => 'long-password', 'confirmpasscode' => 'long-password', 'team_id' => '7');
+
+        $outcome = AuthRoutes::registration($o, $form, Context::guest('web'));
+        $this->assertSame('Auth/register', $outcome['view'], 'a program posting the form without the page');
+        $this->assertSame(Human::message(), $outcome['data']['message']);
+        $this->assertSame(0, Database::table('users')->where('email', 'carol@example.com')->count());
+
+        $this->assertSame(422, AuthRoutes::registration($o, $form, Context::guest('web'), true)['status']);
+
+        Human::$clock = fn () => time() + 10;   // the person took ten seconds to fill it in
+        try {
+            $sent = $form + array(Human::TOKEN => Human::token(time()), Human::TRAP => '');
+            $this->assertSame(array('redirect' => '/login'), AuthRoutes::registration($o, $sent, Context::guest('web')));
+            $this->assertSame(1, Database::table('users')->where('email', 'carol@example.com')->count());
+        } finally {
+            Human::$clock = null;
+        }
     }
 
     public function testSignInAfterRegister(): void

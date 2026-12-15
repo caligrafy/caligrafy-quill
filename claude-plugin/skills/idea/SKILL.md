@@ -94,8 +94,9 @@ GUMP rules with several parameters take `;` (`word_count,min;10;max;500`, G139);
 `application/rules/<name>.php`, never `config.php` (the CLI, the scheduler and the queue do not load it, G141).
 
 **Sign-in** (unless everything is public): in `web.php` uncomment `Auth::authentication('User', 'users');` and, on
-2.19.0+, add `Route::auth(['home' => '/<things>']);` below it (`/login`, `/logout`, `/register`, `/notAuthorized`,
-failed sign-ins limited, a new session id at sign-in; no controller), leaving the `AuthController` routes commented.
+2.19.0+, add `Route::auth(['home' => '/<things>', 'human' => true]);` below it (`/login`, `/logout`, `/register`, `/notAuthorized`,
+failed sign-ins limited, a new session id at sign-in; no controller; 2.36.0+ `'human' => true` refuses sign-ups that a
+person did not send from the page, and `register.pug` needs `=human()` next to `=csrf()`, which the template has, G194), leaving the `AuthController` routes commented.
 Before 2.19.0: uncomment the authentication routes (`/login`, `/logout`, `/notAuthorized`, `/register`, both `POST`s)
 and make `/home` (where sign-in lands) the main page: `Route::page('/home', '<Folder>/index');` instead of
 `AuthController@home`. Password reset and face sign-in are not in `Route::auth`: leave them out of the plan unless the
@@ -105,7 +106,11 @@ a page that needs someone: `'signedIn' => true, 'comeBack' => true`, so that sig
 with more than `/register` gives: `Route::form` with `same`, `accepted`, `signsIn`. Run `application/models/Auth/create_db.sql`. Add to
 the main page a line with *Sign in* / *Sign up* links for visitors and *Sign out* for signed-in people. Every page is a
 `Route::page` (`/`, `/<things>`, `/home`): it gives the view `$authorized` and `$user` (G74); a closure that returns
-`view()` does not. By default the sign-up page accepts usernames of letters and digits only (no email
+`view()` does not. **Public forms that send email** (2.36.0+, G194): every capability a visitor reaches that sends email
+or creates an account (password reset, a waitlist, an invitation, a contact form that answers) gets `human: true` in
+its `#[Capability]`, `=human()` next to `=csrf()` in its form, and sends one email per address per hour with
+`if (Caligrafy\Human::once('<capability>', $email, 3600)) { ... }`, answering the same either way. Otherwise bots post
+it with strangers' addresses and the app mails them. A `human: true` capability refuses REST and MCP visitors (no page). By default the sign-up page accepts usernames of letters and digits only (no email
 address, G75): say so next to the *Sign up* link. When the plan signs in with an email, follow
 [09.1-authentication.md](../caligrafy/reference/09.1-authentication.md#emailsignin) before the first run of the Auth script: `username varchar(254)` in
 `application/models/Auth/create_db.sql`, `'required|valid_email|max_len,254'` and `$filters` `'trim|lower_case'` in
@@ -208,6 +213,8 @@ clear them on the next submit.
 - MCP: with a local token (`php caligrafer.php token create "check" --scopes "*"`, revoke it afterwards with
   `token revoke <id>`, the number after `#` in `token list`, G77), `tools/list` shows the capabilities and `tools/call` works.
 - `docker compose exec dev-box php caligrafer.php test`: the tests of `tests/` pass (2.18.0+).
+- Public forms that send email (2.36.0+): posting one with `curl` and no page fields is refused, the same form sent
+  from the page after a few seconds passes.
 - Background jobs, when the plan has them: `docker compose exec dev-box php caligrafer.php queue work --once` prints `done`.
 - A change to a table after the first deploy: `php caligrafer.php migrate status` shows it `ran`.
 - `docker compose exec dev-box php caligrafer.php doctor`, and ask the `caligrafy-reviewer` agent to review the new files.

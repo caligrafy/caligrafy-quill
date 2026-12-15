@@ -11,7 +11,7 @@ everywhere).
 
 | Component | Name | What it does |
 | - | - | - |
-| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G193) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
+| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G194) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
 | Skill | `/caligrafy-quill:new-resource <Entity> [field:type ...]` | Writes the SQL `create_db.sql`, the Model, the CRUD capabilities, the REST routes, pages with `Route::page` and forms with `Route::form` (no controller) |
 | Skill | `/caligrafy-quill:idea <your idea>` | The Quickstart with Claude, which turns your idea into a complete app online with one confirmation. It plans the app with the user and builds every feature once (tables, capabilities, sign-in, a page, REST, MCP and a token page for agents). Then it checks every experience and ships the app with the `ship` skill |
 | Skill | `/caligrafy-quill:ship [app-name] [--public]` | Puts the project online without handing work to the user. It commits, creates the GitHub repository and pushes (SSH first, then HTTPS, then a browser approval of the GitHub CLI). It signs in to Caligrafy Cloud by a browser approval, creates the app, adds its deploy key, deploys and checks it. It asks only before spending credits (`scripts/github.sh`) |
@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.48.0** - Caligrafy Quill 2.36.0: G194 (a public form that sends email needs `human: true` and `=human()`, Turnstile for browsers driven by programs, `Human::once()` for one email per address); the API reference describes `Caligrafy\Human`, the `human` parameter of `#[Capability]`, `Route::auth`'s `human` option, the `human()` helper, `HttpCache::keepPrivate()`, the `HUMAN_*` and `TURNSTILE_*` settings and the test caller `'person'`; the idea, new-capability, update, deploy and marketplace skills and the reviewer apply the rule.
 - **1.47.2** - Caligrafy Quill 2.35.2: the update skill updates the lock of an app in `public/<app>` (`npm update`, `npm audit`), since a release does not change an existing app's lock.
 - **1.47.1** - Caligrafy Quill 2.35.1: the update skill rebuilds the dev server so that `doctor` can run `composer audit` inside Docker (G193 says so).
 - **1.47.0** - Caligrafy Quill 2.35.0: G193 (`update` refreshes only the libraries a release changes; `doctor --only packages` runs `composer audit` and names the rest); the API reference describes the `packages` check; the update, deploy and ship skills run it before a project is called up to date or put online.

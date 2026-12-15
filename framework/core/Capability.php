@@ -31,6 +31,9 @@ class Capability
      * @param int $cache seconds (2.26.0): a GET of it over REST by a visitor with no session cookie and no token may be
      *                   kept by shared caches (the production image's own cache, a CDN) for that long; needs readOnly and
      *                   public, and an answer that is the same for every visitor
+     * @param bool $human true (2.36.0): a visitor's call must come from a form of the site with =human() in it (Caligrafy\Human: a
+     *                    signed token, a trap field, Turnstile when it is set up); signed-in people, tokens and the command
+     *                    line are not asked. For the public forms that send email or create accounts.
      */
     public function __construct(
         public string $name,
@@ -43,7 +46,8 @@ class Capability
         public bool $mcp = true,
         public bool $webOnly = false,
         public bool $async = false,
-        public int $cache = 0
+        public int $cache = 0,
+        public bool $human = false
     ) {
         if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $name)) {
             throw new \InvalidArgumentException("Capability name '$name' must be snake_case: letters, digits and _, starting with a letter");
@@ -53,6 +57,9 @@ class Capability
         }
         if ($cache > 0 && (!$readOnly || !$public || $webOnly)) {
             throw new \InvalidArgumentException("Capability '$name': cache needs readOnly: true and public: true (one answer for every visitor), and no webOnly");
+        }
+        if ($human && $cache > 0) {
+            throw new \InvalidArgumentException("Capability '$name': human and cache do not go together (a call checked for a person is never the same twice)");
         }
     }
 }

@@ -9,8 +9,9 @@ Rules an agent must follow in a Caligrafy project:
 - Read data with the query builder (`Book::where('author_id', $id)->with('author')->paginate(20)`, `Database::table()`) or with bound `?` queries. Never concatenate request data into SQL.
 - A change to a table that already holds data is a migration (`php caligrafer.php migrate make <name>`).
 - Pug views are compiled to PHP, so strings join with `.`, never `+`.
+- A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
-- Exact signatures are in the API reference, and the verified pitfalls (G1-G193) are in the gotchas. Read them before writing code.
+- Exact signatures are in the API reference, and the verified pitfalls (G1-G194) are in the gotchas. Read them before writing code.
 
 A minimal capability (`application/services/Bookshelf/ListBooks.php`):
 

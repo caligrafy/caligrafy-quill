@@ -307,6 +307,14 @@ class Capabilities
             throw ServiceError::notFound("There is no capability '$name'");   // Route::action only (2.21.0)
         }
         try {
+            // a capability declared human: true (2.36.0) answers a visitor only from a form of the site that a person sent
+            if ($capability->human && !$context->humanChecked && $context->actorType() === 'guest' && $context->channel !== 'cli') {
+                $problem = Human::problem((array) $context->human, (string) $context->ip);
+                if ($problem !== null) {
+                    Audit::record($context, $name, 'human', $problem);
+                    throw ServiceError::invalid(array(), Human::message());
+                }
+            }
             if (!$capability->public) {
                 if (!$context->authenticated()) {
                     throw ServiceError::unauthenticated();

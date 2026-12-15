@@ -54,8 +54,8 @@ $ref = $ref ?? ('v' . $version);
 
 // Area pages: the classes they hold, in reading order. A class found in the source and missing here goes to "Other".
 $areas = array(
-    'API-Routing' => array('Routing and requests', 'Declaring requests and reading them: routes, the request, forms, downloads, webhooks, web-only actions, errors and flash messages.',
-        array('Route', 'AuthRoutes', 'Request', 'Web', 'Action', 'Form', 'Download', 'Webhook', 'Uploads', 'Throttle', 'Errors', 'Flash', 'Context')),
+    'API-Routing' => array('Routing and requests', 'Declaring requests and reading them: routes, the request, forms, downloads, webhooks, web-only actions, the check for a person on public forms, errors and flash messages.',
+        array('Route', 'AuthRoutes', 'Request', 'Web', 'Action', 'Form', 'Download', 'Webhook', 'Uploads', 'Throttle', 'Human', 'Errors', 'Flash', 'Context')),
     'API-Pages' => array('Controllers and views', 'Rendering pages: the controller base class, the page controller of Route::page, views and design styles.',
         array('Controller', 'PageController', 'View', 'Designs', 'HttpCache')),
     'API-Capabilities' => array('Services and capabilities', 'Build once: services, the capability registry, errors, the container, personal access tokens and the audit log.',

@@ -747,6 +747,16 @@ function csrf()
 }
 
 /**
+ * The fields of a form a person must send (2.36.0): next to =csrf() in a form whose capability is declared human: true. A signed
+ * token of when the page was shown, a trap field people never see and, when TURNSTILE_SITE_KEY and
+ * TURNSTILE_SECRET_KEY are set, Cloudflare Turnstile. See Caligrafy\Human.
+ */
+function human()
+{
+    echo Caligrafy\Human::fields();
+}
+
+/**
  * The field errors a Route::form() sent back with the previous request (2.19.0): all of them, or one field's message
  * (null when it has none). In a view: if errors('title') / p.cq-field-error= errors('title')
  */

@@ -26,7 +26,8 @@ namespace Caligrafy;
  *   POST /passkey/register/options, /passkey/register (signed in), /passkey/login/options, /passkey/login
  * Failed sign-ins are counted per IP and username (Throttle, in the Cache): after 'attempts' (5) within 'lock' seconds
  * (900) that username is refused from that address (429) until the window ends.
- * Options: prefix (''), home ('/'), logout ('/'), register (true, or the name of the capability), attempts, lock,
+ * Options: prefix (''), home ('/'), logout ('/'), register (true, or the name of the capability), human (false; 2.36.0:
+ * true checks that a person sent the sign-up page, Caligrafy\Human, with =human() in its form), attempts, lock,
  * views (['login' => 'Auth/login', 'register' => 'Auth/register']), passkeys (false), identifier ('username': the
  * users column people sign in with and the name of its field, 'email' for instance), signInAfterRegister (false),
  * attemptsPerUser (2.19.6: failures of one username from any address before it is locked, 0 = off), level (2.19.5: the lowest permission level that may sign in, 0 by default; below it, the sign-in is refused like a
@@ -97,7 +98,9 @@ class AuthRoutes
         }
         $o = array_merge(array('prefix' => '', 'home' => '/', 'logout' => '/', 'register' => true, 'attempts' => 5, 'lock' => 900,
             'views' => array(), 'passkeys' => false, 'identifier' => 'username', 'signInAfterRegister' => false, 'messages' => array(),
-            'level' => 0, 'attemptsPerUser' => 0), $options);
+            'level' => 0, 'attemptsPerUser' => 0, 'human' => false), $options);
+        // 2.36.0: a sign-up must come from the sign-up page, sent by a person (Caligrafy\Human; the view has =human())
+        $o['human'] = (bool) $o['human'];
         // failures of one username from any address before it is locked (2.19.6): 0 = off, 'attempts' still counts per address
         if (!is_int($o['attemptsPerUser']) && !ctype_digit((string) $o['attemptsPerUser'])) {
             throw new \InvalidArgumentException("Route::auth: 'attemptsPerUser' is a number of failed sign-ins (0 = off)");
@@ -299,12 +302,20 @@ class AuthRoutes
                 : array('view' => $o['views']['register'], 'data' => $page + array('message' => $error->getMessage(), 'errors' => $error->fields));
         }
         try {
+            if ($o['human'] && $context->actorType() === 'guest') {
+                $problem = Human::problem(Human::pick($p), (string) $context->ip);
+                if ($problem !== null) {
+                    Audit::record($context, (string) $o['register'], 'human', $problem);
+                    throw ServiceError::invalid(array(), Human::message());
+                }
+                $context->humanChecked = true;   // a register capability declared human: true does not count the token twice
+            }
             $profile = Capabilities::call($o['register'], self::registerInput($o['register'], $p), $context);
         } catch (ServiceError $e) {
             if ($json) {
                 return array('status' => $e->status(), 'json' => $e->toArray());
             }
-            $message = $e->kind === 'conflict' ? $o['messages']['register_taken'] : ($e->kind === 'invalid' ? $o['messages']['register_invalid'] : $e->getMessage());
+            $message = $e->kind === 'conflict' ? $o['messages']['register_taken'] : ($e->kind === 'invalid' && !($e->fields === array() && $e->getMessage() === Human::message()) ? $o['messages']['register_invalid'] : $e->getMessage());
             $errors = $e->kind === 'conflict' ? array($o['identifier'] => $e->getMessage()) : $e->fields;
             return array('view' => $o['views']['register'], 'data' => $page + array('message' => $message, 'errors' => $errors));
         }

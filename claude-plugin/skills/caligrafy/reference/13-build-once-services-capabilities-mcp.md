@@ -531,6 +531,7 @@ and can run later as a [background job](https://github.com/caligrafy/caligrafy-q
 | `mcp` | `true` | `false` keeps it out of MCP (a capability only a browser can use). REST still reaches it |
 | `webOnly` | `false` | with `true` (2.21.0), [`Route::action`](#webonly) reaches it and nothing else does |
 | `async` | `false` | `true` (2.23.0) marks a slow capability. [Snap](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks) runs it in the background as a Track card: Task. Other channels call it as before |
+| `human` | `false` | `true` (2.36.0) answers a visitor only when a person sent the form from a page of the site, with `=human()` next to `=csrf()`. For public forms that send email or create accounts ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)) |
 
 `php caligrafer.php service <Folder>/<Name> [--scope <scope>] [--read-only]` writes the class in
 `application/services/<Folder>/<Name>.php`, the name in snake_case (`CreateBook` -> `create_book`). Without

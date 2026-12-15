@@ -165,6 +165,7 @@ container (`docker compose exec dev-box php caligrafer.php ...`). Without Docker
 |---|---|
 | `null` (or nothing) | the command line, with full access |
 | `'guest'` | a visitor, who reaches only public capabilities |
+| `'person'` | a visitor who sent the site's form (2.36.0), with the fields of `=human()`: the caller for a capability declared `human: true`, which refuses `'guest'` |
 | `$this->user(7)`, an object or an array | that user, over REST |
 | a `Caligrafy\Context` | that context (for a token, `Context::forToken($row, 'mcp')`) |
 

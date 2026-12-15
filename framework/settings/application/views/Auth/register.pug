@@ -10,6 +10,7 @@ block content
     include ../default/modules/notice
     form#user_new_form(method='POST', enctype="multipart/form-data")
       =csrf()
+      =human()
       .cq-field
         label(for='username') Username
         input#username.form-control(type='text', name='username', value=$user->username?? '', required, autocomplete='username', autocapitalize='none', maxlength='100')

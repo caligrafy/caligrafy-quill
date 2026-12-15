@@ -263,7 +263,9 @@ class Form
             case 'conflict':
                 Flash::put('errors', $e->fields);
                 Flash::put('old', self::oldInput($input));
-                foreach (self::messages($options['error'] ?? $e->getMessage(), 'error') as $key => $text) {
+                // a form a person must send (2.36.0) says why it was refused, whatever 'error' says
+                $human = $e->getMessage() === Human::message() && $e->fields === array();
+                foreach (self::messages($human ? $e->getMessage() : ($options['error'] ?? $e->getMessage()), 'error') as $key => $text) {
                     Flash::message($key, $text);
                 }
                 return array('redirect' => self::back($options, $env));

@@ -38,6 +38,12 @@ php caligrafer.php doctor --only packages        # 2.35.0+ (else composer audit)
   `queue_work`, or the own server runs `php caligrafer.php queue work` in a container of its own; never both.
 + **The app's tests pass** when it has some: `php caligrafer.php test` (2.18.0+).
 + **Production settings (2.26.0)**: the image sizes itself (`PHP_PROCESSES`: 2 per CPU, at least 4, or 6 per CPU, at least 16, when an AI key is set; `doctor` says which applies and warns when an AI app sets fewer than 16), keeps database connections (`DB_PERSISTENT`; MySQL's `max_connections` above the processes), preloads and compiles at start (`PRELOAD`, `optimize`), and keeps public answers in memory (`CACHE`). `ASYNC=on` (experimental, after `add async`) answers the capabilities channel from the async server. Every optional SDK the app uses must be in `composer.lock` (`php caligrafer.php add <feature>`, G166).
++ **Public forms that send email or create accounts** (2.36.0+, G194): a sign-up, password reset, waitlist or invitation
+  a visitor can send is declared `human: true` (`Route::auth(['human' => true])` for the sign-up page) with `=human()` in
+  its form, or bots use it to email strangers. Online, offer Cloudflare Turnstile: the user creates a widget for the
+  app's address in Cloudflare and sets `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (`cloud secret set`, or the
+  host's `.env`); it is the only layer that stops a browser driven by a program. Behind a proxy the checks never use
+  the address, so nothing else is needed.
 + **Payments, if the app takes them**: online (`APP_ENV=production`) it uses the `PAY_*_PRODUCTION` live keys. A Stripe
   webhook needs its live-mode endpoint and live secret, and its test-mode endpoint disabled or pointed elsewhere (G115);
   a `Route::webhook(..., ['verify' => 'stripe'])` reads that secret from `STRIPE_WEBHOOK_SECRET` (G132).

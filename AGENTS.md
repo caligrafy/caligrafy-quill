@@ -14,7 +14,7 @@ Your code goes in `application/` (routes in `application/config/routing/web.php`
 ## Read before writing code
 - `claude-plugin/skills/caligrafy/SKILL.md` is the index of the framework knowledge and the workflow rules.
 - `claude-plugin/skills/caligrafy/reference/api-reference.md` has the exact signatures, verified against the source.
-- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G193 (read the relevant ones).
+- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G194 (read the relevant ones).
 - `claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md` covers capabilities, tokens and MCP.
 - `claude-plugin/skills/caligrafy/reference/ui-guidelines.md` says how every new page and client app looks (page components).
 - `ARCHITECTURE.md` explains how a request runs and the build-once design.
@@ -64,6 +64,7 @@ checks it). `php caligrafer.php capabilities` lists them.
 - A change to a table that already has data is a migration (2.18.0+). Run `php caligrafer.php migrate make <name>`, then
   `migrate`, and never edit a migration that ran. Slow work goes through `Caligrafy\Queue::push()` (a `queue_work` job in
   `application/config/schedule.php` runs it), and what a capability uses comes through its constructor (`Caligrafy\Container`).
+- A public form that sends email or creates accounts (sign-up, password reset, a waitlist) is declared `human: true` in its `#[Capability]`, with `=human()` next to `=csrf()` in its form, and the sign-up page uses `Route::auth(['human' => true])` (2.36.0+). Send one email per address per window with `Caligrafy\Human::once()`. Otherwise bots use the form to email strangers. Online, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` add Cloudflare Turnstile, the only check that stops browsers driven by programs (G194).
 - Sessions start only when used (2.19.0+). Read the CSRF token with `session('token')`, and every form carries `=csrf()`. `.env.php` (compiled by `php caligrafer.php env cache` and the deploy step) is never committed.
 - After changing PHP, run `php -l <file>`. Run the app's tests with `php caligrafer.php test` (`tests/`,
   `Caligrafy\Testing\TestCase`), and check the project with `php caligrafer.php doctor` (read-only).

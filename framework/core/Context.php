@@ -35,6 +35,15 @@ class Context
     /** @var bool the call comes from Route::action() (2.21.0): the only way to a webOnly capability */
     public $viaAction = false;
 
+    /** @var array|null the Human fields a visitor's request sent (2.36.0: fromRequest), for capabilities declared human: true */
+    public $human = null;
+
+    /** @var bool the Human fields were already checked for this call (Route::auth 'human'): a token counts once */
+    public $humanChecked = false;
+
+    /** @var string the address of the request (REMOTE_ADDR), '' outside a request */
+    public $ip = '';
+
     /** @var object|null the user model (signed in, or the owner of the token) */
     public $user;
 
@@ -120,6 +129,16 @@ class Context
      * @param string $channel web, rest or mcp
      */
     public static function fromRequest(Request $request, $channel = 'rest')
+    {
+        $context = self::fromRequestActor($request, $channel);
+        $context->ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($context->actorType() === 'guest') {
+            $context->human = Human::pick(is_array($request->uriParameters ?? null) ? $request->uriParameters : array());
+        }
+        return $context;
+    }
+
+    private static function fromRequestActor(Request $request, $channel)
     {
         $bearer = $request->bearer();
         if ($bearer !== null && Tokens::looksLikeToken($bearer)) {
