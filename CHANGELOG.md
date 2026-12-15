@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.35.2] - 2026-12-14
+
+### Security
+- **The build tools of the Vue and mobile app templates are up to date.** The `package-lock.json` of `framework/librairies/app` and `framework/librairies/mobile` installed versions of cross-spawn, tar and minimatch with security advisories. These tools run while an app is built and are not part of the app itself. The locks now install the fixed versions, and the mobile template moves to Capacitor 8.7.1, whose command line tool uses the fixed tar. Three moderate advisories remain in `@capacitor/assets`, which has no fixed version yet. An app created earlier keeps its own lock: run `npm update` in its folder.
+
+### Changed
+- The development libraries get their latest patches: sebastian/comparator 7.1.9, symfony/var-dumper 7.4.26, symfony/deprecation-contracts 3.8.1 and symfony/polyfill-mbstring 1.44.1.
+
 ## [2.35.1] - 2026-12-09
 
 ### Fixed
