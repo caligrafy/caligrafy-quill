@@ -75,9 +75,11 @@ production image's Apache keeps the answer in memory. The next visitors get it w
 - an answer to a signed-in person or to a token (it is not marked);
 - an answer that sets a cookie, such as a page with a form (its CSRF token starts a session), which `HttpCache::guard()`
   turns into `Cache-Control: private, no-store` just before the headers go out;
+- a page that prints `=human()` (2.36.0), because its token belongs to one visitor. `Human::fields()` calls
+  `HttpCache::keepPrivate()`, so the page is never kept even with `'cache'` on its `Route::page`;
 - any answer other than a 200.
 
-`cache` needs `readOnly: true` and `public: true`. Choose a few seconds for data that changes, because a cached answer is
+`cache` needs `readOnly: true` and `public: true`, and a capability cannot declare both `cache` and `human` (2.36.0). Choose a few seconds for data that changes, because a cached answer is
 not cleared when the data changes. It expires.
 
 ## The async server (experimental)

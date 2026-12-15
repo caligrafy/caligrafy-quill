@@ -944,3 +944,22 @@ has a `packages` check that runs `composer audit --locked` and gives a WARN nami
 without composer or without an answer, 30 s at most), so `doctor --only project` stays offline. 2.35.1 adds composer to the dev server image (`docker/Dockerfile`):
 rebuild it (`docker compose up -d --build dev-box`), or the check is a SKIP inside Docker. Verified on 2.35.0:
 web push apps of 2.34.3 locked jwt-library 4.2.4 and pki-framework 1.6.3 (25 advisories); 4.3.1 and 1.6.4 fix them.
+
+**G194 (2.36.0). A public form that sends email is a weapon for bots until a person must send it.** Bots post sign-up,
+"forgot your password" and waitlist forms with real people's addresses (SMS gateway addresses too), and the app emails
+strangers for them (email or subscription bombing): CSRF does not stop it, a program fetches the page and its token
+first. Declare such a capability `#[Capability(..., public: true, human: true)]` and put `=human()` next to `=csrf()` in
+its form; for the sign-up page, `Route::auth(['human' => true])` (the `Auth/register.pug` template of 2.36.0 has
+`=human()`; a customized register view adds it by hand, or every sign-up is refused). Visitors without the fields are
+refused with `Human::message()` (`human.refused` in `application/lang/<code>.json`, `{"human": {"refused": "..."}}`), the audit log records outcome
+`human` and the reason (`trap`, `token`, `fast`, `expired`, `reused`, `challenge`). Only visitors are asked: signed-in
+people, tokens, CLI and jobs pass, and a REST or MCP visitor has no page, so it is always refused (keep a second,
+non-human capability if an API must stay open). `human` and `cache` throw together. The signed token, the 3 s minimum
+(`HUMAN_MIN_SECONDS`), the 7200 s maximum (`HUMAN_MAX_SECONDS`) and the three uses at most (`Human::USES`, counted in
+the Cache, so a person can correct a field and send again; with `CACHE_STORE=off` tokens can be replayed) stop scripts that post directly; a real browser driven by a program or an AI agent that waits
+a few seconds passes them all, and only Turnstile (`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, the widget is
+printed by `=human()`) stops it. A Turnstile answer serves once: a form sent with JavaScript calls
+`turnstile.reset()` after each answer, or the second try is refused with `challenge`. Also send one email per address per window whatever asks:
+`if (Human::once('reset-mail', $email, 3600)) { (new Mail())->sendMail(...); }`, and answer the same either way so the form never
+says whether an address exists. The address is never used to decide (behind a proxy `REMOTE_ADDR` is the proxy's). A page that prints `=human()` is never kept by
+a shared cache (`HttpCache::keepPrivate()`, even with `Route::page` `'cache'`): its token is the visitor's own.

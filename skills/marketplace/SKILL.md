@@ -81,7 +81,9 @@ screen, no empty states, no error, no sign-in form unless signing in is the feat
      `journey.json`: `{"base": "http://localhost:18080", "steps": [{"goto": "/register"}, {"fill": "#email", "value":
      "maya@example.test"}, {"click": "text=Create account"}, {"wait": "#catalog"}, {"shot": "catalog", "caption": "The
      catalog"}]}` (steps: `goto`, `fill` + `value`, `click`, `press`, `wait` (milliseconds or a selector), `shot` +
-     `caption`). It keeps 5 at most, drops a screen identical to another, writes `shots.json` and prints `SHOTS`;
+     `caption`). A form declared `human: true` (2.36.0+, G194: a sign-up with `Route::auth(['human' => true])`) refuses a
+     post sent less than 3 seconds after its page opened: put `{"wait": 4000}` before its submit click. Turnstile stops
+     a driven browser by design: when the local copy has `TURNSTILE_SITE_KEY` set, empty it there (never online). It keeps 5 at most, drops a screen identical to another, writes `shots.json` and prints `SHOTS`;
      `FAIL at <step>` leaves `failed.png`: look at it, fix the step, run it again.
    + **A camera app** (getUserMedia: face sign-in, hand or object recognition, a scanner): its screens must show a
      realistic camera scene, never Chromium's test pattern. Choose a picture or a short clip (a few seconds, MP4 or

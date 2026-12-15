@@ -61,6 +61,14 @@ php caligrafer.php doctor --only packages   # 2.35.0+: libraries with security a
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.36.0+: public forms can refuse programs (`Caligrafy\Human`, G194). Nothing changes until the project opts in, so
+  offer it, never do it unasked, when the app has public forms that send email or create accounts: `'human' => true`
+  in `Route::auth` (an untouched `Auth/register.pug` gets `=human()` from the update; a customized one gets a
+  `register.pug.caligrafy-new`: merge its `=human()` line, or every sign-up is refused), `human: true` in the
+  `#[Capability]` of each public form that sends email (password reset, waitlist, invitation) with `=human()` next to
+  `=csrf()` in its form, and `Human::once()` around the email it sends. Online, Cloudflare Turnstile
+  (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` in `.env` or the app's settings) is the only layer that stops browsers
+  driven by programs. Check: the sign-up page from a fresh session, after a few seconds, still signs up.
 + 2.35.2+: an app in `public/<app>` keeps the `package-lock.json` it was created with. For each one with a lock,
   run `npm audit` in its folder and, when it reports advisories, `npm update` (no major version), then build it again
   and commit the lock.

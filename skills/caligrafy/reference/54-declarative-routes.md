@@ -745,6 +745,7 @@ views of the authentication module (`application/views/Auth/login.pug`, `registe
 | `views` | `['login' => 'Auth/login', 'register' => 'Auth/register']` | your own views |
 | `prefix` | `''` | `'/account'` gives `/account/login`... (the shipped views post to `/login`, so write your own) |
 | `passkeys` | `false` | `true` adds `POST /passkey/register/options`, `/passkey/register`, `/passkey/login/options`, `/passkey/login` |
+| `human` | `false` | `true` (2.36.0) accepts a visitor's sign-up only when a person sent it from the sign-up page, whose form prints `=human()` ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)) |
 
 + Signing in and signing out give the person a new session id and a new CSRF token.
 + The fifth failed sign-in for a username from one address within 15 minutes, and every one after it until the 15

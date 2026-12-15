@@ -47,7 +47,13 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      is a capability the web alone can serve: see `Route::action` below.
    - Flags: `readOnly: true` for reads; `destructive: true` for deletes and overwrites; `level: N` when only users
      with `permissions >= N` may call it; `public: true` only for data anyone may read; `webOnly: true` only for a
-     `Route::action` (G143).
+     `Route::action` (G143); `human: true` (2.36.0+) on a public capability that sends email or creates accounts
+     (sign-up, password reset, waitlist, invitation): a visitor's call must come from a form of the site with `=human()`
+     next to `=csrf()` (a signed token, a trap field, Cloudflare Turnstile with `TURNSTILE_SITE_KEY` and
+     `TURNSTILE_SECRET_KEY`), signed-in people, tokens and the CLI are not asked, REST and MCP visitors are refused, and
+     it cannot be combined with `cache`. Such a capability sends one email per address per window with
+     `if (Human::once('<name>', $email, 3600)) { ... }` (`use Caligrafy\Human;`) and answers the same whether the address
+     exists or not (G194).
 3. **Channels** in `web.php`, before `Route::run()` (add only what the user needs, once per project for the last two):
    - REST: `Route::capability('POST', '/books', 'create_book');` (route variables become inputs)
    - Generic endpoint + JS client: `Route::capabilities('/capabilities');` then `php caligrafer.php client public/<app>/src/capabilities.js`
@@ -79,7 +85,8 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - Sign-in pages: `Route::auth([...])` after `Auth::authentication('User', 'users')`, not a controller. To sign in with an email,
      the `username` column holds the lower-cased address (`09.1-authentication.md#emailsignin`). Password reset:
      `Route::page` and `Route::form` on two capabilities (`09.1-authentication.md`). Face sign-in: `recipes-face-login.md`.
-     What changes how an account signs in checks `AuthRoutes::signedInBy()` first (G146).
+     What changes how an account signs in checks `AuthRoutes::signedInBy()` first (G146). A public sign-up page:
+     `'human' => true` in `Route::auth` and `=human()` in its register view (2.36.0+, G194).
    - A file input: the `file` rule, `'cover' => 'required|file|extension,png;jpg|max_size,2mb'`; `handle()` gets its URL (G131).
    - Anything else a browser asks (several capabilities with conditions, a choice between a view and a redirect, the
      session, a sign-in between two sites, a gate, a payment page, custom headers, streaming): `Route::action('/x', '<name>')`
@@ -107,6 +114,9 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - MCP: `tools/list` shows it for a token with the scope only; `tools/call` returns `isError: false`, and invalid
      input returns `isError: true` with the same `fields` as REST.
    - `php caligrafer.php audit --capability <name>` shows the calls.
+   - A `human: true` capability: a `curl` post without the page's fields is refused with `Human::message()` and the
+     audit shows outcome `human`; the form sent from the page after a few seconds passes. In a test, a visitor
+     without the fields is refused: `$this->assertCapabilityFails('invalid', '<name>', [...], 'guest')`.
 6. **Tests** (2.18.0+): `php caligrafer.php test make <Name>`, then in `tests/<Name>Test.php` (extends
    `Caligrafy\Testing\TestCase`) `$this->call('<name>', [...], $this->user(1))` for the rule cases and
    `$this->assertCapabilityFails('invalid' | 'unauthenticated' | 'forbidden', ...)` for the refusals; run
