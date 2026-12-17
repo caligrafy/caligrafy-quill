@@ -153,4 +153,4 @@ be page data; of the query string the view gets only the names of the `query` op
 3. Check every capability: `php caligrafer.php capabilities`, then `php caligrafer.php call list_books` and `php caligrafer.php call create_book title=...` (an invalid input gives the field messages). Show REST calls with a token: `php caligrafer.php token create "test" --scopes books:read,books:write`, then `curl -H "Accept: application/json" -H "Authorization: Bearer <token>" <base>/api/books` (base: `http://localhost:8080` under Docker, else `http://localhost/<APP_ROOT>`); revoke it after (`token revoke <number>`, G77).
 4. Tests (2.18.0+): `php caligrafer.php test make <Entity>`, one call per capability as a user and the refusals as a
    guest, then `php caligrafer.php test <Entity>`.
-5. Ask the `caligrafy-reviewer` agent to review the new files.
+5. `php caligrafer.php check` (2.37.0+) must report no error; then ask the `caligrafy-reviewer` agent to review the new files.

@@ -130,7 +130,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    What the capability uses (a client of another service, a mailer) comes through its constructor
    (`public function __construct(private Mailer $mailer) {}`), bound in `application/config/container.php` when it
    is an interface or needs settings, so a test can `$this->fake()` it (reference/50-dependency-injection.md).
-7. Ask the `caligrafy-reviewer` agent to review the new files.
+7. `php caligrafer.php check` (2.37.0+) must report no error; then ask the `caligrafy-reviewer` agent to review the new files.
 
 ## Later, outside the request (2.18.0+)
 

@@ -58,9 +58,14 @@ if it is a fix, and tell the user what you chose. Views and controllers under `a
 php caligrafer.php version
 php caligrafer.php doctor
 php caligrafer.php doctor --only packages   # 2.35.0+: libraries with security advisories (G193)
+php caligrafer.php check                    # 2.37.0+: the framework's rules in the project's own code (G196)
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.37.0: `php caligrafer.php check` reads the project's own code for the framework's rules and lists what to fix
+  (G196). Run it after the update and fix its errors; its warnings (N+1 loops, `paginate()` without a page, new
+  controllers) are worth fixing when the user agrees. The project gets `.agents/skills`, `.cursor/rules`, `GEMINI.md` and
+  `.github/copilot-instructions.md` for other coding agents.
 + 2.36.2: a client app made with `php caligrafer.php app` before 2.36.2 imports `public/js/capabilities.js` without the
   import map, so a browser can run an old copy after a release (G190). `grep -l "public/js/capabilities.js"
   public/*/scripts/*.js public/*/index.php` lists them; each `public/<app>/index.php` without `importmap()` gets

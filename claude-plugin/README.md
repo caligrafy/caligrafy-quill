@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.49.0** - Caligrafy Quill 2.37.0: `php caligrafer.php check` in the CLI table of the API reference, G195 and G196; the idea, new-capability and new-resource skills run it before the review, the reviewer agent starts from its findings, and the update skill has the steps of 2.37.0.
 - **1.48.2** - Caligrafy Quill 2.36.2: the update skill has the steps of every release from 2.24.0 (and 2.36.2's import map for client apps); the reviewer checks G154 to G192; the Snap SDK is added with `add snap` (G156); G66 and G190 updated; the API reference names `rate-limited`, the template versions, `snap views` and the 2.26 doctor checks; the skills cover `human: true` from page scripts, SPAs and phone apps, and the `'person'` test caller.
 - **1.48.1** - Caligrafy Quill 2.36.1: the version lines and the release notes of the patch release (template and test library patches).
 - **1.48.0** - Caligrafy Quill 2.36.0: G194 (a public form that sends email needs `human: true` and `=human()`, Turnstile for browsers driven by programs, `Human::once()` for one email per address); the API reference describes `Caligrafy\Human`, the `human` parameter of `#[Capability]`, `Route::auth`'s `human` option, the `human()` helper, `HttpCache::keepPrivate()`, the `HUMAN_*` and `TURNSTILE_*` settings and the test caller `'person'`; the idea, new-capability, update, deploy and marketplace skills and the reviewer apply the rule.

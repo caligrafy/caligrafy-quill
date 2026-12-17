@@ -47,3 +47,7 @@ Each run writes `results/<id>/`, which git ignores. That folder holds `result.js
 ## Cost
 
 Each Claude run is capped by `--budget`, $5 by default. The pilot's cost tells how much a full round costs: the number of runs, times the number of cells, times the cost of one run.
+
+## Pilot, 2026-12-17
+
+One run of `claude-plugin` with Sonnet 5.5 (Claude Code 2.1.337, framework commit a1c440a) passed 21 of 21 acceptance checks, with no error or warning from `check` and no PHP that failed to compile. It took 2 minutes 44 seconds, 46 turns and $0.90, and wrote `EVAL.md`. Nine of its shell commands were refused because they began with `cd` or ran `python3`, and it found another way each time. One run proves the harness, not the framework: a round needs several runs per cell, and a harder spec if every cell passes everything.

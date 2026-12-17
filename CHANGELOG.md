@@ -6,6 +6,18 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.37.0] - 2026-12-17
+
+### Added
+- **`php caligrafer.php check` reads the project's own code for the framework's rules.** It never runs the code and never writes a file. It reads the PHP and Pug of `application/` and the client apps of `public/`, leaves out the files the release wrote and the project never changed, and reports each finding with its file, its line, the fix and the gotcha and wiki page that explain it. Its errors are request data written into SQL (G2), a model used in a view or in `web.php` (G52), a capability that renders, redirects or reads the session without `webOnly: true` (G52), a public form that sends email or a sign-up page without `human: true` (G194), a layout without the import map (G190), `+` between strings in Pug (G98), a key or a token in client code (G50) and PHP that does not compile. Its warnings are a query for each row of a loop (G165), `paginate()` in a capability without the page (G195), a model used in a controller and a new controller (G143). `--json` gives the findings to a program or an agent, `--only` runs some rules, `--rules` lists them, and the exit code is 1 when there is an error, so it can stop a build. `doctor` checks the setup, `check` checks the code (G196).
+- **Every coding agent finds its own instructions.** A project now has `.agents/skills/caligrafy-quill*/SKILL.md`, the Agent Skills that Codex, Cursor and GitHub Copilot read, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md` and `GEMINI.md`. They are written from `AGENTS.md` and the Claude Code plugin, so every agent follows the same rules and procedures. `php caligrafer.php update` adds them to an existing project and brings `.github/copilot-instructions.md`.
+
+### Changed
+- `composer.json` describes the framework for Packagist and the agents that read it: the slogan, what it is made for, its home page, its support links and keywords. The README and `llms.txt` say when to choose Caligrafy Quill and how a coding agent works in it.
+
+### Development
+- `qa/build-agent-files.php` writes the agent files (`--check` in QA). `qa/agent-eval` measures how well a coding agent builds a small application from a spec with no human help: a fresh project, one agent, 21 acceptance tests over HTTP and MCP, `check`, `php -l`, the agent's cost and time. `docs/ai-native-plan.md` is the plan these come from.
+
 ## [2.36.2] - 2026-12-17
 
 ### Fixed

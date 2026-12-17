@@ -9,3 +9,5 @@
 /llms.txt export-ignore
 /llms-full.txt export-ignore
 /context7.json export-ignore
+# The framework's own plans and notes (docs/): for contributors, not a project's
+/docs export-ignore

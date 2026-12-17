@@ -292,7 +292,8 @@ so accounts cannot be created in bulk over REST or MCP.
   `client`, `sql`, `migrate`, `platform install`, `token`, `mcp`, `audit`, `schedule`, `queue`, `cache clear`,
   `env cache | clear` (2.19.0), `test`, `notify`, `design`, `snap` (2.23.0), `add` (an optional SDK, 2.26.0),
   `optimize` and `async` (2.26.0), `mobile` (a phone app, 2.27.0), `server`, `plugin`, `doctor` (a read-only health
-  check, which also audits `composer.lock` since 2.35.0), `update`, `upgrade`, `deploy`, `cloud` and `version`. `update` (`Updater`) moves a project to another release. `upgrade` (`Upgrader`) compares
+  check, which also audits `composer.lock` since 2.35.0), `check` (the framework's rules in the project's
+  own code, read without running it, `Checker`, 2.37.0), `update`, `upgrade`, `deploy`, `cloud` and `version`. `update` (`Updater`) moves a project to another release. `upgrade` (`Upgrader`) compares
   `application/` with the templates and `template-history.json`. It replaces untouched copies, keeps customized ones
   with a `.caligrafy-new` next to them, never replaces `web.php`, and holds the user capabilities when the project
   manages users its own way.
