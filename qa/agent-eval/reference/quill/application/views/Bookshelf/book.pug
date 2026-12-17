@@ -1,0 +1,5 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display= $book['title']
+    p.cq-lead= 'by ' . $book['author']['name'] . ', ' . $book['published_year']

@@ -1,0 +1,24 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display New book
+  section.cq-band
+    form(method='POST', action=$home . 'books')
+      =csrf()
+      .cq-field
+        label(for='title') Title
+        input#title(type='text', name='title', value=old('title'))
+        if errors('title')
+          p.cq-field-error= errors('title')
+      .cq-field
+        label(for='published_year') Year
+        input#published_year(type='number', name='published_year', value=old('published_year'))
+      .cq-field
+        label(for='author_id') Author
+        select#author_id(name='author_id')
+          each $a in $authors
+            option(value=$a['id'])= $a['name']
+      .cq-field
+        label(for='summary') Summary
+        textarea#summary(name='summary')
+      button(type='submit') Add book

@@ -1,0 +1,10 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display Books
+  section.cq-band
+    ul.cq-rows
+      each $b in $books
+        li
+          a(href=$home . 'books/' . $b['id'])= $b['title']
+          span= ' by ' . $b['author']['name']
