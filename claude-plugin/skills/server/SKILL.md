@@ -48,7 +48,7 @@ which MySQL answers on the port first), else Docker; `--local` / `--docker` choo
    ```bash
    docker compose up -d dev-box
    ```
-   The first start builds the image (about 5 minutes: system libraries over HTTPS, then the PHP extensions gd, intl, zip, pdo_mysql, bcmath); later starts take seconds because `server start` (`docker compose up -d`) never rebuilds an existing image. Use `.bin/caligrafer server rebuild` to rebuild on purpose. (`dev-box` mounts the project, so code edits are live; `prod-box`, used by `.bin/server` when PHP is not installed, copies the code into the image and needs a rebuild for every change.)
+   The first start builds the image (about 5 minutes: system libraries over HTTPS, then the PHP extensions gd, intl, zip, pdo_mysql, bcmath); later starts take seconds because `server start` (`docker compose up -d`) never rebuilds an existing image. So an image built before a release that changed `docker/Dockerfile` keeps the old setup (2.35.1 added composer to it) until it is rebuilt: `.bin/caligrafer server rebuild`, or `docker compose up -d --build dev-box` (the data stays in the MySQL volume). (`dev-box` mounts the project, so code edits are live; `prod-box`, used by `.bin/server` when PHP is not installed, copies the code into the image and needs a rebuild for every change.)
 7. **Verify**: `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:<port>/` (expect 200) and report the app, phpMyAdmin and MySQL (`host 127.0.0.1`, port, `root`/`root`) endpoints. First MySQL start can take ~20 s; retry before declaring failure.
 
 ## stop
@@ -64,6 +64,8 @@ that `DB_HOST=mysql` resolves and the network is the app's; `php caligrafer.php 
 PHP/extensions, `.env`, keys (masked), the database, OpenAI/Groq keys and models, the Agent provider (`AGENT_PROVIDER`; Ollama on the host is `http://host.docker.internal:11434/v1` from the container), Stripe, Coinbase, Watson and SMTP, with
 one fix per problem and hints for TLS, DNS and timeout errors. `--only openai,groq` limits it, `--json` for parsing.
 Never paste its output's masked keys back into `.env`.
+`SKIP Packages: composer is not installed here` inside Docker means the dev image predates 2.35.1: rebuild it
+(`docker compose up -d --build dev-box`) and run `doctor` again (G193).
 
 ### Image build "Killed" / "cannot allocate memory" during apt-get
 On some slow or proxied (corporate) networks, `apt-get install` in `docker/Dockerfile` grows to several GB while retrying downloads and Docker kills it. Tell the user: raise Docker Desktop's memory (Settings, Resources), stop other containers (only builds that are the user's own), retry, or build on another network. Do not delete existing images to "start fresh": an existing image is the fallback. For the framework's QA suite, `QA_NO_BUILD=1 ./qa/run.sh` reuses an existing `quillqa-web` image.

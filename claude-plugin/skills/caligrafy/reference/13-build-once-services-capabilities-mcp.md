@@ -523,7 +523,7 @@ and can run later as a [background job](https://github.com/caligrafy/caligrafy-q
 | --- | --- | --- |
 | `name` | (required) | snake_case, letters, digits and `_`, starting with a letter, at most 64 characters, and unique in the application. Every channel calls it by this name |
 | `description` | `''` | one or two sentences that say what it does and what it returns. Agents read it to choose the tool |
-| `scope` | `''` | the scope a token needs, `resource:action` (`books:write`). `''` means any token |
+| `scope` | `''` | the scope a token needs, `resource:action` (`books:write`). `''` means the scope named after the capability, or `*`, for a write capability (2.26.0), and any token for a `readOnly` or `public` one |
 | `level` | `0` | the minimum `permissions` of the user (signed in, or the owner of the token). `0` means anyone signed in |
 | `readOnly` | `false` | it changes nothing. It is not audited when it succeeds, it can be page data and a download, and agents see `readOnlyHint` |
 | `destructive` | `false` | it deletes or overwrites data. Agents see `destructiveHint` and ask the user first |
@@ -531,11 +531,12 @@ and can run later as a [background job](https://github.com/caligrafy/caligrafy-q
 | `mcp` | `true` | `false` keeps it out of MCP (a capability only a browser can use). REST still reaches it |
 | `webOnly` | `false` | with `true` (2.21.0), [`Route::action`](#webonly) reaches it and nothing else does |
 | `async` | `false` | `true` (2.23.0) marks a slow capability. [Snap](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant#tasks) runs it in the background as a Track card: Task. Other channels call it as before |
+| `cache` | `0` | seconds (2.26.0, at most 86400) that shared caches may keep the answer to a REST `GET` by a visitor without a session cookie or a token. It needs `readOnly: true` and `public: true`, no `webOnly`, and no `human` ([performance](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment)) |
 | `human` | `false` | `true` (2.36.0) answers a visitor only when a person sent the form from a page of the site, with `=human()` next to `=csrf()`. For public forms that send email or create accounts ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)) |
 
 `php caligrafer.php service <Folder>/<Name> [--scope <scope>] [--read-only]` writes the class in
 `application/services/<Folder>/<Name>.php`, the name in snake_case (`CreateBook` -> `create_book`). Without
-`--scope` it writes `scope: ''` (G76). There is no `--destructive`, so write `destructive: true` yourself.
+`--scope` it writes `scope: ''` (G76). There is no `--destructive` or `--cache`, so write `destructive: true` or `cache: <seconds>` yourself.
 
 ### The class
 
@@ -663,7 +664,7 @@ All of them are on [Caligrafer](https://github.com/caligrafy/caligrafy-quill/wik
 ## Common mistakes
 
 + **An input with no rule** (G52). It never reaches `handle()`. List it in `$rules`, with `''` when it has no rule.
-+ **`service` without `--scope`** (G76). `scope: ''` lets any token call it.
++ **`service` without `--scope`** (G76). `scope: ''` makes a token need the scope named after the capability, or `*` (2.26.0), and opens a `readOnly` one to any token.
 + **A write over the session without `X-CSRF-Token`** (G54). It gets 403. Use the JS client, or send the `csrf` of `GET /capabilities`.
 + **A capability that is not read-only as page data** (G83). It is refused. Pages show read-only capabilities, and forms use `Route::form`.
 + **`webOnly: true` on a feature agents or programs need** (G143). They get "There is no capability". Keep the work in a plain

@@ -3,7 +3,7 @@
   "public_key": "pk_9MZHoDObXi1ywgHgBJV5J",
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Caligrafy Quill",
-  "description": "PHP MVC framework (PHP 8.3+, MySQL, Pug views, Vue 3) made for coding agents: write each feature once as a capability (a Caligrafy\\Service with #[Capability]) and serve it to web pages, forms, a REST API, a JS client, AI agents over MCP and Snap Cards. Declarative routes (Route::page, form, auth, action), a query builder, migrations, queues, Stripe, OpenAI and a Claude Code plugin. Describe it. Approve it. Ship it.",
+  "description": "PHP MVC framework (PHP 8.3+, MySQL, Pug views, Vue 3) made for coding agents: write each feature once as a capability (a Caligrafy\\Service with #[Capability]) and serve it to web pages, forms, a REST API, a JS client, AI agents over MCP, iOS and Android apps and Snap Cards. Declarative routes (Route::page, form, auth, action), a query builder, migrations, queues, Stripe, OpenAI and a Claude Code plugin. Describe it. Approve it. Ship it.",
   "branch": "master",
   "folders": [],
   "excludeFolders": [
@@ -54,7 +54,8 @@
     "55-release-notes-2.19.0.md",
     "56-release-notes-2.20.0.md",
     "57-release-notes-2.21.0.md",
-    "58-release-notes-2.22.0.md"
+    "58-release-notes-2.22.0.md",
+    "62-release-notes-2.26.0.md"
   ],
   "rules": [
     "Write each feature once as a capability: a class extending Caligrafy\\Service in application/services/ with #[Capability(name:, description:, scope:)], every input in $rules, data returned from handle(array $input, Context $context).",
@@ -68,6 +69,7 @@
     "A public form that sends email or creates accounts declares human: true (Route::auth: 'human' => true) and prints =human() next to =csrf(); Human::once() sends one email per address; Turnstile keys stop browser bots.",
     "Never put API keys or personal access tokens in pages, VITE_ variables or bundles. Browser clients use the session; programs and agents use tokens made with php caligrafer.php token create.",
     "New pages extend ../default/master/site and use the page components of public/css/layout.css (cq-hero, cq-band, cq-field, cq-rows, cq-tiles). Change the look with a design style (DESIGN_STYLE in .env), never by editing tokens.css or the views.",
-    "Run php -l on changed PHP files, php caligrafer.php test for the app's tests and php caligrafer.php doctor to check the project. Leave framework/ unchanged in an application."
+    "Run php -l on changed PHP files, php caligrafer.php test for the app's tests and php caligrafer.php doctor to check the project. Leave framework/ unchanged in an application.",
+    "Optional SDKs (Stripe, Groq, web push, passkeys, Claude for the assistant, the async server) are added with php caligrafer.php add <feature>, and composer.json and composer.lock are committed."
   ]
 }

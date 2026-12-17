@@ -135,9 +135,9 @@ Around the capabilities, the framework covers the rest of an application:
 | **Languages** | [pages in each visitor's language](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.8-Languages), right to left for Arabic and Hebrew, form messages, money and dates in each language's way |
 | **People** | [sign-in with a username or an email, passkeys, permissions and tokens](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication) |
 | **In the box** | [payments](https://github.com/caligrafy/caligrafy-quill/wiki/9.2-Stripe-&-Cryptocurrency-Payment), AI (OpenAI, open models, Watson), face detection, machine learning, [social cards](https://github.com/caligrafy/caligrafy-quill/wiki/9.3-Metadata-&-Social-Rich-Cards), a production `Dockerfile` |
-| **Production** | a [production image](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment) that sizes itself to its container, keeps database connections, preloads the framework and keeps public answers in memory. An experimental async server serves the API and AI agents. A 15 MB install, with each optional SDK added by `php caligrafer.php add <feature>` |
+| **Production** | a [production image](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment) that sizes itself to its container, keeps database connections, preloads the framework and keeps public answers in memory. An experimental async server serves the API and AI agents. A 16.6 MB install, with each optional SDK added by `php caligrafer.php add <feature>` |
 | **Security by default** | [CSRF, bound queries, inputs, passwords, sessions, token scopes and N+1 prevention](https://github.com/caligrafy/caligrafy-quill/wiki/Security-Defaults) with no code, and [public forms that answer people, not bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots) with one option |
-| **Quality** | [tests](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) that call capabilities the way every channel does, and `php caligrafer.php doctor` |
+| **Quality** | [tests](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) that call capabilities the way every channel does, and `php caligrafer.php doctor`, which also checks your libraries for security advisories |
 
 [How Caligrafy works](https://github.com/caligrafy/caligrafy-quill/wiki/How-Caligrafy-Works) explains how these pieces
 fit together.
@@ -160,8 +160,8 @@ php caligrafer.php mobile books --id com.example.books
 ```
 
 + **One command** creates `public/books`. It is a Vue app in your app's look, and [Capacitor](https://capacitorjs.com)
-  turns it into an Xcode project and an Android Studio project. `npm run ios` and `npm run android` run it on a
-  simulator.
+  turns it into an Xcode project and an Android Studio project. `npm run ios` and `npm run android` open it in Xcode
+  and Android Studio, which run it on a simulator or a phone.
 + **One line** of `web.php`, `Route::mobile(['scheme' => 'com.example.books'])`, lets people sign in to the app through
   your site's own sign-in page. A consent page follows, and it can wear your site's look (`'view' => 'Auth/mobile'`).
   The app then gets a token for that person and calls your capabilities with it, so there is never a password in the

@@ -8,7 +8,7 @@ the iOS and Android apps. Capabilities are the bridge between the two, because e
 AI agents over MCP, calls the same capability under the same rules.
 
 The page explains how a request runs, where the code lives, how data is stored and which tools surround the framework.
-It describes Caligrafy Quill 2.21, from the source. (The audit of 2.0.0 that led to this design is in the git history
+It describes the current release of Caligrafy Quill (2.36), from the source. (The audit of 2.0.0 that led to this design is in the git history
 of this file, commit `67ea265`.)
 
 ## Build once, experience everywhere
@@ -22,6 +22,7 @@ prints. Every way that people and programs reach the application is an adapter a
 | Web pages (Pug) | `Route::page()`, whose page controller calls read-only capabilities for the page's data. The declarative routes (2.19.0) call a capability for a form post (`Route::form`), an export (`Route::download`) and sign-in (`Route::auth`), and `Route::action` serves a web-only capability for the rest (2.21.0). No new application needs a controller | the signed-in person (session) |
 | Other services' events | `Route::webhook()`, which checks the signature (`'stripe'` or a function) and then runs the capability (2.19.0) | the system (`Context::system('webhook', $path)`) |
 | Vue apps, the Vite SPA, installable mobile pages | the generated JS client (`php caligrafer.php client`), which calls `/capabilities` | the signed-in person (cookie + `X-CSRF-Token`) |
+| iOS and Android apps | `Route::mobile()` (2.27.0, `Caligrafy\Mobile`). The app (`php caligrafer.php mobile`, Vue and Capacitor) opens `/mobile/authorize` in the system browser, the person signs in on the site and allows it, and `/mobile/token` trades the one-use code and its PKCE verifier for a personal access token. The app then calls `/capabilities` with it, across origins (CORS) | the signed-in person, through that token |
 | REST | `Route::capability()` routes and `POST /capabilities/{name}` | a personal access token, the legacy key, or the session |
 | AI agents | MCP, with `Route::mcp('/mcp')` over HTTP and `php caligrafer.php mcp` over stdio | a personal access token |
 | Snap Cards and the assistant | `Route::snap()` (2.23.0). `Caligrafy\Snap` builds a card from each capability's declaration, the shell (`/assistant`) shows the cards and its planner (Claude) chooses them. A change runs only from its Confirm token (`Snap\Consent`) | the signed-in person (session) |
@@ -44,15 +45,21 @@ framework/
 │                  capabilities: Service, ServiceError, Capability, Capabilities, Context, Tokens, Audit
 │                  tools: Caligrafer, Quickstart, Doctor, Upgrader, Deployer, CloudClient
 │                  services the apps use: Payment, OpenAI, Assistant, Agent, Watson, FaceLogin, Passkey, Mail...
+│                  the site: Human (bots on public forms), HttpCache (the response cache), Lang (languages), Modules (importmap),
+│                  Mobile and MobileApp (the phone apps), Notify, Features (the optional SDKs of `add`)
 │                  Snap/: Snap Cards and the assistant (Cards, Flow, Consent, Conversation, Planner, Tasks, Offers...)
-├── services/      the framework's own capabilities: Notify (notify_*), Snap (snap_*), queue_work
-├── views/         snap/: the pages of Route::snap() (they extend the app's own site.pug)
+│                  Async/: the experimental async server (ASYNC=on)
+├── services/      the framework's own capabilities: Notify (notify_*), Snap (snap_*), Queue (queue_work)
+├── views/         snap/: the pages of Route::snap() (they extend the app's own site.pug); mobile/: the consent page of Route::mobile
+├── testing/       Caligrafy\Testing\TestCase, the base of an application's tests
+├── design/        the design styles of DESIGN_STYLE (vendor/ and local/)
 ├── interfaces/    how the world reaches a capability: Rest, Mcp/ (Server, Http), Client (the JS client generator)
 ├── database/      Database (PDO, bound parameters)
 ├── helpers/       initialize.php (session, CSRF token, URLs), corehelpers.php (view, api, redirect, guard...)
 ├── settings/      application/ (the project template), platform.sql, .env templates, template-history.json,
 │                  examples/tasks (quickstart --example), service.php.template
-├── librairies/    the Vite SPA template        plugins/    the client app templates (app, bot, facedetect, ml)
+├── librairies/    app/ (the Vite SPA template), mobile/ (the iOS and Android template)
+├── plugins/       the client app templates (app, bot, facedetect, ml)
 application/       (a project: copied from framework/settings/application by initialize, updated by upgrade)
 ├── services/      capabilities, one class per feature; Users/ holds the user capabilities (2.5.0)
 ├── models/        one model per table, and the table's create_db.sql
@@ -120,8 +127,9 @@ their names must be unique (the user capabilities are named `Caligrafy...` for t
 `Capabilities::call($name, $input, $context)` is the single path that every experience takes:
 
 1. It finds the capability. `Capabilities::all()` reads the `#[Capability]` attribute of every `Service` of
-   `application/services` and of `framework/services` (notifications, `queue_work`), and two services with the same
-   name stop the application.
+   `application/services` and of `framework/services` (notifications, Snap, `queue_work`), and two services with the
+   same name stop the application. Since 2.26.1 `Capabilities::get()` reads a registry of the declarations that is
+   kept between requests, so one call does not read every service.
 2. A capability declared `human: true` (2.36.0) refuses a guest's call, from any channel but the command line,
    unless it carries the fields of `=human()` from a page of the site (`Caligrafy\Human`: a signed and timed token, an
    empty trap field, Cloudflare Turnstile when it is set up). `Context::fromRequest()` takes those fields and
@@ -231,11 +239,16 @@ so accounts cannot be created in bulk over REST or MCP.
   `__call`). Each builds one statement with validated, quoted names and bound values. The builder offers filters,
   `paginate`, `chunk`, `insert`/`update`/`delete` (a `where` is required), eager loading (`with()`, `withCount()`, one
   query per relation with `WHERE key IN (...)`) and `Database::transaction()`. In development, the same SELECT shape
-  run 10 times in a request is logged as a probable N+1.
+  run 10 times in a request is logged as a probable N+1. Since 2.26.0 a relation called on one of several rows the
+  builder read (one query per row) throws `[ERROR 2004] Lazy loading prevented` in development and logs a warning in
+  production. `$book->lazy()->author()`, `#[Caligrafy\Lazy]` on the relation or `STRICT_RELATIONS=false` allow it.
 - **Tables** are written as `application/models/<Folder>/create_db.sql`, safe to run again (`CREATE TABLE IF NOT
-  EXISTS`). Locally, `php caligrafer.php sql <file>` runs one. The framework tables (`caligrafy_tokens`,
-  `caligrafy_audit`, `caligrafy_job_runs`, the notifications tables, `caligrafy_jobs`, `caligrafy_cache`,
-  `caligrafy_migrations`) come from `framework/settings/platform.sql` (`platform install`, `quickstart`).
+  EXISTS`). Locally, `php caligrafer.php sql <file>` runs one. The framework tables come from
+  `framework/settings/platform.sql` (`platform install`, `quickstart`). They are `caligrafy_tokens`, `caligrafy_audit`,
+  `caligrafy_job_runs`, `caligrafy_jobs`, `caligrafy_cache` and `caligrafy_migrations`, the notifications tables
+  (`caligrafy_notifications`, `caligrafy_inbox`, `caligrafy_push_subscriptions`, `caligrafy_push_devices`,
+  `caligrafy_notify_emails`, `caligrafy_notify_prefs`), the phone apps' sign-in codes (`caligrafy_mobile_codes`) and
+  Snap's tables (`caligrafy_snap_*`).
 - **Migrations** (2.18.0, `Migrations`) handle a change to a table that has data. Each one is a numbered SQL file of
   `application/migrations`, run once and in order, and recorded in `caligrafy_migrations`
   (`php caligrafer.php migrate`).
@@ -255,8 +268,17 @@ so accounts cannot be created in bulk over REST or MCP.
 - `Dockerfile` is the production image. It holds PHP 8.5 and Apache, the extensions Caligrafy uses, `composer.lock`
   without the development packages, the production `php.ini`, and PHP sessions in `/var/lib/php/sessions`.
   `Dockerfile.dockerignore` keeps `.env`, `.git`, tests and backups out. The container gets its `.env` as a mounted
-  file and runs `php caligrafer.php deploy` before Apache (since 2.19.0 it first compiles `.env` to `.env.php`).
-  Volumes at `/var/www/html/public/uploads` and `/var/lib/php/sessions` keep uploads and sign-ins across deploys.
+  file and starts with `docker/production/start.sh` (2.26.0). The script sizes Apache to the machine
+  (`PHP_PROCESSES`), runs `php caligrafer.php deploy` (which first compiles `.env` to `.env.php`), compiles the views
+  with `php caligrafer.php optimize`, then serves. Volumes at `/var/www/html/public/uploads` and
+  `/var/lib/php/sessions` keep uploads and sign-ins across deploys.
+- **Performance** (2.26.0). The image keeps database connections (`DB_PERSISTENT`), preloads the framework
+  (`framework/preload.php`) and keeps public answers in memory (`HttpCache`, the `cache` option of `Route::page` and
+  of a capability, `CACHE=off`). The experimental async server (`ASYNC=on`, `framework/core/Async/`, added with
+  `php caligrafer.php add async`) answers in front of Apache.
+- **Optional SDKs** (2.26.0, `Features`). Stripe, Groq, web push, passkeys, Claude for Snap, the async server and the
+  face models are added to a project with `php caligrafer.php add <payments|ai|push|passkeys|snap|async|facedetect>`.
+  A class used without its SDK throws `FeatureMissing`, which names that command.
 - **Caligrafy Cloud** (https://deploy.caligrafy.com, `php caligrafer.php cloud`, `CloudClient`) is a hosting service
   for applications built with the framework. It builds a project from its GitHub repository with that image, and gives
   it a MySQL database and `https://<name>.caligrafy.com`. It is itself a Caligrafy application, so its dashboard, the
@@ -266,16 +288,18 @@ so accounts cannot be created in bulk over REST or MCP.
 ## Tools around the framework
 
 - `php caligrafer.php` creates and checks each part of a project. Its commands are `quickstart` (a project in one
-  command), `initialize`, `service` (a capability skeleton), `capabilities`, `call`, `client`, `sql`, `migrate`,
-  `platform install`, `token`, `mcp`, `audit`, `schedule`, `queue`, `cache clear`, `env cache | clear` (2.19.0),
-  `test`, `notify`, `design`, `plugin`, `doctor` (a read-only health check), `update`, `upgrade`, `deploy`, `cloud`
-  and `version`. `update` (`Updater`) moves a project to another release. `upgrade` (`Upgrader`) compares
+  command), `initialize`, `create` (a client app), `service` (a capability skeleton), `capabilities`, `call`,
+  `client`, `sql`, `migrate`, `platform install`, `token`, `mcp`, `audit`, `schedule`, `queue`, `cache clear`,
+  `env cache | clear` (2.19.0), `test`, `notify`, `design`, `snap` (2.23.0), `add` (an optional SDK, 2.26.0),
+  `optimize` and `async` (2.26.0), `mobile` (a phone app, 2.27.0), `server`, `plugin`, `doctor` (a read-only health
+  check, which also audits `composer.lock` since 2.35.0), `update`, `upgrade`, `deploy`, `cloud` and `version`. `update` (`Updater`) moves a project to another release. `upgrade` (`Upgrader`) compares
   `application/` with the templates and `template-history.json`. It replaces untouched copies, keeps customized ones
   with a `.caligrafy-new` next to them, never replaces `web.php`, and holds the user capabilities when the project
   manages users its own way.
 - The Claude Code plugin (`claude-plugin/`) is a way to build with the framework. It holds the documentation, a
   source-verified API reference and gotchas, skills that build features capabilities first (`idea`, `new-capability`,
-  `new-resource`, `new-app`, `ship`, `deploy`), and a reviewer agent that checks the rules of this file.
+  `new-resource`, `new-app`, `assistant`, `mobile`, `design`, `db`, `server`, `ship`, `deploy`, `update`,
+  `marketplace`), and a reviewer agent that checks the rules of this file.
 
 ## What existing projects depend on (must keep working)
 
@@ -305,7 +329,8 @@ so accounts cannot be created in bulk over REST or MCP.
 6. **Audit by default** for every change and every refusal.
 7. **MCP tools are the capabilities**, called directly, never through the REST routes.
 8. **One look** for every page and device. The master `site.pug` and the page components of `public/css/layout.css`
-   and `look.css` give it, and a design style (`DESIGN_STYLE`) restyles it.
+   and `look.css` give it, and a design style (`DESIGN_STYLE`) restyles it. Every page speaks the visitor's language
+   (2.28.0, `Lang`, `t()`), and `html(lang=locale(), dir=lang_dir())` turns the layout right to left.
 9. **The database follows the code.** The `create_db.sql` scripts are safe to run again and run at every start in
    production.
 10. **Upgrades respect the project.** Untouched templates are replaced, customized ones are kept, routes are never

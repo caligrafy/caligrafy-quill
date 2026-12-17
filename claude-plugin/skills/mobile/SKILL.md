@@ -13,7 +13,9 @@ Target: `$ARGUMENTS` (the app folder, `public/<name>`; `publish` jumps to step 5
 The app is the project's capabilities on a phone: never a second backend. Every screen reads and writes through
 `call('<capability>', input)` (`src/mobile/session.js`), as the signed-in person, under the same rules as the web pages,
 REST and MCP. A feature the app needs is a capability first (`/caligrafy-quill:new-capability`). A `webOnly: true`
-capability is not reachable from the app (it needs the session): give the app a capability of its own.
+capability is not reachable from the app (it needs the session): give the app a capability of its own. A public
+`human: true` capability (2.36.0, G194) is for the site's server-rendered forms: the app calling it as a visitor is
+refused, signed in it passes. Give a visitor's screen a capability without `human: true`, or send the person to the site's form.
 
 Never ask for, read, print or write an Apple or Google secret (the `.p8` keys, the keystore, its passwords, a service
 account JSON). The owner downloads them and stores them as secrets themselves; say exactly which command or page.
@@ -42,6 +44,9 @@ php caligrafer.php mobile <name> --id <app id> --display "<Name>" --url https://
   `https://<app>.caligrafy.com` (`cloud apps`).
 + It runs `npm install`, `npx cap add ios`, `npx cap add android`, `npm run native` and `npm run icons`, and writes
   `.github/workflows/mobile-<name>.yml`. Without Node.js 22 it creates the folder and prints what to run.
++ `npm audit` reports four moderate advisories in css-what (2.36.1). Only `@capacitor/assets` uses it, to draw the icons
+  (`npm run icons`), and it has no fixed version yet: nothing in the app carries it. Never `npm audit fix --force`. An app
+  created earlier runs `npm update` in its folder for the other fixes.
 
 Then in `web.php`, after `Route::auth(...)` and `Route::capabilities(...)`:
 ```php

@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.36.2] - 2026-12-17
+
+### Fixed
+- **A client app's page never runs an old copy of the JS client after a release.** The page of a client app made with `php caligrafer.php app` (`public/<app>/index.php`) loads `public/js/capabilities.js` from its script, and nothing gave that file a version, so a browser could keep the copy of the previous release and stop the page with "does not provide an export named ..." (G190). The template now prints `<?php echo importmap(); ?>` in its head, as the Pug layouts have since 2.33.0. An app made earlier adds that line after its `<title>`.
+
+### Documentation
+- The Claude Code plugin, the wiki, the README and the files for coding agents describe every release since 2.23.0: the update skill has the steps of each release from 2.24.0, the reviewer checks G154 to G192, the Snap SDK is added with `add snap`, a write capability without a scope needs the capability's own scope from a token, the production image's start, the `cache` options, `GET /capabilities/{name}`, the `add`, `optimize`, `async` and `mobile` commands, the inbox capabilities, the language helpers, the audit outcome `human` and the upgrade notes from 2.26.0 to 2.36.2.
+
 ## [2.36.1] - 2026-12-17
 
 ### Changed

@@ -742,7 +742,7 @@ A second book with the same ISBN is now refused on every channel with `"isbn": "
 
 ## Common mistakes
 
-+ **A capability without `--scope`.** `service` then writes `scope: ''`, so the capability needs no scope and any token can call it. Give every capability a scope.
++ **A capability without `--scope`.** `service` then writes `scope: ''`. Since 2.26.0 a token then needs the scope named after the capability (`create_book`) or `*`, and a read-only capability is open to any token. Give every capability a `resource:action` scope.
 + **A foreign key without `exists`.** Without `exists,authors.id` in `$rules`, a book with an unknown author reaches the database, which refuses it with a foreign key error instead of a message under the field.
 + **`paginate()` without a page in a capability.** It then reads `$_GET`, which REST, MCP and the command line do not have. Pass `$input['page'] ?? 1`, with `'page' => 'integer'` in `$rules`.
 + **A page fed by a capability that writes.** `Route::page` data accepts only `readOnly` capabilities, and it stops with an error otherwise.

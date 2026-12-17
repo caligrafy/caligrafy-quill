@@ -63,7 +63,7 @@ Run the QA suite before opening a pull request that touches `framework/`, `calig
 
 ## Release process
 1. After changing a template of `framework/settings/application`, run `php qa/build-template-history.php` and commit `framework/settings/template-history.json` (`php caligrafer.php upgrade` uses it to recognize untouched files).
-2. Update the [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) pages that the change affects, and the [release notes](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-October-2026) when developers need to know about it.
+2. Update the [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) pages that the change affects, and add a `Release-notes:-<version>` page for the release (a minor release also gets a link in `_Sidebar.md`).
 3. Refresh the wiki mirrors of the Claude plugin with `python3 claude-plugin/scripts/sync-wiki.py <wiki clone>` (a new wiki page also needs a line in its `PAGES` table). Update `claude-plugin/skills/caligrafy/reference/api-reference.md` and `gotchas.md` when `framework/` changes.
 4. For a framework release, set `Caligrafy\Framework::VERSION` (`framework/core/Framework.php`, [semantic versioning](https://semver.org)) and add its section at the top of `CHANGELOG.md`. The QA suite checks that they agree. Bump `version` in `claude-plugin/.claude-plugin/plugin.json`, add a line to the changelog of `claude-plugin/README.md` and run `claude plugin validate ./claude-plugin --strict`.
 5. Run `QA_WIKI=<wiki clone> ./qa/run.sh` and open the pull request.

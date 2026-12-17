@@ -6,12 +6,12 @@ This plugin gives Claude Code full knowledge of [Caligrafy Quill](https://github
 open-source PHP framework that bridges the server and the client. The plugin is a way to build with the framework, and
 it follows the framework's three steps, **Describe it. Approve it. Ship it.** The user describes an idea and approves
 the plan, and Claude turns it into a complete app online (`/caligrafy-quill:idea`). Claude writes every feature once as
-a capability, which the framework serves to web pages, Vue apps, REST and AI agents (build once, experience
-everywhere).
+a capability, which the framework serves to web pages, Vue apps, phone apps, Snap Cards and the assistant, REST and AI
+agents (build once, experience everywhere).
 
 | Component | Name | What it does |
 | - | - | - |
-| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 82 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G194) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
+| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 90 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G194) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
 | Skill | `/caligrafy-quill:new-resource <Entity> [field:type ...]` | Writes the SQL `create_db.sql`, the Model, the CRUD capabilities, the REST routes, pages with `Route::page` and forms with `Route::form` (no controller) |
 | Skill | `/caligrafy-quill:idea <your idea>` | The Quickstart with Claude, which turns your idea into a complete app online with one confirmation. It plans the app with the user and builds every feature once (tables, capabilities, sign-in, a page, REST, MCP and a token page for agents). Then it checks every experience and ships the app with the `ship` skill |
 | Skill | `/caligrafy-quill:ship [app-name] [--public]` | Puts the project online without handing work to the user. It commits, creates the GitHub repository and pushes (SSH first, then HTTPS, then a browser approval of the GitHub CLI). It signs in to Caligrafy Cloud by a browser approval, creates the app, adds its deploy key, deploys and checks it. It asks only before spending credits (`scripts/github.sh`) |
@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.48.2** - Caligrafy Quill 2.36.2: the update skill has the steps of every release from 2.24.0 (and 2.36.2's import map for client apps); the reviewer checks G154 to G192; the Snap SDK is added with `add snap` (G156); G66 and G190 updated; the API reference names `rate-limited`, the template versions, `snap views` and the 2.26 doctor checks; the skills cover `human: true` from page scripts, SPAs and phone apps, and the `'person'` test caller.
 - **1.48.1** - Caligrafy Quill 2.36.1: the version lines and the release notes of the patch release (template and test library patches).
 - **1.48.0** - Caligrafy Quill 2.36.0: G194 (a public form that sends email needs `human: true` and `=human()`, Turnstile for browsers driven by programs, `Human::once()` for one email per address); the API reference describes `Caligrafy\Human`, the `human` parameter of `#[Capability]`, `Route::auth`'s `human` option, the `human()` helper, `HttpCache::keepPrivate()`, the `HUMAN_*` and `TURNSTILE_*` settings and the test caller `'person'`; the idea, new-capability, update, deploy and marketplace skills and the reviewer apply the rule.
 - **1.47.2** - Caligrafy Quill 2.35.2: the update skill updates the lock of an app in `public/<app>` (`npm update`, `npm audit`), since a release does not change an existing app's lock.

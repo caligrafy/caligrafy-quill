@@ -6,6 +6,8 @@
         <meta name='apple-mobile-web-app-capable' content='yes'>
         <meta name='apple-mobile-web-app-status-bar-style' content='black'>
         <title>My Vue app</title>
+        <!-- 2.36.2: the import map gives public/js/capabilities.js, which scripts/main.js imports, a versioned address, so a browser never runs an old copy after a release (G190) -->
+        <?php echo importmap(); ?>
 
         <!-- Stylesheet and head scripts go here -->
         <link rel="shortcut icon" href="<?php echo scripts('favicon'); ?>" type="image/x-icon" />

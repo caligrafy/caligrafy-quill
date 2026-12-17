@@ -141,8 +141,11 @@ Before you start, create the Bookshelf tables of
 + **Values stay strings.** A rule checks a value and does not convert it. `integer` accepts `"5"` and `handle()`
   gets `"5"`.
 + **An unknown rule name** stops the call with an error (`'x' validator does not exist`).
-+ **Messages** are GUMP's English messages, built from the field name (`published_year` -> "Published Year").
-  `exists` and `unique` name the table or the column.
++ **Messages** are GUMP's messages, built from the field name (`published_year` -> "Published Year").
+  `exists` and `unique` name the table or the column. Since 2.28.0 they follow the visitor's
+  [language](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.8-Languages) when GUMP has it, and English
+  otherwise. The `validation` and `fields` objects of `application/lang/<code>.json` replace GUMP's messages and name
+  the fields, which is how a language GUMP lacks, such as Arabic, gets its messages.
 
 ## Rules of the framework
 

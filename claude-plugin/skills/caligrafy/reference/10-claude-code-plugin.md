@@ -5,7 +5,7 @@
 
 Caligrafy Quill ships with its own **[Claude Code](https://code.claude.com) plugin**, `caligrafy-quill`, in the [`claude-plugin/`](https://github.com/caligrafy/caligrafy-quill/tree/master/claude-plugin) folder of every project. The plugin is a way to build with the framework, and it is not the framework itself. When you open a project in Claude Code, Claude knows the framework from its source. It knows capabilities, the declarative routes, the query builder, models, Pug views, authentication, payments, Vue apps, bots, face detection, machine learning and the AI integrations. It builds the Caligrafy way, **build once, experience everywhere**, so a feature becomes a capability and every experience (pages, Vue apps, REST, AI agents) calls it. With `/caligrafy-quill:idea` it goes from your idea to an app online. **Describe it. Approve it. Ship it.**
 
-Current version: **1.48.1**, for Caligrafy Quill v2.36.1.
+Current version: **1.48.2**, for Caligrafy Quill v2.36.2.
 
 ## What the plugin gives Claude
 
@@ -175,7 +175,7 @@ Asks you to commit uncommitted work first, shows what [`php caligrafer.php updat
 
 ## The `caligrafy-reviewer` agent
 
-It reads the files you name (or your latest changes under `application/`, `tests/`, `public/<app>/` and the SQL scripts), with the framework source and the gotchas as ground truth, and reports findings by severity, each with `file:line`, the failure, the gotcha and a fix. Among other things, it checks SQL built from input, CSRF and request header mistakes, route problems, unsafe uploads, outdated templates and libraries, foreign key and pivot schemas, exposed secrets, model code outside capabilities, and since 2.19 a new controller where a declarative route fits, `where` strings the query builder should write, and N+1 loops. It only reads (its tools are Read, Grep, Glob and Bash). Ask in plain words:
+It reads the files you name (or your latest changes under `application/`, `tests/`, `public/<app>/` and the SQL scripts), with the framework source and the gotchas as ground truth, and reports findings by severity, each with `file:line`, the failure, the gotcha and a fix. Among other things, it checks SQL built from input, CSRF and request header mistakes, route problems, unsafe uploads, outdated templates and libraries, foreign key and pivot schemas, exposed secrets, model code outside capabilities, and since 2.19 a new controller where a declarative route fits, `where` strings the query builder should write, and N+1 loops. Since 2.36 it also flags a public form that sends email or creates accounts (sign-up, password reset, a waitlist, an invitation) without `human: true` and `=human()`, or `Route::auth` with sign-up on and no `'human' => true`, because bots post such forms with strangers' addresses ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)). It only reads (its tools are Read, Grep, Glob and Bash). Ask in plain words:
 ```text
 Review the Books capabilities and web.php with the caligrafy-reviewer agent
 ```

@@ -19,7 +19,7 @@ web-only capability served by [`Route::action`](#action). Existing controllers k
 | A page people return to after signing in | `Route::page('/books/new', 'Bookshelf/new', ['signedIn' => true, 'comeBack' => true]);` |
 | A page for visitors only | `Route::page('/join', 'Bookshelf/join', ['visitorsOnly' => '/books']);` |
 | A form that creates, changes or deletes | `Route::form('/books', 'create_book', ['success' => '/books/{id}']);` |
-| A sign-up form that signs the person in | `Route::form('/join', 'register_user', ['signsIn' => 'id', 'success' => '/books', 'same' => [...], 'accepted' => [...]]);` |
+| A sign-up form that signs the person in | `Route::form('/join', 'register_user', ['signsIn' => 'id', 'success' => '/books', 'same' => [...], 'accepted' => [...]]);`, with `human: true` on your copy of `register_user` and `=human()` in the form |
 | A form that leaves for a payment page | `Route::form('/membership/checkout', 'start_checkout', ['success' => fn ($r) => $r['url']]);` |
 | Sign-in, sign-out, sign-up | `Route::auth(['home' => '/books']);` |
 | Events another service posts | `Route::webhook('/stripe/events', 'record_event', ['verify' => 'stripe']);` |
@@ -27,6 +27,7 @@ web-only capability served by [`Route::action`](#action). Existing controllers k
 | Many files as one ZIP | `Route::download('/photos.zip', 'list_photo_files', ['as' => 'zip', 'root' => 'public/uploads/photos']);` |
 | An address that moved | `Route::redirect('/old/books/{id}', '/books/{id}', 301);` |
 | Anything else a browser asks | `Route::action('/authors/{author_id}/books', 'open_author_books');` |
+| A phone or tablet app whose people sign in through the site | `Route::mobile(['scheme' => 'com.example.books']);` ([Phone and tablet apps](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps)) |
 | Every capability as a card, and an assistant | `Route::snap();` ([Snap Cards and the assistant](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant)) |
 | A file in a form | the `file` rule of the capability, as in `'cover' => 'required\|file\|extension,png;jpg\|max_size,2mb'` |
 
@@ -512,7 +513,14 @@ in the project folder (with Docker, `docker compose exec dev-box php caligrafer.
    ```
 
    `register_user` is the capability the authentication module ships. It answers the new account, and `'signsIn' => 'id'`
-   signs in the person whose id is in that field. Write `application/views/Bookshelf/join.pug`.
+   signs in the person whose id is in that field.
+
+   This page creates accounts for anyone who visits it, so keep bots off it (2.36.0). A bot that posts the form creates
+   accounts in bulk, and when sign-up sends an email, it makes your app email strangers. Add `human: true` to the
+   attribute of `register_user` in your copy, `application/services/Users/CaligrafyRegisterUser.php`, after
+   `public: true`. The form prints `=human()` next to `=csrf()`, and a visitor whose form fails the check reads
+   `Human::message()` in `flash('error')` ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)).
+   Write `application/views/Bookshelf/join.pug`.
 
    ```pug
    extends ../default/master/site
@@ -524,6 +532,7 @@ in the project folder (with Docker, `docker compose exec dev-box php caligrafer.
          .cq-alert.cq-alert--error(role='alert')= flash('error')
        form(method='POST', action=$home . 'join')
          =csrf()
+         =human()
          .cq-field
            label(for='username') Username
            input#username.form-control(type='text', name='username', value=old('username'), required)

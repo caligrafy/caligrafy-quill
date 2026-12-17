@@ -19,7 +19,7 @@ Your code goes in `application/` (routes in `application/config/routing/web.php`
 - `claude-plugin/skills/caligrafy/reference/ui-guidelines.md` says how every new page and client app looks (page components).
 - `ARCHITECTURE.md` explains how a request runs and the build-once design.
 - `claude-plugin/skills/caligrafy/reference/59-snap-cards-and-the-assistant.md` covers Snap Cards and the assistant (`Route::snap()`).
-- Step-by-step procedures are in `claude-plugin/skills/<idea | new-resource | new-capability | new-app | assistant | server | db | design | ship | deploy | update>/SKILL.md`.
+- Step-by-step procedures are in `claude-plugin/skills/<idea | new-resource | new-capability | new-app | assistant | mobile | server | db | design | ship | deploy | update | marketplace>/SKILL.md`.
 
 ## Build once, experience everywhere
 A project that was never set up starts with `.bin/caligrafer quickstart` (database, framework tables, `/capabilities`
@@ -32,7 +32,8 @@ A feature that more than one channel needs (Pug pages, a Vue app, a REST API, AI
 (`Book::where(...)->with('author')->paginate(20, $input['page'] ?? 1)`, `Database::table()`, 2.19.0+). Expose it with
 `Route::page` (pages), `Route::form` (form posts), `Route::download` (CSV/JSON exports), `Route::webhook` (a
 service's events), `Route::action` with a `webOnly: true` capability for custom HTTP (2.21.0, no controller),
-`Route::capability()` (REST), `Route::capabilities()` + `php caligrafer.php client` (Vue apps), `Route::mcp()`
+`Route::capability()` (REST), `Route::capabilities()` + `php caligrafer.php client` (Vue apps), `Route::mobile()` +
+`php caligrafer.php mobile <name>` (iOS and Android apps that sign in through the site, 2.27.0+), `Route::mcp()`
 (agents) and `Route::snap()` (2.23.0+, every capability as a card and an assistant that answers with them; `php caligrafer.php snap`
 checks it). `php caligrafer.php capabilities` lists them.
 
@@ -65,9 +66,13 @@ checks it). `php caligrafer.php capabilities` lists them.
   `migrate`, and never edit a migration that ran. Slow work goes through `Caligrafy\Queue::push()` (a `queue_work` job in
   `application/config/schedule.php` runs it), and what a capability uses comes through its constructor (`Caligrafy\Container`).
 - A public form that sends email or creates accounts (sign-up, password reset, a waitlist) is declared `human: true` in its `#[Capability]`, with `=human()` next to `=csrf()` in its form, and the sign-up page uses `Route::auth(['human' => true])` (2.36.0+). Send one email per address per window with `Caligrafy\Human::once()`. Otherwise bots use the form to email strangers. Online, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` add Cloudflare Turnstile, the only check that stops browsers driven by programs (G194).
+- Optional SDKs (2.26.0+) are added to the project before their code: `php caligrafer.php add <payments|ai|push|passkeys|snap|async|facedetect>`, then commit `composer.json` and `composer.lock`. A class used without its SDK throws `FeatureMissing`, which names the command.
+- A project's own layout prints `!= importmap()` in its head, before any `script(type='module')` (2.33.0+, G190).
+- An app in several languages (2.28.0+) lists them in `APP_LOCALES`, keeps its text in `application/lang/<code>.json` and prints it with `t()`, and its layout opens with `html(lang=locale(), dir=lang_dir())` so Arabic reads right to left.
+- Alerts are one call, `Caligrafy\Notify::user($userId, [...])`, which reaches browsers, phones, email and the in-app inbox (`Route::notifications()`).
 - Sessions start only when used (2.19.0+). Read the CSRF token with `session('token')`, and every form carries `=csrf()`. `.env.php` (compiled by `php caligrafer.php env cache` and the deploy step) is never committed.
 - After changing PHP, run `php -l <file>`. Run the app's tests with `php caligrafer.php test` (`tests/`,
-  `Caligrafy\Testing\TestCase`), and check the project with `php caligrafer.php doctor` (read-only).
+  `Caligrafy\Testing\TestCase`), and check the project with `php caligrafer.php doctor` (read-only; since 2.35.0 it also audits the libraries of `composer.lock`).
 - Framework changes need the QA suite, `vendor/bin/phpunit` and `./qa/run.sh` (see `CONTRIBUTING.md`).
 
 ## Working on the framework itself

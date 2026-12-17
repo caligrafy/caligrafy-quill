@@ -266,6 +266,9 @@ qa_test('GET /apps/qaapp renders the client app', function () use ($guest) {
     $r = $guest->get('/apps/qaapp');
     qa_equals(200, $r['status']);
     qa_contains('loadEnvironment(', $r['body']);
+    // 2.36.2: the page versions public/js/capabilities.js, which its script imports, so a release never runs an old copy (G190)
+    qa_contains('<script type="importmap">', $r['body']);
+    qa_contains('js/notify.js?v=', $r['body']);
 });
 
 qa_test('?app= selects another markup file of the same app', function () use ($guest) {

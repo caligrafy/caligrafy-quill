@@ -61,6 +61,10 @@ php caligrafer.php doctor --only packages   # 2.35.0+: libraries with security a
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.36.2: a client app made with `php caligrafer.php app` before 2.36.2 imports `public/js/capabilities.js` without the
+  import map, so a browser can run an old copy after a release (G190). `grep -l "public/js/capabilities.js"
+  public/*/scripts/*.js public/*/index.php` lists them; each `public/<app>/index.php` without `importmap()` gets
+  `<?php echo importmap(); ?>` after its `<title>` (`update` never touches `public/<app>/`).
 + 2.36.0+: public forms can refuse programs (`Caligrafy\Human`, G194). Nothing changes until the project opts in, so
   offer it, never do it unasked, when the app has public forms that send email or create accounts: `'human' => true`
   in `Route::auth` (an untouched `Auth/register.pug` gets `=human()` from the update; a customized one gets a
@@ -78,6 +82,34 @@ php caligrafer.php platform install # the framework tables of the new release (2
 + 2.35.0+: `doctor`'s Packages line must be OK. A WARN names the libraries with advisories, which `update` leaves as
   they are when the release does not change them (G193): run the `composer update ... --with-dependencies` it gives,
   check the pages that use them, commit `composer.lock`. Without 2.35.0, run `composer audit` instead.
++ 2.34.3: `update` raises `phpmailer/phpmailer` to `^7.4` and runs `composer update phpmailer/phpmailer` itself.
+  Commit `composer.json` and `composer.lock`. `Caligrafy\Mail` works as before.
++ 2.34.0-2.34.1: saved cards in `Caligrafy\Payment` (G191). A `createCheckout()` with `$paymentType` failed on 2.34.0
+  and works from 2.34.1. Code that charges a saved card handles `requires_action` and sends an idempotency key.
++ 2.33.0-2.33.1: a project's own layout (`application/views/**/layout.pug` or its own master) adds `!= importmap()` in
+  its head, before any `script(type='module')`, or a release can stop its pages (G190). A page with its own
+  `script(type='importmap')` moves its entries into `!= importmap([...])` and removes that script.
++ 2.32.0: `Notify::user()` returns `inbox` beside `push`, `email` and `skipped` (G189). Code or tests comparing the
+  whole result read the keys they need, and test messages send `'inbox' => false`. `platform install` adds
+  `caligrafy_inbox`.
++ 2.30.0: `MAIL_RATE_PER_HOUR` (empty means no limit). When it is set, `sendMail()` returns `false` over the limit
+  and nothing is sent later: a password reset or another email that matters tells the person to try again (G187).
++ 2.28.1: a `.env` made from the 2.28.0 template can hold `APP_LOCALE` twice: keep one line, `APP_LOCALE=en`. A
+  value with a region (`en_US`) is read as its language.
++ 2.28.0: a project made earlier keeps its own `site.pug`: change `html(lang="en")` to
+  `html(lang=locale(), dir=lang_dir())` there and in any other master (G185). Nothing else changes without
+  `APP_LOCALES`.
++ 2.27.0: `platform install` adds `caligrafy_push_devices` and `caligrafy_mobile_codes` (online the deploy step does
+  it). Nothing changes without `Route::mobile`.
++ 2.26.2: two apps on one host sign each other out: give each its own `SESSION_NAME` (G173). `doctor` warns about a
+  `UA-` `GOOGLE_ANALYTICS_ID`, and the Google tag prints only with `APP_ENV=production` (G174).
++ 2.26.0: open the main pages in development. `[ERROR 2004] Lazy loading prevented` means a relation read in a loop:
+  add `with('<relation>')` to the query (G165), with `STRICT_RELATIONS=false` meanwhile. A write capability without
+  a scope needs a token with the scope named after it (G164): give it `scope: '<resource>:write'` (`doctor` lists
+  them). The SDKs are optional (G166): `update` keeps the packages the project had, and when `doctor` reports a
+  feature used without its SDK (Optional SDK), run `php caligrafer.php add <feature>` and commit `composer.json` and
+  `composer.lock`. `doctor` also checks the production image's PHP processes and MySQL connections.
++ 2.24.0: `server start` and `quickstart` print the ports Docker really published (G78, G160). Nothing to change.
 + 2.18.0+: `doctor`'s Framework tables line must be OK (else `platform install`). If `tests/.gitignore` holds `*`
   (projects made before 2.18.0; `update` never touches `tests/`), replace it with the line
   `# Your tests: php caligrafer.php test (make <Name> writes one). Never served: the production image leaves tests/ out.`
@@ -96,7 +128,8 @@ php caligrafer.php platform install # the framework tables of the new release (2
   `VIEW_OPTIMIZER=false`. Moving controllers to `Route::form` / `Route::auth` / `Route::webhook` / `Route::action` is optional: offer
   it, never do it unasked (08-controllers.md shows how).
 + 2.23.0: Snap Cards and the assistant, off until `Route::snap();` is added (nothing to change otherwise). `composer
-  install` brings the `anthropic-ai/sdk` package of the new `composer.json` (G156) and `platform install` the
+  install` brings the `anthropic-ai/sdk` package of the 2.23 `composer.json`; since 2.26.0 it is optional and
+  `php caligrafer.php add snap` adds it (G156, G166) and `platform install` the
   `caligrafy_snap_*` tables (G153). Offer, never do unasked, to turn it on with the `assistant` skill. A file with
   top-level code that was deleted no longer stops every request (G159).
 + 2.21.6: in a client app made earlier, load `app.js` with a version: `APP_SERVICE_ROOT.'app.js?v='.@filemtime(PUBLIC_PATH.'js/services/app.js')`.

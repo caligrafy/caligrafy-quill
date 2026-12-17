@@ -4,11 +4,14 @@
 
 Rules an agent must follow in a Caligrafy project:
 
-- Only capabilities touch models. Requests are declared in `application/config/routing/web.php`: `Route::page()` (a page with data from capabilities), `Route::form()`, `Route::auth()`, `Route::webhook()`, `Route::download()`, `Route::capability()` / `Route::capabilities()` (REST), `Route::mcp()` (agents), `Route::snap()` (cards and the assistant), and `Route::action()` on a `webOnly: true` capability for anything else. Do not write new controllers.
+- Only capabilities touch models. Requests are declared in `application/config/routing/web.php`: `Route::page()` (a page with data from capabilities), `Route::form()`, `Route::auth()`, `Route::webhook()`, `Route::download()`, `Route::capability()` / `Route::capabilities()` (REST), `Route::mcp()` (agents), `Route::snap()` (cards and the assistant), `Route::mobile()` (the iOS and Android apps sign in through the site), and `Route::action()` on a `webOnly: true` capability for anything else. Do not write new controllers.
 - In a capability, declare every input in `$rules`, return data from `handle(array $input, Context $context)`, and refuse with `ServiceError`. Never render, redirect, print or read the session there.
 - Read data with the query builder (`Book::where('author_id', $id)->with('author')->paginate(20)`, `Database::table()`) or with bound `?` queries. Never concatenate request data into SQL.
 - A change to a table that already holds data is a migration (`php caligrafer.php migrate make <name>`).
-- Pug views are compiled to PHP, so strings join with `.`, never `+`.
+- Pug views are compiled to PHP, so strings join with `.`, never `+`. A project's own layout prints `!= importmap()` in its head, before any module script.
+- Stripe, Groq, web push, passkeys, Claude for the assistant and the async server are optional. Add one with `php caligrafer.php add <payments|ai|push|passkeys|snap|async>` and commit `composer.json` and `composer.lock`.
+- Text people read goes through `t()` with `application/lang/<code>.json` when the app has several languages (`APP_LOCALES`), and the layout's `html` tag is `html(lang=locale(), dir=lang_dir())`.
+- Alerts go through `Notify::user($id, [...])`, which reaches the browser, phones, email and the in-app inbox.
 - A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
 - Exact signatures are in the API reference, and the verified pitfalls (G1-G194) are in the gotchas. Read them before writing code.
@@ -62,7 +65,10 @@ The same capability is served everywhere from `web.php` with `Route::page('/book
 - [Phone and tablet apps](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/9.9.7-Phone-and-Tablet-Apps.md): `php caligrafer.php mobile`, `Route::mobile`, push to phones, the App Store and Google Play
 - [Vue apps calling capabilities](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/9.7.3-Requests.md)
 - [Design styles](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Design-Styles.md): another look with one setting (`DESIGN_STYLE`)
+- [Languages](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/9.9.8-Languages.md): `t()`, `application/lang`, right to left
 - [Putting it online](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Putting-it-Online.md): the production image, Caligrafy Cloud or your own server
+- [Performance and deployment](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Performance-and-Deployment.md): the production image, `add <feature>`, the response cache, the async server
+- [Security defaults](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Security-Defaults.md) and [security and upgrading](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/9.5-Security-and-Upgrading.md): what is on with no code, public forms and bots, updating a project
 
 ## For coding agents
 
@@ -79,5 +85,5 @@ The same capability is served everywhere from `web.php` with `Route::page('/book
 - [Caligrafer, the command line](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Caligrafer.md)
 - [Background jobs](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Background-Jobs.md), [scheduled jobs](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Scheduled-Jobs.md), [notifications](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Notifications.md), [the cache](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Caching.md), [dependency injection](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Dependency-Injection.md)
 - [Payments: Stripe and crypto](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/9.2-Stripe-&-Cryptocurrency-Payment.md)
-- [Changelog](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/CHANGELOG.md)
+- [Changelog](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/CHANGELOG.md) and the [support and release policy](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Support-and-Release-Policy.md)
 - [Wiki home](https://github.com/caligrafy/caligrafy-quill/wiki) and [the marketplace of apps made with Caligrafy](https://caligrafy.com/marketplace)

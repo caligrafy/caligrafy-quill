@@ -197,7 +197,7 @@ if ($valid !== true) { http_response_code(422); return api(['errors' => $valid])
 
 **G65. The audit time and the `created_at` of rows could differ by hours (before 2.3.0).** The audit is written with PHP's clock (`SERVER_TIMEZONE`, America/New_York by default) while `DEFAULT CURRENT_TIMESTAMP` columns use MySQL's (UTC in the Docker `mysql` container). Since 2.3.0 `Database::connect()` sets the MySQL session time zone to PHP's, so both agree; `DB_TIMEZONE=server` keeps MySQL's zone. Rows written before the upgrade keep their old times.
 
-**G66. `npm install` in a Vite app reports 10 moderate vulnerabilities.** All come from `minimatch` below 11.0.1 (GHSA-g3hv-75wg-m249), required by ESLint 10 and its plugins: a denial of service through crafted glob patterns, in the lint tooling only. Vue, Vue Router, Pinia, axios and the built app are not affected (`npm audit --omit=dev`: 0). `npm audit fix --force` would install ESLint 4.0.0: never run it. Fix: `"overrides": { "minimatch": "^11.0.1" }` in the app's `package.json`, then `rm -rf node_modules package-lock.json && npm install` (verified: ESLint and `npm run build` still work, `npm audit` 0). The template of `framework/librairies/app` has the override after 2.2.0. Remove it once ESLint requires minimatch 11.
+**G66. `npm install` in a Vite app reported 10 moderate vulnerabilities (fixed in the template).** All come from `minimatch` below 11.0.1 (GHSA-g3hv-75wg-m249), required by ESLint 10 and its plugins: a denial of service through crafted glob patterns, in the lint tooling only. Vue, Vue Router, Pinia, axios and the built app are not affected (`npm audit --omit=dev`: 0). `npm audit fix --force` would install ESLint 4.0.0: never run it. Fix: `"overrides": { "minimatch": "^11.0.1" }` in the app's `package.json`, then `rm -rf node_modules package-lock.json && npm install` (verified: ESLint and `npm run build` still work, `npm audit` 0). The template of `framework/librairies/app` has the override after 2.2.0. Remove it once ESLint requires minimatch 11. At 2.36.1 the template's lock has no advisory (`npm audit` 0): an app created earlier keeps its own lock, so run `npm update` in its folder, build it again and commit the lock. The mobile template still reports four moderate css-what advisories, from `@capacitor/assets` (`npm run icons`) only, with no fix yet.
 
 ## Putting it online (2.4.0: production image, `deploy`, Caligrafy Cloud)
 
@@ -817,7 +817,7 @@ the element's attributes or `offsetWidth`, and give it the video's `object-fit`.
 
 **G155 (2.23.0). `#[Capability(..., async: true)]` only changes Snap.** A Snap card runs it in the background as a Track card: Task (a `caligrafy_snap_tasks` row and a `snap_task_run` job, run as the person); REST, MCP, `Route::page`, `Route::form`, `$this->call()` and `php caligrafer.php call` still run it in the request. Tasks need the queue: `queue_work` in `schedule.php` (or `php caligrafer.php queue work`), else they stay `Waiting to start`.
 
-**G156 (2.23.0). The assistant answers only from the cards' names.** `Snap\Planner::on()` needs `ANTHROPIC_API_KEY` in `.env` and the `anthropic-ai/sdk` package (`class_exists('Anthropic\Client')`): after `update` to 2.23.0 run `composer install` (the Docker image does it when rebuilt). Without either, "What can I do?", the names of cards and shortcuts, and "delete it" on what is on screen still work, without a model; attached files get a message instead of an answer.
+**G156 (2.23.0). The assistant answers only from the cards' names.** `Snap\Planner::on()` needs `ANTHROPIC_API_KEY` in `.env` and the `anthropic-ai/sdk` package (`Features::installed('snap')`). On 2.23.0 run `composer install` after `update`. Since 2.26.0 the SDK is optional (G166): run `php caligrafer.php add snap` and commit `composer.json` and `composer.lock`. A key without the SDK does not throw: the log says once which command adds it, `php caligrafer.php snap` names it on its Assistant model line and `doctor` warns (Optional SDK). Without either, "What can I do?", the names of cards and shortcuts, and "delete it" on what is on screen still work, without a model; attached files get a message instead of an answer.
 
 **G157 (2.23.0). Card hints live in `application/config/snap.php`, not on the capability.** Titles, columns, the assistant's `done` line, `insight`, `alert`, `discover`, `applies`, `working` are keyed by capability name under `'cards'` (a file that returns the cards alone works too); only `async` is a flag of `#[Capability]` (a hint `'async' => true` works as well). A key the framework does not know is ignored silently: copy the shapes of the wiki page. An `insight` without an `action`, or whose action the person may not take, is never shown.
 
@@ -913,8 +913,10 @@ buttons) until a hard refresh. Caligrafy's layouts print `!= importmap()` in the
 too, before any `script(type='module')`, so every `.js` under `public/js` is imported at its versioned address. A page
 has one import map: entries of its own (a bare name such as `three` for a library it bundles) go into it,
 `!= importmap(['three' => $home . 'public/js/vendor/three/three.module.js'])` (2.33.1), never into a second
-`script(type='importmap')`, which browsers that do not merge maps ignore (the library is then not found). Proof:
-`Modules::map()`, `importmap()`.
+`script(type='importmap')`, which browsers that do not merge maps ignore (the library is then not found). A client
+app made with `php caligrafer.php app` imports `public/js/capabilities.js` from `scripts/main.js` too: since 2.36.2 its
+`public/<app>/index.php` prints `<?php echo importmap(); ?>` in its head, and an app made earlier adds that line after
+its `<title>`. Proof: `Modules::map()`, `importmap()`, `framework/plugins/app/index.php`.
 
 **G191 (2.34.0). Checkout refuses `payment_method_types`, and a saved card is charged off session.** Current Stripe API
 versions answer `The payment_method_types parameter is no longer supported when creating a Checkout Session`: since
