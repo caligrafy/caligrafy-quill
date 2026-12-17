@@ -58,7 +58,8 @@ You'll only approve sign-ins in your browser; I'll ask before spending any credi
 
 - Check Docker is running (`docker info`) and that ports 8080, 8077 and 3306 are free (`lsof -nP -iTCP:<port> -sTCP:LISTEN`);
   if one is taken (another project), use a `docker-compose.override.yml` with other host ports as the
-  [server skill](../server/SKILL.md) says, and use those ports in every URL (quickstart still prints `8080`, G78).
+  [server skill](../server/SKILL.md) says, and use those ports in every URL (2.24.0+ `quickstart` and `server start`
+  print the ports Docker published; before 2.24.0 they printed `8080`, G78).
 - If `application/` does not exist, set the project up: `.bin/caligrafer quickstart` (without `--example`). It asks to
   delete the framework's `.git`: answer yes (the plan's OK covers it; the app gets its own history). In a folder that
   is not a clone of the framework, never delete a `.git`. If the project is set up already, check it with
@@ -184,7 +185,8 @@ Check: `schedule list`, `schedule run <job>` prints `ok`, `notify status <user>`
 **Slow work** (2.18.0+, only when the plan has it: an AI call, an email to many, a report): the capability the page
 calls pushes a background job (`Caligrafy\Queue::push`, reference/47-background-jobs.md) and the scheduled job
 `queue` on `queue_work` runs it. **Tests** (2.18.0+): one `tests/<Folder>Test.php` per folder of capabilities
-(`php caligrafer.php test make <Folder>`): each capability called as the right user, and its refusals; run
+(`php caligrafer.php test make <Folder>`): each capability called as the right user, and its refusals (a
+`human: true` form: `'guest'` is refused, `$this->call('<name>', [...], 'person')` passes); run
 `php caligrafer.php test` before shipping. **A change to a table after the first deploy** goes in a migration
 (`php caligrafer.php migrate make <name>`, reference/46-migrations.md), never in an edit of a `create_db.sql` that ran.
 

@@ -132,7 +132,8 @@ read -rs -p "Anthropic API key: " K && printf '\nANTHROPIC_API_KEY=%s\n' "$K" >>
 
 (when `.env` already has an empty `ANTHROPIC_API_KEY=` line, replace that line instead of adding one). Then check only
 that it is set (`grep -c '^ANTHROPIC_API_KEY=.\+' .env`), never its value. `SNAP_MODEL` and `SNAP_EFFORT` stay empty
-unless the user asks. The planner also needs the `anthropic-ai/sdk` package: `composer install` after an update (G156).
+unless the user asks. The planner also needs the `anthropic-ai/sdk` package, optional since 2.26.0: run `php caligrafer.php add snap`
+when `php caligrafer.php snap` or `doctor` says it is missing, then commit `composer.json` and `composer.lock` (G156, G166).
 
 ## 7. Check
 

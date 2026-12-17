@@ -45,6 +45,7 @@ It prints one line per capability, with its name, who may call it, whether it re
 | [`call`](#call) | Calls a capability and prints its JSON answer |
 | [`client`](#client) | Writes the JavaScript client of the capabilities |
 | [`app`, `create`, `facedetect`, `ml`, `bot`](#apps) | Creates a client app in `public/` |
+| [`mobile`](#mobile) | Creates an iOS and Android app of the project in `public/` (2.27.0) |
 | [`sql`](#sql) | Runs a SQL script on the database |
 | [`migrate`](#migrate) | Runs, lists or writes migrations |
 | [`platform install`](#platform) | Creates the framework tables |
@@ -58,10 +59,13 @@ It prints one line per capability, with its name, who may call it, whether it re
 | [`test`](#test) | Runs the app's tests, or writes one |
 | [`cache clear`](#cache) | Empties the cache, the compiled views and the class map |
 | [`env`](#env) | Compiles `.env` to `.env.php`, or removes it |
+| [`add`](#add) | Adds an optional feature's SDK, or the FaceDetect models (2.26.0) |
 | [`update`](#update) | Moves the project to another release of Caligrafy Quill |
 | [`upgrade`](#upgrade) | Updates the untouched files of `application/` to the framework's templates |
 | [`plugin`](#plugin) | Connects the project's Claude Code plugin to Claude Code |
 | [`deploy`](#deploy) | Prepares the database in production (the production image runs it) |
+| [`optimize`](#optimize) | Compiles every view and builds the class map (the production image runs it) |
+| [`async`](#async) | Checks or starts the experimental async server (2.26.0) |
 | [`cloud`](#cloud) | Puts the project online with Caligrafy Cloud |
 | [`generatekeys`, `generateapikey`](#keys) | Generates application keys and legacy API keys |
 
@@ -153,7 +157,7 @@ The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), 
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.36.1
+Caligrafy Quill 2.36.2
 ```
 It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 
@@ -172,7 +176,7 @@ php caligrafer.php service Bookshelf/ListBooks --scope books:read --read-only
  Created application/services/Bookshelf/CreateBook.php: capability 'create_book' (scope books:write)
  Fill in $rules and handle(), then serve it: a page (Route::page data), a form (Route::form), REST (Route::capability or Route::capabilities), MCP (Route::mcp)
 ```
-For a [web-only capability](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly), add `webOnly: true` to its attribute by hand. The capability's name is the snake_case of the class name. Always give `--scope`, because without it the capability needs no scope, and any token can call it. It refuses to overwrite a file, and needs `application/`. Fill the class as [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability#capabilities) shows.
+For a [web-only capability](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes#webonly), add `webOnly: true` to its attribute by hand. The capability's name is the snake_case of the class name. Always give `--scope`. Without it a token needs the scope named after the capability, or `*` (2.26.0), and a read-only one is open to any token. It refuses to overwrite a file, and needs `application/`. Fill the class as [Your first capability](https://github.com/caligrafy/caligrafy-quill/wiki/Your-First-Capability#capabilities) shows.
 
 ### `capabilities`
 ```text
@@ -237,7 +241,22 @@ php caligrafer.php bot helper          # a Watson chatbot:               http://
  Project created in the public folder.
  Type cd public/catalog to access it anytime
 ```
-Each one copies a template into `public/<name>` (`framework/librairies/app` for `create`, and `framework/plugins/<type>` for the others). The name cannot be `app`, `bot`, `__bots__`, `css`, `facedetect`, `fonts`, `images`, `js`, `ml`, `resources` or `uploads`. `create` (2.19.1) gives a single page application that calls the application with the visitor's session. There is no API key in the bundle, `apiHeaders()` of `src/common/app.js` adds the `X-CSRF-Token` header, it uses hash history (`#/page`) and `base: './'` in `vite.config.js`, and `dist/` is committed (the production image does not run `npm`). It also runs `npm install` when `npm` is available. The Docker `dev-box` has no Node.js, so there it says the packages are not installed, and you run `npm install` in `public/<name>` on your computer, then `npm run dev`. Learn more in [Vue as a library](https://github.com/caligrafy/caligrafy-quill/wiki/9.7.0-Setting-up-Vue.js-as-a-library), [the single page application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application), [face detection](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.2-Face-Detection-and-Face-Recognition), [machine learning](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.3-Machine-Learning), [chatbots](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.1-Creating-Bots-with-Watson).
+Each one copies a template into `public/<name>` (`framework/librairies/app` for `create`, and `framework/plugins/<type>` for the others). The name cannot be `app`, `bot`, `__bots__`, `css`, `facedetect`, `fonts`, `images`, `js`, `ml`, `resources` or `uploads`. `create` (2.19.1) gives a single page application that calls the application with the visitor's session. There is no API key in the bundle, `apiHeaders()` of `src/common/app.js` adds the `X-CSRF-Token` header, it uses hash history (`#/page`) and `base: './'` in `vite.config.js`, and `dist/` is committed (the production image does not run `npm`). It also runs `npm install` when `npm` is available. The Docker `dev-box` has no Node.js, so there it says the packages are not installed, and you run `npm install` in `public/<name>` on your computer, then `npm run dev`. Learn more in [Vue as a library](https://github.com/caligrafy/caligrafy-quill/wiki/9.7.0-Setting-up-Vue.js-as-a-library), [the single page application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application), [face detection](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.2-Face-Detection-and-Face-Recognition), [machine learning](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.3-Machine-Learning), [chatbots](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.1-Creating-Bots-with-Watson). Since 2.26.0 `facedetect <name>` first downloads the face-api models and the pictures of its example, each checked by SHA-256. Offline it creates nothing, removes the folder and says to run it again once online.
+
+### `mobile`
+```text
+mobile <name> [--id com.example.books] [--display "Books"] [--url https://...]
+```
+
+```bash
+php caligrafer.php mobile books --id com.bookshelf.books --display "Books"
+```
+
+It creates `public/<name>`, an iOS and Android app of the project (2.27.0). The Vite Vue app is wrapped by Capacitor 8
+into an Xcode project (`ios/`) and an Android Studio project (`android/`). With Node.js 22 or later it installs the
+packages and adds both projects. Without Node.js it says what to run. The app signs its user in through
+[`Route::mobile`](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps), which that page
+explains with every option. Without a name, it prints its usage and exits with `1`.
 
 ## Data
 
@@ -280,9 +299,10 @@ Then `Nothing to migrate: caligrafy is up to date`. `--env <file>` can come anyw
 php caligrafer.php platform install
 ```
 ```text
- Framework tables ready: caligrafy_tokens, caligrafy_audit, caligrafy_job_runs, the notifications tables, caligrafy_jobs, caligrafy_cache, caligrafy_migrations and Snap's tables
+ Framework tables ready: caligrafy_tokens, caligrafy_audit, caligrafy_job_runs, the notifications tables, caligrafy_jobs, caligrafy_cache, caligrafy_migrations, the phone apps' tables and Snap's tables
 ```
-It is safe to run again. `quickstart` and `deploy` run it, and `doctor` says when the tables are missing.
+The phone apps' tables (2.27.0) are `caligrafy_push_devices`, the phones that receive push notifications, and
+`caligrafy_mobile_codes`, the one-time sign-in codes of [`Route::mobile`](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps). It is safe to run again. `quickstart` and `deploy` run it, and `doctor` says when the tables are missing.
 
 ### `snap`
 ```bash
@@ -453,7 +473,7 @@ php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.36.1
+Caligrafy doctor (read-only): Caligrafy Quill 2.36.2
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -462,7 +482,7 @@ Caligrafy doctor (read-only): Caligrafy Quill 2.36.1
 
  3 OK, 0 WARN, 0 FAIL, 0 SKIP
 ```
-It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API key, the Claude Code plugin, `public/uploads`, the web app manifest, the design style, whether `application/` is up to date, the database, the framework tables and the migrations, the security advisories of the libraries in `composer.lock` (`packages`, 2.35.0, with `composer audit`), and every service configured in `.env` (OpenAI, Groq and the other agent providers, Stripe, Coinbase, Watson, mail). Each line is `OK`, `WARN`, `FAIL` or `SKIP` (not configured), with `-> <fix>`. Secrets are never printed. It exits with `1` when a check fails, and an unknown `--only` name lists the valid ones. With Docker, run it in the container so that `mysql` resolves. Run it first whenever something does not work.
+It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API key, the Claude Code plugin, `public/uploads`, the web app manifest, the design style, whether `application/` is up to date, the production image's PHP processes, a feature used without its SDK (Optional SDK), FaceDetect apps without their models, write capabilities without a scope (Token scopes), `SESSION_NAME` (Session cookie), `GOOGLE_ANALYTICS_ID` (Google tag), the phone apps of `public/`, the language files (Languages), the database, the MySQL connections the processes need (Connections), the framework tables and the migrations, the security advisories of the libraries in `composer.lock` (`packages`, 2.35.0, with `composer audit`), and every service configured in `.env` (OpenAI, Groq and the other agent providers, Stripe, Coinbase, Watson, mail). Each line is `OK`, `WARN`, `FAIL` or `SKIP` (not configured), with `-> <fix>`. Secrets are never printed. It exits with `1` when a check fails, and an unknown `--only` name lists the valid ones. `--only project` never goes online. With Docker, run it in the container so that `mysql` resolves. Run it first whenever something does not work.
 
 ### `design`
 ```text
@@ -475,6 +495,26 @@ It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API
 ```
 `list` prints `85 styles (* selected, + stylesheet written)`. They are 84 from VoltAgent/awesome-design-md (MIT) in `framework/design/vendor/` and `interstellar` in `framework/design/local/`, plus yours in `application/design/<name>/DESIGN.md`. With no style, `status` prints `OK  Caligrafy's own look (DESIGN_STYLE is empty)`. Pages load `public/css/designs/<name>.css` once it exists, and `/caligrafy-quill:design` writes it. Learn more in [Design styles](https://github.com/caligrafy/caligrafy-quill/wiki/Design-Styles).
 
+### `add`
+```text
+add [<payments | ai | push | passkeys | snap | async | facedetect> ...]: adds an optional feature
+```
+
+```bash
+php caligrafer.php add                 # lists the features, and which are installed
+php caligrafer.php add payments snap   # composer require of their SDKs, at the pinned versions
+php caligrafer.php add facedetect      # downloads the FaceDetect models into public/resources/models
+```
+
+Since 2.26.0 the SDKs that only some applications use are not installed in every project. `add` runs
+`composer require` for the feature's packages at the version Caligrafy pins, then prints ` Added <features>.` These are
+`stripe/stripe-php` for `payments`, `lucianotonet/groq-php` for `ai` (the Groq agent), `minishlink/web-push` for
+`push`, `lbuchs/webauthn` for `passkeys`, `anthropic-ai/sdk` for `snap` and `workerman/workerman` for `async`. A
+feature already there prints `already installed`, and an unknown name lists the valid ones with exit code `1`.
+`facedetect` downloads the face-api models instead, from a pinned source with each file's SHA-256 checked. A class
+that needs a missing SDK stops with a message naming the `add` command, and `doctor` reports it under Optional SDK.
+Commit `composer.json` and `composer.lock` afterwards.
+
 ### `update`
 ```text
 update [<version>] [--check] [--yes] [--no-composer]: moves the project to another release of Caligrafy Quill (the latest by default) and applies everything: framework/, the release's other files (untouched ones replaced, changed ones kept with a .caligrafy-new), composer.json, .gitignore and new .env settings merged, then upgrade --apply; backups in backups/
@@ -484,7 +524,7 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release, it prints `Caligrafy Quill 2.36.1 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
+On the latest release, it prints `Caligrafy Quill 2.36.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
 2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `public/uploads/` and `composer.lock` are never touched here;
@@ -560,6 +600,41 @@ php caligrafer.php deploy --wait 120      # wait up to 2 minutes for the databas
   OK    Migrations: up to date
 ```
 The `caligrafy-schedule` line is the list of scheduled jobs, for Caligrafy Cloud. A script that has not changed since its last run says `up to date`. The production `Dockerfile` runs it before Apache starts (a failure is printed, and the site starts anyway). It compiles `.env`, waits for the database, creates the framework tables, runs each `application/models/<folder>/create_db.sql` that is new or changed since its last run (recorded in `caligrafy_scripts`), then the pending [migrations](#migrate). A changed script that drops, deletes or truncates is not run again (run it with [`sql`](#sql) when you mean it). Without `DB_ACTIVATE=true` it skips the database. It exits with `1` when the database cannot be prepared. Learn more in [Putting it online](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#deploy).
+
+### `optimize`
+```text
+optimize: compiles every Pug view and builds the class map now (the production image runs it at start)
+```
+
+```bash
+php caligrafer.php optimize
+```
+
+```text
+ Optimized: 46 view(s) compiled, class map of 202 classes
+```
+
+The production image runs it at start as `www-data`, so the first page of a new container compiles nothing. It is safe
+to run again. A view that does not compile is printed as `view not compiled: <file>: <error>` and the exit code is
+`1`. With `VIEW_CACHE=false`, or a cache folder it cannot write, it says views are compiled on each request.
+
+### `async`
+```text
+async <check | start [--listen http://0.0.0.0:8081] [--workers <n>] [--backend 127.0.0.1:8080] [--prefix /capabilities]>
+```
+
+```bash
+php caligrafer.php add async     # Workerman, once
+php caligrafer.php async check   # which capabilities it may run, and why not the others
+php caligrafer.php async start   # the server, on port 8081 by default
+```
+
+The async server is experimental (2.26.0). Its processes keep the application in memory and answer the capabilities
+channel (`GET /capabilities` and `/capabilities/{name}`) without starting the framework again. `check` prints
+`async <name>` for each capability it may run and `web <name>: <reasons>` for the others, which stay with the web
+server (superglobals, output, `exit`, global or static state, `webOnly`, a file input). `start` runs one process per CPU unless
+`--workers` says otherwise, and `--backend` passes every other request to Apache. In the production image, `ASYNC=on`
+starts it on port 80 with Apache behind it on `127.0.0.1:8080`.
 
 ### `cloud`
 ```text

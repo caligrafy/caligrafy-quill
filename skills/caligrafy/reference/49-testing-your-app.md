@@ -132,7 +132,7 @@ container (`docker compose exec dev-box php caligrafer.php ...`). Without Docker
     docker compose exec dev-box php caligrafer.php test
     ```
     ```text
-    PHPUnit 12.5.45 by Sebastian Bergmann and contributors.
+    PHPUnit 12.5.50 by Sebastian Bergmann and contributors.
 
     ....                                                                4 / 4 (100%)
 

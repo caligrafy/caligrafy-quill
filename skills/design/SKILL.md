@@ -126,7 +126,8 @@ so the browser picks up every edit).
 Open the pages at 1280 px and 375 px wide (the built-in browser or Claude in Chrome): `/`, `/login`, `/register`, each page
 of `application/views` and its routes (the Tasks example at `/tasks` with a few tasks added, an empty state, a done
 task, a segment switched), the client apps (`/apps/<name>`, a camera app with the camera allowed), signed out and
-signed in, and the phone Menu opened. For each one:
+signed in, and the phone Menu opened. With `Route::snap()` in `web.php`, also `/snap` and `/assistant` (a card or two
+opened): their designed cards take the `--design-*` tokens of the style (2.24.0). For each one:
 - compare with the DESIGN.md: canvas, card, primary button, fields, type, radii, the "Don't" list;
 - nothing unreadable (white on white, dark text on a dark card, placeholders, disabled buttons, autofill);
 - focus a field and a button with the keyboard; hover the buttons; no horizontal scroll on the phone;
@@ -135,6 +136,9 @@ Then the emails (Caligrafy Quill 2.15.0+): `docker compose exec dev-box php -r '
 foreach (["ServiceError","Notify"] as $c) require "framework/core/$c.php"; echo Caligrafy\Notify::html("Hello",
 ["A notification in this style."], ["Open", "https://example.com"], "Footer");' > /tmp/email.html`, open it: its button,
 font and colors must be the style's.
+A phone app in `public/<name>` (`capacitor.config.json`) bundles its styles: it shows the style only after
+`import '../../css/designs/<name>.css'` after `look.css` in its `src/main.js`, and a new build (`npm run build`, then
+`npm run sync` or the store build) after every change to the stylesheet.
 Fix the stylesheet and reload until all of them pass. Show the user desktop and phone screenshots of the sign-in page
 and of a component page, say which file you wrote, and how to switch back: `caligrafer design off` (or another style
 with `design use <name>`, then this skill again).

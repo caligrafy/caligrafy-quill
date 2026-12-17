@@ -266,6 +266,8 @@ signed-in user's own data. None is an MCP tool, because only a browser can subsc
 | `notify_status` | none (answers the channels and their state) |
 | `notify_subscribe` | the browser's `PushSubscription` JSON |
 | `notify_unsubscribe` | `endpoint` |
+| `notify_register_device` | `provider` (`apns` or `fcm`), `token`, `name` (a phone app turns push on, 2.27.0) |
+| `notify_forget_device` | `token` (a phone app turns push off, 2.27.0) |
 | `notify_email_set` | `email` (sends the confirmation) |
 | `notify_email_confirm` | `token` (public, from the email's link) |
 | `notify_preferences` | `channel`, `enabled` |

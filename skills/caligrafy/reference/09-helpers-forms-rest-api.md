@@ -186,6 +186,7 @@ form(method='POST', action=$home . 'books')
 | In the view | What it gives |
 | --- | --- |
 | `=csrf()` | `<input type='hidden' name='_token' value='<the session's CSRF token>'>`, which every `POST`, `PUT` and `DELETE` form needs |
+| `=human()` | the fields that tell a person from a program (2.36.0): a signed token of when the page was shown, a trap field people never see and, with `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, Cloudflare Turnstile. A form whose capability is declared `human: true` prints it next to `=csrf()` ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)) |
 | `=methodField('PUT')` | `<input type='hidden' name='_method' value='PUT'>`, so the form reaches a `PUT` (or `DELETE`) route |
 | `errors('title')` | the message of the field after a refused post, or `null`, and `errors()` gives them all |
 | `old('title', $default)` | what the field held after a refused post, else `$default` (never passwords or other secrets) |
@@ -222,6 +223,7 @@ Global functions of `framework/helpers/corehelpers.php`, available everywhere in
 | `request()` | a new `Caligrafy\Request` |
 | `currentRoute()`, `currentBind()` | the matched route pattern and its variables |
 | `csrf()`, `methodField($method)` | print the hidden `_token` and `_method` inputs (`=csrf()` in Pug) |
+| `human()` | prints the fields of a form a person must send (`=human()` in Pug, 2.36.0), for a capability declared `human: true` |
 | `errors($field = null)`, `old($field, $default = '')`, `flash($key, $value = null)` | the form helpers ([above](#forms)) |
 | `connect()` | the database connection (PDO) |
 | `import($filename)` | includes `framework/librairies/<name>.php` or `framework/helpers/<name>.php` |
@@ -236,9 +238,21 @@ Global functions of `framework/helpers/corehelpers.php`, available everywhere in
 | `metadata($pairs = [])` | merges `title`, `description`, `image`... into the page's metadata and returns it ([Metadata](https://github.com/caligrafy/caligrafy-quill/wiki/9.3-Metadata-&-Social-Rich-Cards)) |
 | `keywords($value = null)`, `copyright($value = null)` | the page keywords and the copyright line |
 | `design_stylesheet()` | the URL of the `DESIGN_STYLE` stylesheet, or `''` |
+| `importmap($own = [])` | the import map of the site's script modules (2.33.0): every `.js` of `public/js` at an address versioned by its modification time. Print it in the head, before any module script (`!= importmap()`), and give a page's own entries here, as in `importmap(['three' => $home . 'public/js/three.js'])` |
 | `terminateSession($url)` | empties the session and redirects |
 | `getGlobalInformation($superGlobal = 'session')` | `$_SESSION`, or `'post'`, `'get'`, `'files'` (those are then unset) |
 | `isSessionExpired($time)` | whether the session was idle more than `$time` seconds |
+
+**Languages** (2.28.0, [Languages](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.8-Languages))
+
+| Function | What it does |
+| --- | --- |
+| `t($key, $vars = [])` | the text of `$key` in `application/lang/<locale>.json` in the visitor's language, `{name}` replaced by `$vars`, and `"one\|other"` picked by `$vars['count']` |
+| `locale()` | the visitor's language (`en`, `fr`, `ar`...) |
+| `locales()` | the languages of the app (`APP_LOCALES`) |
+| `lang_dir($code = null)` | `rtl` or `ltr`, how the visitor's language (or `$code`) is written, for `html(dir=lang_dir())` |
+| `lang_url($code)` | this page in another language (`?lang=<code>`), for a language menu |
+| `lang_json($prefix = null)` | the visitor's texts as JSON for a page's script, all of them or those under `$prefix`, as in `script window.LANG = !{lang_json('app')}` |
 
 **Files**
 
@@ -256,7 +270,7 @@ Global functions of `framework/helpers/corehelpers.php`, available everywhere in
 | --- | --- |
 | `httpRequest($url, $method, $data, $headers, $username = null, $password = null)` | a cURL request that sends `$data` as JSON for every method but `GET` and returns the decoded JSON |
 | `httpFile($url, $filepath, $headers, $username = null, $password = null, $purpose = 'assistants')` | posts a file (multipart) |
-| `sendMail($recipients, $emailContent, $from)` | sends an email through `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, with the arguments `['email' => ..., 'name' => ...]`, `['subject' => ..., 'body' => '<p>html</p>']` and `['email' => ..., 'name' => ...]`, and returns `true` or `false` |
+| `sendMail($recipients, $emailContent, $from)` | sends an email through `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, with the arguments `['email' => ..., 'name' => ...]`, `['subject' => ..., 'body' => '<p>html</p>']` and `['email' => ..., 'name' => ...]`, and returns `true` or `false`. Once the app has sent `MAIL_RATE_PER_HOUR` emails this hour (2.30.0), it sends nothing, logs it and returns `false`. `Mail::limited()` then says the limit held it back, `Mail::rate()` is the limit and `Mail::sentThisHour()` the count |
 
 **Authentication** (need `Auth::authentication('User', 'users');` in `web.php`)
 

@@ -468,10 +468,11 @@ A form that posts to [`Route::form`](https://github.com/caligrafy/caligrafy-quil
 | `errors()` | every field's message, as an array |
 | `old('title', $default = '')` | what the field held when the form was refused, never a field whose name matches `pass`, `secret`, `token`, `card`, `cvc`, `cvv` or `iban`, and never a file |
 | `flash('success')` | the `flash` message of the `Route::form` that succeeded |
-| `flash('error')` | the message of a refused form (`Some of the inputs are invalid` by default, or the route's `error` option) |
+| `flash('error')` | the message of a refused form (`Some of the inputs are invalid` by default, or the route's `error` option). A form refused by the human check shows `Human::message()` whatever `error` says (2.36.0) |
 | `flash('saved', 'Your changes are saved')` | keeps a message for the next request |
 | `csrf()` | the hidden `_token` field. Write `= csrf()` in every form |
 | `methodField('PUT')` | the hidden `_method` field, for a `Route::form` with `'method' => 'PUT'` or `'DELETE'` |
+| `human()` | the fields that tell a person from a program (2.36.0). Write `=human()` next to `=csrf()` in a form whose capability is declared `human: true`, such as a sign-up, a password reset or a waitlist ([public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots)) |
 
 They last **one request**. The first page after the post reads them, then they are gone. Point `success` and `back` of `Route::form` at the page that shows them.
 
@@ -488,6 +489,8 @@ New pages extend the master **`default/master/site`** (`application/views/defaul
 | `footer` | the footer (by default, the copyright of `copyright()`) |
 | `additional_css` | more `link` tags, loaded after Caligrafy's stylesheets and before a design style |
 | `additional_scripts` | more scripts, at the end of the page |
+
+The master opens with `html(lang=locale(), dir=lang_dir())`, so the page carries the visitor's language and is written right to left for Arabic or Hebrew ([Languages](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.8-Languages)). A layout of your own opens the same way.
 
 **The top bar stays put from page to page** (2.21.4). `layout.css` sets `html { scrollbar-gutter: stable }`, so a short page and a long one keep the same room for the scrollbar. To mark the current link in `nav_links`, change its color or underline it. Never use a heavier `font-weight`, because Inter is loaded at 400 and 500 only, and a heavier weight is faked by the browser and makes the text change width.
 

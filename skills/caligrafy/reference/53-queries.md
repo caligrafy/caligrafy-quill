@@ -8,7 +8,7 @@ SQL statement with every value bound. A bound value is sent apart from the SQL, 
 the query. The query builder is how a capability lists, filters, pages and counts rows, and how it loads related rows
 in one query instead of one per row. It exists since 2.19.0.
 
-**Since 2.26.0** N+1 queries are prevented by default. Calling a relation method on one of several rows a query returned throws `[ERROR 2004] Lazy loading prevented` in development, with the `with('<relation>')` fix, and logs a warning in production. `->lazy()`, `#[Caligrafy\Lazy]` or `STRICT_RELATIONS=false` allow it. [Eager loading](https://github.com/caligrafy/caligrafy-quill/wiki/Query-Builder-Eager-Loading) explains more.
+**Since 2.26.0** N+1 queries are prevented by default. Calling a relation method on one of several rows a query returned throws `[ERROR 2004] Lazy loading prevented` in development, with the `with('<relation>')` fix, and logs a warning in production. `->lazy()` allows one call and `#[Caligrafy\Lazy]` allows a relation method always. `STRICT_RELATIONS=false` does not silence it. It turns the error into the warning that production logs. [Eager loading](https://github.com/caligrafy/caligrafy-quill/wiki/Query-Builder-Eager-Loading) explains more.
 
 ```php
 use Caligrafy\Database;

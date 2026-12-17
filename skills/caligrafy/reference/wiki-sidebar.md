@@ -53,6 +53,7 @@
     > + [Single page application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application) · [routing](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.2-Routing-for-Single-Page-Applications) · [single file components](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.3-Single-File-Components) · [state](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.4-State-Management)
 + **Mobile and tablet**
     > + [One look on every device](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#designtokens) · [install to home screen](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#install)
+    > + [Phone and tablet apps for iOS and Android](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps)
 + **REST API**
     > + [The REST API](https://github.com/caligrafy/caligrafy-quill/wiki/REST-API) · [the JS client](https://github.com/caligrafy/caligrafy-quill/wiki/The-JS-Client) · [controller APIs](https://github.com/caligrafy/caligrafy-quill/wiki/9.-Helpers-,-Forms-&-REST-API#restapi)
 + **AI agents**

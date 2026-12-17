@@ -53,7 +53,9 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      `TURNSTILE_SECRET_KEY`), signed-in people, tokens and the CLI are not asked, REST and MCP visitors are refused, and
      it cannot be combined with `cache`. Such a capability sends one email per address per window with
      `if (Human::once('<name>', $email, 3600)) { ... }` (`use Caligrafy\Human;`) and answers the same whether the address
-     exists or not (G194).
+     exists or not (G194). It is for server-rendered forms: a page script that sends the form sends the form's own
+     fields (`Object.fromEntries(new FormData(form))`, the `=human()` fields included). A Vite SPA or a phone app
+     calling it as a visitor has no such fields and is refused; signed in (session or token), it passes.
 3. **Channels** in `web.php`, before `Route::run()` (add only what the user needs, once per project for the last two):
    - REST: `Route::capability('POST', '/books', 'create_book');` (route variables become inputs)
    - Generic endpoint + JS client: `Route::capabilities('/capabilities');` then `php caligrafer.php client public/<app>/src/capabilities.js`
@@ -63,7 +65,8 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      view gets `$book` as a plain array, `$authorized`, `$user`; only `readOnly` capabilities; a refusal sends a visitor to
      sign in or answers 404/403, or renders the page's `notFound` view, G83). Options: `signedIn`, `level`, `comeBack` (a
      visitor signs in and comes back here), `visitorsOnly` (a path for people signed in), `query` (`['sort' => 'title', 'q']`:
-     what the view gets of the query string).
+     what the view gets of the query string), `cache` (2.26.0+: seconds a visitor's GET of the page is kept, only when
+     it is the same for everyone and has no form, G168).
    - A form post (2.19.0+): `Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);`
      (`'method' => 'PUT'|'DELETE'` with `=methodField('PUT')` in the form), and in the view `=csrf()`,
      `value=old('title')`, `p.cq-field-error= errors('title')`, `flash('success')` / `flash('error')`; `back` and
@@ -116,10 +119,12 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - `php caligrafer.php audit --capability <name>` shows the calls.
    - A `human: true` capability: a `curl` post without the page's fields is refused with `Human::message()` and the
      audit shows outcome `human`; the form sent from the page after a few seconds passes. In a test, a visitor
-     without the fields is refused: `$this->assertCapabilityFails('invalid', '<name>', [...], 'guest')`.
+     without the fields is refused: `$this->assertCapabilityFails('invalid', '<name>', [...], 'guest')`, and a person
+     who sent the site's form passes: `$this->call('<name>', [...], 'person')`.
 6. **Tests** (2.18.0+): `php caligrafer.php test make <Name>`, then in `tests/<Name>Test.php` (extends
    `Caligrafy\Testing\TestCase`) `$this->call('<name>', [...], $this->user(1))` for the rule cases and
-   `$this->assertCapabilityFails('invalid' | 'unauthenticated' | 'forbidden', ...)` for the refusals; run
+   `$this->assertCapabilityFails('invalid' | 'unauthenticated' | 'forbidden', ...)` for the refusals (a `human: true`
+   capability: `'guest'` is refused and `'person'` passes); run
    `php caligrafer.php test <Name>` (reference/49-testing-your-app.md). Each test is rolled back. Before 2.18.0: a
    PHPUnit test that runs `(new <Name>())->run([...])`.
    What the capability uses (a client of another service, a mailer) comes through its constructor
