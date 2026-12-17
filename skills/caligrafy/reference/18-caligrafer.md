@@ -354,7 +354,7 @@ Pages read `.env.php` instead of parsing `.env` on every request, as long as `.e
 ### `token`
 ```text
  Usage:
- php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+ php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
  php caligrafer.php token list
  php caligrafer.php token revoke <id>
 ```
@@ -377,7 +377,7 @@ php caligrafer.php token revoke 2
 ```
 + `--scopes` (required) takes `resource:action` values separated by commas, `books:*` for every action on books, or `*` for everything.
 + `--expires <days>` makes the token stop working after that many days.
-+ `--user <id>` makes the token act for that user, so a capability's `level` applies to them.
++ `--user <id>` (the id, or since 2.37.1 the username, such as an email) makes the token act for that user, so a capability's `level` applies to them.
 
 Only the token's hash is kept. `revoke` takes the number without `#` and stops the token at once. It needs the framework tables. Learn more in [Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens).
 
