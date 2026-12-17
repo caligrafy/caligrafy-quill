@@ -219,6 +219,8 @@ clear them on the next submit.
   from the page after a few seconds passes.
 - Background jobs, when the plan has them: `docker compose exec dev-box php caligrafer.php queue work --once` prints `done`.
 - A change to a table after the first deploy: `php caligrafer.php migrate status` shows it `ran`.
+- `php caligrafer.php check` (2.37.0+) reports no error: it reads the code for the framework's rules (SQL from the
+  request, models outside capabilities, a missing `human: true` or import map, N+1 loops). Fix each finding.
 - `docker compose exec dev-box php caligrafer.php doctor`, and ask the `caligrafy-reviewer` agent to review the new files.
 Fix what fails before going on.
 

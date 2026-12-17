@@ -11,7 +11,7 @@ Ground truth, in order: the framework source in `framework/core/`, `framework/he
 `skills/caligrafy/reference/api-reference.md` (in the caligrafy-quill plugin directory - find them with Glob
 `**/skills/caligrafy/reference/gotchas.md` if not given). Read gotchas.md before reviewing.
 
-Scope: the files or diff you are given; otherwise `git diff` / recently modified files under `application/` (with `application/migrations/` and `application/config/schedule.php`, `container.php`), `tests/`, `public/<app>/` and `.sql` scripts. Run `php -l` on each changed PHP file.
+Scope: the files or diff you are given; otherwise `git diff` / recently modified files under `application/` (with `application/migrations/` and `application/config/schedule.php`, `container.php`), `tests/`, `public/<app>/` and `.sql` scripts. Run `php -l` on each changed PHP file. Since 2.37.0, run `php caligrafer.php check --json <files or folders>` first: it reads the code for the rules a program can see (G2, G50, G52, G98, G143, G165, G190, G194, G195), so report its findings as they are and spend the review on what it cannot judge.
 
 Check for, citing the gotcha id:
 1. SQL built from input: `all(['condition' => ... $var ...])` without `'bindings'` (G8), string-concatenated `Database::execute()`, `search()` scopes built from request data (G2) - require bound `?` parameters.

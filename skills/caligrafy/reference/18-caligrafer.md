@@ -27,7 +27,7 @@ It prints one line per capability, with its name, who may call it, whether it re
 | Your own PHP 8.3+ | `php caligrafer.php <command>`, in the project folder |
 | Either, for setting up and the server | `.bin/caligrafer <command>` (see [`.bin/caligrafer`](#bin)) |
 
-`php caligrafer.php` with no command, or with a command it does not know, prints the list of commands. Except `version` and `doctor`, every command first creates `.env` from `framework/settings/.env.example` when it is missing. Any command reads another environment file with `--env <file>` (for example `php caligrafer.php sql application/models/Bookshelf/create_db.sql --env .env.testing`). A file that does not exist prints `Environment file not found: <file>` and exits with `1`. In the rest of this page, `php caligrafer.php` means the first two forms.
+`php caligrafer.php` with no command, or with a command it does not know, prints the list of commands. Except `version`, `doctor` and `check`, every command first creates `.env` from `framework/settings/.env.example` when it is missing. Any command reads another environment file with `--env <file>` (for example `php caligrafer.php sql application/models/Bookshelf/create_db.sql --env .env.testing`). A file that does not exist prints `Environment file not found: <file>` and exits with `1`. In the rest of this page, `php caligrafer.php` means the first two forms.
 
 ## Every command
 
@@ -39,6 +39,7 @@ It prints one line per capability, with its name, who may call it, whether it re
 | [`server`](#server) | Starts, stops or rebuilds the Docker development server |
 | [`version`](#version) | Prints the version of Caligrafy Quill |
 | [`doctor`](#doctor) | Read-only health check of the project and its services |
+| [`check`](#check) | Reads the project's code for the framework's rules (2.37.0) |
 | [`design`](#design) | Picks a design style for every page (`DESIGN_STYLE`) |
 | [`service`](#service) | Creates a capability in `application/services/` |
 | [`capabilities`](#capabilities) | Lists the capabilities |
@@ -483,6 +484,35 @@ Caligrafy doctor (read-only): Caligrafy Quill 2.36.2
  3 OK, 0 WARN, 0 FAIL, 0 SKIP
 ```
 It checks PHP and its extensions, `vendor/`, `.env` and the keys, the legacy API key, the Claude Code plugin, `public/uploads`, the web app manifest, the design style, whether `application/` is up to date, the production image's PHP processes, a feature used without its SDK (Optional SDK), FaceDetect apps without their models, write capabilities without a scope (Token scopes), `SESSION_NAME` (Session cookie), `GOOGLE_ANALYTICS_ID` (Google tag), the phone apps of `public/`, the language files (Languages), the database, the MySQL connections the processes need (Connections), the framework tables and the migrations, the security advisories of the libraries in `composer.lock` (`packages`, 2.35.0, with `composer audit`), and every service configured in `.env` (OpenAI, Groq and the other agent providers, Stripe, Coinbase, Watson, mail). Each line is `OK`, `WARN`, `FAIL` or `SKIP` (not configured), with `-> <fix>`. Secrets are never printed. It exits with `1` when a check fails, and an unknown `--only` name lists the valid ones. `--only project` never goes online. With Docker, run it in the container so that `mysql` resolves. Run it first whenever something does not work.
+
+### `check`
+
+```
+check [<path> ...] [--only <rules>] [--json] [--rules]: the framework's rules in the project's own code (2.37.0), read without running it
+```
+```bash
+php caligrafer.php check                                  # application/ and the client apps of public/
+php caligrafer.php check application/services/Books       # only these files or folders
+php caligrafer.php check --only sql-from-request,human-missing
+php caligrafer.php check --json                           # for a script, CI or a coding agent
+php caligrafer.php check --rules                          # the rules, their level, gotcha and wiki page
+```
+```
+Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.0
+
+ ERROR application/services/Books/SearchBooks.php:9  $input is written into the SQL of Database::execute() [sql-from-request, G2]
+       -> bind it: a ? in the SQL and the value in the bindings (Database::execute($sql, [$value])), or the query builder (Book::where('title', $input['title'])), which binds every value
+```
+
+`doctor` checks how the project is set up. `check` reads the code you wrote and reports what breaks the framework's rules, with the file, the line, the fix and the gotcha that explains it. Coding agents run it after they write code, and so can you before a commit or in CI.
+
++ **Errors** are request data written into SQL (G2), a model used in a view or in `web.php` (G52), a capability that renders, redirects or reads the session without `webOnly: true` (G52), a public form that sends email or a sign-up page without `human: true` (G194), a layout without the import map (G190), `+` between strings in Pug (G98), a key or a token in client code (G50), and PHP that does not compile.
++ **Warnings** are a query for each row of a loop (G165), `paginate()` in a capability without the page (G195), a model used in a controller and a controller of the project's own (G143). Existing controllers keep working, so these never fail the command.
++ **What it reads.** The PHP and Pug files of `application/` and the client apps of `public/`. Files the release wrote and the project never changed are left out, and so are `node_modules`, `dist`, `vendor` and the native folders of phone apps.
++ **It is read-only.** It never runs the code, never connects to the database and never creates `.env`.
++ **Exit code** `1` when there is an error, `0` otherwise, `2` for an unknown rule. `--json` prints `version`, the `findings` (rule, level, gotcha, doc, file, line, message, fix) and a `summary`.
+
+The class behind it is `Caligrafy\Checker`.
 
 ### `design`
 ```text
