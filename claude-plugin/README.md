@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.48.1** - Caligrafy Quill 2.36.1: the version lines and the release notes of the patch release (template and test library patches).
 - **1.48.0** - Caligrafy Quill 2.36.0: G194 (a public form that sends email needs `human: true` and `=human()`, Turnstile for browsers driven by programs, `Human::once()` for one email per address); the API reference describes `Caligrafy\Human`, the `human` parameter of `#[Capability]`, `Route::auth`'s `human` option, the `human()` helper, `HttpCache::keepPrivate()`, the `HUMAN_*` and `TURNSTILE_*` settings and the test caller `'person'`; the idea, new-capability, update, deploy and marketplace skills and the reviewer apply the rule.
 - **1.47.2** - Caligrafy Quill 2.35.2: the update skill updates the lock of an app in `public/<app>` (`npm update`, `npm audit`), since a release does not change an existing app's lock.
 - **1.47.1** - Caligrafy Quill 2.35.1: the update skill rebuilds the dev server so that `doctor` can run `composer audit` inside Docker (G193 says so).

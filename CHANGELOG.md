@@ -6,6 +6,12 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.36.1] - 2026-12-17
+
+### Changed
+- **The Vue and mobile app templates install the latest patches.** Their `package-lock.json` move to vue-router 5.7.3 and vite 8.4.4, and the Vue template to pinia 4.1.1; Capacitor stays at 8.7.1. The Vue template has no advisory. The mobile template still reports four moderate advisories in css-what, which only `@capacitor/assets` uses to draw the app icons, and which has no fixed version yet. An app created earlier keeps its own lock: run `npm update` in its folder.
+- The test libraries get their latest patches: PHPUnit 12.5.50, phpunit/php-code-coverage 12.5.10 and sebastian/complexity 5.0.1.
+
 ## [2.36.0] - 2026-12-15
 
 ### Added
