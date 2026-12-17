@@ -986,3 +986,14 @@ capability description, a scope that is too wide): the `caligrafy-reviewer` agen
 and a model it uses, are warnings, because it keeps working; request data in its SQL and PHP that does not compile are
 still errors. Run `check` after writing code, `doctor` before shipping,
 `test` for behavior. Proof: `framework/core/Checker.php`, `qa/unit/CheckerTest.php`.
+
+## 2.37.1: error messages in production
+
+**G197 (2.37.1). In production an error shows its message only when it is the framework's.** `Errors::handle()` answers
+the framework's codes with their text, a `ServiceError` with its own status (422, 401, 403, 404, 409) and message, and
+any other exception or PHP error with `[ERROR 500] Internal Server Error`; the real message shows only when
+`APP_DEBUG=true`. Before 2.37.1 the catch block of `web.php` (`Errors::handle($e)`) showed the message of any exception
+thrown while routing, and a `PDOException` (whose MySQL codes 2002 and 2003 are also framework codes) could print the
+database's host and user. To show a message of your own, refuse with `ServiceError` in a capability, or register a code
+with `Errors::set($message, $code)` and throw it. The whole list of errors, their causes and fixes is in
+[65-errors.md](65-errors.md). Proof: `framework/core/Errors.php`, `qa/unit/ErrorsTest.php`.

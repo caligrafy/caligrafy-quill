@@ -109,6 +109,7 @@ PAGES = {
     '62-release-notes-2.26.0.md': ('Release-notes:-2.26.0.md', 'Release notes: 2.26.0'),
     '64-support-and-release-policy.md': ('Support-and-Release-Policy.md', 'Support and release policy'),
     '63-why-caligrafy.md': ('Why-Caligrafy.md', 'Why Caligrafy: the benefits for developers'),
+    '65-errors.md': ('Errors.md', 'Errors: every code, its cause and its fix'),
     'wiki-sidebar.md': ('_Sidebar.md', 'Wiki sidebar (table of contents)'),
 }
 
