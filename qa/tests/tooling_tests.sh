@@ -483,6 +483,11 @@ fi
 if [ -n "${QA_WIKI:-}" ]; then
     OUT=$(php qa/build-llms-full.php "$QA_WIKI" --check 2>&1) && ok "$OUT" || ko "llms-full.txt is stale" "$OUT"
 fi
+# each coding agent's own files (.agents/skills, Cursor, Copilot, Gemini CLI) are what AGENTS.md and the plugin give
+OUT=$(php qa/build-agent-files.php --check 2>&1) && ok "$OUT" || ko "the agent files are stale" "$OUT"
+# php caligrafer.php check: a fresh project has no finding, and --rules names every rule
+mkdir -p "$TMP/checkproj/framework/settings" && cp -R framework/settings/application "$TMP/checkproj/application" && cp -R framework/settings/application "$TMP/checkproj/framework/settings/application"
+OUT=$(php -r 'require "framework/core/Framework.php"; require "framework/core/Checker.php"; $f = (new Caligrafy\Checker($argv[1]))->run(); echo count($f); exit($f ? 1 : 0);' "$TMP/checkproj" 2>&1) && ok "check: a new project has no finding" || ko "check finds something in a new project" "$OUT"
 OUT=$(sh -n claude-plugin/scripts/php-lint.sh 2>&1) && ok "php-lint hook script syntax" || ko "php-lint hook" "$OUT"
 echo '{"tool_input":{"file_path":"'"$ROOT"'/qa/fixtures/outside/marker.php"}}' | sh claude-plugin/scripts/php-lint.sh >/dev/null 2>&1 && ok "php-lint hook passes a valid file" || ko "php-lint hook rejects a valid file"
 printf '<?php echo ;\n' > "$TMP/broken.php"

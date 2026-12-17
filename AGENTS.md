@@ -4,8 +4,10 @@ Caligrafy Quill is an open-source PHP framework that bridges the server and the 
 PHP as a capability, and the framework serves it to Pug pages, to JavaScript and Vue code through a generated client,
 to iOS and Android apps, to a REST API and to AI agents over MCP.
 
-This file is for any coding agent (Cursor, Codex, Copilot, Claude Code...). Claude Code also gets the
-`caligrafy-quill` plugin from `.claude/settings.json`, and other agents should read the same knowledge files below.
+This file is for any coding agent (Cursor, Codex, Copilot, Gemini CLI, Claude Code...). Claude Code also gets the
+`caligrafy-quill` plugin from `.claude/settings.json`. The other agents get the same knowledge as Agent Skills in
+`.agents/skills/caligrafy-quill*` (Codex, Cursor and Copilot read that folder), and their own files point here:
+`.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md` and `GEMINI.md`.
 
 ## What this project is
 A Caligrafy Quill PHP MVC project (PHP 8.3+, MySQL via PDO, Pug views, GUMP validation, Vue 3 client apps).
@@ -71,8 +73,10 @@ checks it). `php caligrafer.php capabilities` lists them.
 - An app in several languages (2.28.0+) lists them in `APP_LOCALES`, keeps its text in `application/lang/<code>.json` and prints it with `t()`, and its layout opens with `html(lang=locale(), dir=lang_dir())` so Arabic reads right to left.
 - Alerts are one call, `Caligrafy\Notify::user($userId, [...])`, which reaches browsers, phones, email and the in-app inbox (`Route::notifications()`).
 - Sessions start only when used (2.19.0+). Read the CSRF token with `session('token')`, and every form carries `=csrf()`. `.env.php` (compiled by `php caligrafer.php env cache` and the deploy step) is never committed.
-- After changing PHP, run `php -l <file>`. Run the app's tests with `php caligrafer.php test` (`tests/`,
-  `Caligrafy\Testing\TestCase`), and check the project with `php caligrafer.php doctor` (read-only; since 2.35.0 it also audits the libraries of `composer.lock`).
+- After changing code, run `php caligrafer.php check` (2.37.0+, read-only: the rules of this file read from the code,
+  each finding with its gotcha, `file:line` and fix, `--json` for agents) and fix every error. Run `php -l <file>` on
+  changed PHP, the app's tests with `php caligrafer.php test` (`tests/`, `Caligrafy\Testing\TestCase`), and check the
+  project with `php caligrafer.php doctor` (read-only; since 2.35.0 it also audits the libraries of `composer.lock`).
 - Framework changes need the QA suite, `vendor/bin/phpunit` and `./qa/run.sh` (see `CONTRIBUTING.md`).
 
 ## Working on the framework itself
@@ -83,3 +87,5 @@ This applies only in the framework repository (`github.com/caligrafy/caligrafy-q
   lists every step. `framework/settings/application` is the template that `initialize` copies to `application/`.
 - `llms.txt` (written by hand) and `llms-full.txt` (`php qa/build-llms-full.php ../caligrafy-quill.wiki`) describe the
   framework to agents, and `context7.json` tells Context7 what to index. `initialize` removes them from a project.
+- `php qa/build-agent-files.php` writes `.agents/skills/`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`
+  and `GEMINI.md` from this file's rules and the plugin's skills (`--check` in QA). Never edit those by hand.

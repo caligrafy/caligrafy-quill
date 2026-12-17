@@ -29,9 +29,9 @@ class Updater
     const WHOLE = array('framework', 'claude-plugin');
     // written by initialize inside framework/: kept across updates
     const KEEP = array('framework/librairies/app/.env');
-    // in the release but not the project's: tests, CI, the lock file of the framework's own development
+    // in the release but not the project's: tests, CI (but .github/copilot-instructions.md, 2.37.0, is the project's), the lock file of the framework's own development
     // and the plugin source files: each project names its source (PluginSource), ensureOwn() keeps them right
-    const SKIP = array('/^qa\//', '/^tests\//', '/^\.github\//', '/^composer\.lock$/', '/^public\/uploads\//', '/^application\//',
+    const SKIP = array('/^qa\//', '/^tests\//', '/^\.github\/(?!copilot-instructions\.md$)/', '/^composer\.lock$/', '/^public\/uploads\//', '/^application\//',
         '/^\.claude\/settings\.json$/', '/^\.claude-plugin\/marketplace\.json$/',
         '/^\.claude\/skills\/caligrafy-contributor\//', '/^\.gitattributes$/',   // contributors to the framework only
         '/^llms(-full)?\.txt$/', '/^context7\.json$/');   // the framework's own index for coding agents, not a project's
