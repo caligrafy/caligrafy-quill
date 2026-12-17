@@ -3399,14 +3399,14 @@ Claude runs `php caligrafer.php token create` with the scopes, shows the token o
 ## <a name="command"></a>The `token` command
 
 ```text
- php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+ php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
  php caligrafer.php token list
  php caligrafer.php token revoke <id>
 ```
 
 + `--scopes` is required. It takes `resource:action` values separated by commas, `books:*` for every action on books,
   or `*` for everything.
-+ `--user <id>` makes the token act for that user, so a capability's `level` applies to them.
++ `--user <id>` (the id, or since 2.37.1 the username, such as an email) makes the token act for that user, so a capability's `level` applies to them.
 + `--expires <days>` stops the token after that many days.
 + `token list` shows `#<id>`, `active`, `revoked` or `expired`, the name, the scopes, the owner and the last use, never the
   secret. `token revoke` takes the number alone and stops the token at once.
@@ -9961,7 +9961,7 @@ Route::capabilities('/capabilities');   // GET /capabilities lists what the call
 (`books:write`, `books:*` or `*`), or the signed-in person (a page of the app, with the session cookie). A session call
 that changes data also sends the CSRF token in an `X-CSRF-Token` header (`GET /capabilities` returns it in `csrf`, and
 the Vue apps send it with `apiHeaders()`). A `public: true` capability answers anyone. The token commands are
-`php caligrafer.php token create <name> --scopes <scopes> [--user <id>] [--expires <days>]`, `token list`,
+`php caligrafer.php token create <name> --scopes <scopes> [--user <id or username>] [--expires <days>]`, `token list`,
 `token revoke <id>` ([Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens)).
 
 **Inputs.** The inputs are the JSON body (or the form fields, or the query string for a `GET`), and the route
@@ -15272,7 +15272,7 @@ the REST API and AI agents can manage them too.
 People sign in, and programs and AI agents use personal access tokens.
 
 ```bash
-php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
 php caligrafer.php token list
 php caligrafer.php token revoke <id>
 php caligrafer.php audit [--limit 50] [--capability <name>]
@@ -37770,7 +37770,7 @@ Pages read `.env.php` instead of parsing `.env` on every request, as long as `.e
 ### <a name="token"></a>`token`
 ```text
  Usage:
- php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+ php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
  php caligrafer.php token list
  php caligrafer.php token revoke <id>
 ```
@@ -37793,7 +37793,7 @@ php caligrafer.php token revoke 2
 ```
 + `--scopes` (required) takes `resource:action` values separated by commas, `books:*` for every action on books, or `*` for everything.
 + `--expires <days>` makes the token stop working after that many days.
-+ `--user <id>` makes the token act for that user, so a capability's `level` applies to them.
++ `--user <id>` (the id, or since 2.37.1 the username, such as an email) makes the token act for that user, so a capability's `level` applies to them.
 
 Only the token's hash is kept. `revoke` takes the number without `#` and stops the token at once. It needs the framework tables. Learn more in [Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens).
 
@@ -38789,7 +38789,7 @@ Without Docker, drop `docker compose exec dev-box` and `-T`.
 
 ```text
  Usage:
- php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+ php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
  php caligrafer.php token list
  php caligrafer.php token revoke <id>
 ```
@@ -38814,7 +38814,7 @@ php caligrafer.php token create "Sam's agent" --scopes "books:*" --user 7
 | --- | --- |
 | `--scopes` (required) | `resource:action` values, separated by commas or spaces, `books:*` for every action on books, or `*` for everything. A value of another shape is left out, and with none left the command answers ` A token needs scopes: --scopes books:read,books:write (or * for everything)` |
 | `--expires <days>` | the token stops working after that many days (at least 1), and the line says `, expires <date>` |
-| `--user <id>` | the token acts for that user, so a capability's `level` applies to them and `$context->user` is that user. A user that does not exist gives ` There is no user #<id>: no token was created.` |
+| `--user <id>` | the id, or since 2.37.1 the username (an email); the token acts for that user, so a capability's `level` applies to them and `$context->user` is that user. A user that does not exist gives ` There is no user #<id>: no token was created.` |
 
 Only the token's SHA-256 hash is stored, so the token itself is printed once. A program sends it as
 `Authorization: Bearer cq_...`.

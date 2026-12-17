@@ -362,6 +362,15 @@ switch(strtolower($argv[1])) {
 				$days = $option('expires');
 				$expires = $days !== null && $days !== '' ? Caligrafy\Tokens::expiresAt(time() + 86400 * max(1, (int) $days)) : null;
 				$user = $option('user');
+				// --user takes the id or, since 2.37.1, the username (an email): token create "ci" --scopes books:read --user ana@example.com
+				if ($user !== null && $user !== '' && !ctype_digit($user)) {
+					$found = Caligrafy\Database::table('users')->where('username', $user)->value('id');
+					if ($found === null) {
+						print("\n There is no user " . $user . ": no token was created.\n\n");
+						exit(1);
+					}
+					$user = (string) $found;
+				}
 				if ($user !== null && $user !== '' && !Caligrafy\Database::table('users')->where('id', (int) $user)->exists()) {
 					print("\n There is no user #" . (int) $user . ": no token was created.\n\n");
 					exit(1);
@@ -381,7 +390,7 @@ switch(strtolower($argv[1])) {
 			} elseif ($sub === 'revoke' && isset($argv[3])) {
 				print(Caligrafy\Tokens::revoke((int) $argv[3]) ? "\n Token #" . (int) $argv[3] . " revoked\n\n" : "\n No active token #" . (int) $argv[3] . "\n\n");
 			} else {
-				print("\n Usage:\n php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]\n php caligrafer.php token list\n php caligrafer.php token revoke <id>\n\n");
+				print("\n Usage:\n php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]\n php caligrafer.php token list\n php caligrafer.php token revoke <id>\n\n");
 				exit(1);
 			}
 		} catch (Throwable $e) {

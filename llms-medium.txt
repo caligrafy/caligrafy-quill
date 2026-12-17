@@ -2486,14 +2486,14 @@ Claude runs `php caligrafer.php token create` with the scopes, shows the token o
 ## <a name="command"></a>The `token` command
 
 ```text
- php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id>] [--expires <days>]
+ php caligrafer.php token create <name> --scopes <a:read,b:write | *> [--user <id or username>] [--expires <days>]
  php caligrafer.php token list
  php caligrafer.php token revoke <id>
 ```
 
 + `--scopes` is required. It takes `resource:action` values separated by commas, `books:*` for every action on books,
   or `*` for everything.
-+ `--user <id>` makes the token act for that user, so a capability's `level` applies to them.
++ `--user <id>` (the id, or since 2.37.1 the username, such as an email) makes the token act for that user, so a capability's `level` applies to them.
 + `--expires <days>` stops the token after that many days.
 + `token list` shows `#<id>`, `active`, `revoked` or `expired`, the name, the scopes, the owner and the last use, never the
   secret. `token revoke` takes the number alone and stops the token at once.

@@ -104,7 +104,7 @@ Route::capabilities('/capabilities');   // GET /capabilities lists what the call
 (`books:write`, `books:*` or `*`), or the signed-in person (a page of the app, with the session cookie). A session call
 that changes data also sends the CSRF token in an `X-CSRF-Token` header (`GET /capabilities` returns it in `csrf`, and
 the Vue apps send it with `apiHeaders()`). A `public: true` capability answers anyone. The token commands are
-`php caligrafer.php token create <name> --scopes <scopes> [--user <id>] [--expires <days>]`, `token list`,
+`php caligrafer.php token create <name> --scopes <scopes> [--user <id or username>] [--expires <days>]`, `token list`,
 `token revoke <id>` ([Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP#tokens)).
 
 **Inputs.** The inputs are the JSON body (or the form fields, or the query string for a `GET`), and the route
