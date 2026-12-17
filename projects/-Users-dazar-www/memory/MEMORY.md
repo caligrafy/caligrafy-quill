@@ -1,0 +1,2 @@
+- [Caligrafy Quill docs](caligrafy-quill-docs.md) — user is learning Caligrafy; wiki is clonable, has known inconsistencies
+- [Work in ~/www](work-in-www-folder.md) — always clone/draft under ~/www, never scratchpad or /tmp

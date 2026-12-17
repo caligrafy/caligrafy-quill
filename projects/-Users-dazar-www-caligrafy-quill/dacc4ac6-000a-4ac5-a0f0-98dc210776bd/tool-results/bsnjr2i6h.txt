@@ -1,0 +1,470 @@
+=== Home.md
+     1	# Caligrafy Course
+     2	
+     3	![Caligrafy: Describe it. Approve it. Ship it.](https://github.com/caligrafy/caligrafy-quill/blob/master/public/images/resources/describe-approve-ship-banner.png)
+     4	
+     5	**Describe it. Approve it. Ship it.** This course teaches you to build complete applications with Caligrafy and
+     6	Claude. You build **Bookshelf**, a catalog of books for a book club, and then an app of your own.
+     7	
+     8	Caligrafy Quill is an open-source framework that bridges the server and the client. You write PHP on the server, which
+     9	holds your tables, your models and every feature of your application as a small class called a capability. Caligrafy
+    10	then carries each capability to Pug web pages, to JavaScript and Vue through a client it generates, to iOS and Android
+    11	apps, to a REST API and to AI agents over MCP. You write a feature once, and every part of the application uses it
+    12	under the same rules.
+    13	
+    14	Claude Code builds with this framework for you. You describe your idea, Claude turns it into a complete app with
+    15	Caligrafy, and Caligrafy Cloud puts it online. Caligrafy Cloud hosts what you build, and caligrafy.com is where you can
+    16	sell it. Neither is the framework itself. This course teaches you to do each step well. You learn to describe what you
+    17	want clearly, to approve with confidence, and to ship.
+    18	
+    19	The course has nine short lessons and works with Caligrafy Quill 2.21 or later. Claude starts each project from the latest
+    20	release. You write no code, because Claude writes it. Instead
+    21	you learn what to look for, and where, before you say OK.
+    22	
+    23	## What you need
+    24	
+    25	[Git](https://git-scm.com/), [Docker Desktop](https://www.docker.com/products/docker-desktop/),
+    26	[Claude Code](https://claude.com/claude-code) and a [GitHub](https://github.com/) account.
+    27	[Lesson 0](Lesson-0-Get-Ready) checks each one. The framework's own short version of this course is the
+    28	[Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude).
+    29	
+    30	## Lessons
+    31	
+    32	| # | Lesson | You learn |
+    33	|---|---|---|
+    34	| | **Start** | |
+    35	| 0 | [Get ready](Lesson-0-Get-Ready) | the four tools, the plugin's commands, and three rules for working with Claude |
+    36	| 1 | [Your first app in one conversation](Lesson-1-Your-First-App) | the three steps once, quickly, on a tiny app |
+    37	| | **Describe it** | |
+    38	| 2 | [Describe it](Lesson-2-Describe-It) | what a good description says, and how to start from a proven prompt |
+    39	| | **Approve it** | |
+    40	| 3 | [Approve the plan](Lesson-3-Approve-The-Plan) | how to read the plan, with its tables, capabilities, pages and who may do what |
+    41	| 4 | [Review what Claude built](Lesson-4-Review-It) | every experience, each file Claude wrote and what to look for in it, a review |
+    42	| | **Ship it** | |
+    43	| 5 | [Ship it](Lesson-5-Ship-It) | online, with your own GitHub repository, and kept online |
+    44	| 6 | [Change it, ship it again](Lesson-6-Change-It) | a new feature with the same three steps, a migration, and another look |
+    45	| 7 | [Sell it](Lesson-7-Sell-It) | your app's prompt on the marketplace of caligrafy.com, and your 25% |
+    46	| | **Your turn** | |
+    47	| 8 | [Your own idea](Lesson-8-Your-Own-Idea) | your app, described, approved and shipped |
+    48	
+    49	Every lesson ends with a **Check** list. Go through it before you accept what Claude did.
+    50	
+    51	## By hand
+    52	
+    53	Everything Claude does is plain Caligrafy you can write yourself. The **By hand** track builds Bookshelf again, every
+    54	file typed by you, so that you understand every line Claude writes. Take it after the main lessons, or whenever a
+    55	lesson's **By hand** link makes you curious. It uses Caligrafy Quill 2.36.1, and it needs a little HTML, CSS,
+    56	JavaScript, PHP and SQL.
+    57	
+    58	**Start:** [00 Your tools](00-Introduction-and-Tools) · [01 Your project in one command](01-Your-Project-in-One-Command) · [02 Build once, seen three ways](02-Build-Once-Seen-Three-Ways)  
+    59	**Build once:** [03 Your data](03-Your-Data) · [04 Your first capabilities](04-Your-First-Capabilities) · [05 Rules and changes](05-Rules-and-Changes)  
+    60	**Experience everywhere:** [06 Web pages](06-Web-Pages) · [07 The REST API](07-The-REST-API) · [08 AI agents](08-AI-Agents) · [09 A Vue app](09-A-Vue-App) · [10 Phones and tablets](10-Phones-and-Tablets)  
+    61	**People and trust:** [11 People and permissions](11-People-and-Permissions)  
+    62	**Ship it:** [12 Tests, review, doctor](12-Ship-It) · [13 Capstone, Loans](13-Capstone-Loans) · [14 Put it online](14-Put-It-Online) · [15 Reminders, a job and notifications](15-Reminders)  
+    63	**Every request declared:** [16 What a page or a form cannot say](16-Every-Request-Declared)  
+    64	**The assistant:** [17 Every capability as a card](17-The-Assistant)  
+    65	**Phones:** [18 Bookshelf in the stores, an iOS and Android app](18-Bookshelf-in-the-Stores)  
+    66	**Under the hood (the older ways):** [A Routes and controllers](A-Routes-and-Controllers) · [B Classic forms](B-Classic-Forms)
+=== Lesson-0-Get-Ready.md
+     1	# Lesson 0. Get ready
+     2	
+     3	**You will** install the four tools the course uses, check each one, and meet the commands Claude gets in a Caligrafy
+     4	project. **Time.** 20 to 40 minutes, most of it spent on downloads.
+     5	
+     6	Caligrafy Quill is an open-source framework that bridges the server and the client. You write PHP on the server, which
+     7	holds your tables, your models and every feature of your application as a small class called a capability. Caligrafy
+     8	carries each capability to Pug pages, to JavaScript and Vue through a client it generates, to iOS and Android apps, to
+     9	a REST API and to AI agents over MCP. In this course Claude Code writes that code for you with the framework. Caligrafy
+    10	Cloud hosts the app you build, and caligrafy.com is where you can sell it. They are services around the framework, not
+    11	the framework itself.
+    12	
+    13	---
+    14	
+    15	## What you need
+    16	
+    17	| Tool | Why | Check |
+    18	|---|---|---|
+    19	| A terminal | where you talk to Claude Code | On macOS, *Terminal*. On Windows, *Ubuntu* on WSL 2 (`wsl --install` in PowerShell as administrator, then restart). On Linux, your usual terminal |
+    20	| [Git](https://git-scm.com/) | the history of your project | `git --version` prints 2.28 or newer |
+    21	| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | runs your app on your computer (PHP, MySQL, phpMyAdmin), so you install nothing else | `docker compose version` prints 2.24 or newer, with Docker Desktop running |
+    22	| [Claude Code](https://claude.com/claude-code) | builds your app with you | `claude --version` prints a version followed by `(Claude Code)` |
+    23	
+    24	You also need a free [GitHub](https://github.com/) account. Your Caligrafy Cloud account is created when Claude opens
+    25	its page for you, in [Lesson 1](Lesson-1-Your-First-App).
+    26	
+    27	On Windows, install Git, Docker's WSL integration (Docker Desktop > Settings > Resources > WSL integration > *Ubuntu*)
+    28	and Claude Code **inside Ubuntu**, and run every command there.
+    29	
+    30	Tell Git who you are. You do this only once:
+    31	```bash
+    32	git config --global user.name "Your Name"
+    33	git config --global user.email "you@example.com"
+    34	```
+    35	
+    36	You do not install PHP or MySQL, because they run in Docker. When a lesson shows a `php caligrafer.php ...` command and
+    37	PHP is not installed on your computer, put `docker compose exec dev-box` before it. Most of the time you do not type
+    38	these commands at all, because you ask Claude to run them.
+    39	
+    40	---
+    41	
+    42	## The Caligrafy plugin
+    43	
+    44	A plugin teaches Claude Code about Caligrafy. You do not install it, because it ships inside every Caligrafy project,
+    45	in the folder `claude-plugin/`. The first time you start `claude` in a project and answer *Yes* to trusting the folder,
+    46	Claude learns Caligrafy from its documentation, a verified reference and a list of known mistakes. Claude also gets
+    47	these commands:
+    48	
+    49	| Command | What it does | Lesson |
+    50	|---|---|---|
+    51	| `/caligrafy-quill:idea <your idea>` | describe it, approve the plan, and Claude builds, checks and ships the whole app | 1, 3, 8 |
+    52	| `/caligrafy-quill:ship <name>` | puts the app online, first in your GitHub repository and then on Caligrafy Cloud | 5, 6 |
+    53	| `/caligrafy-quill:new-capability` | adds one feature, written once, to the page, REST and AI agents | 6 |
+    54	| `/caligrafy-quill:new-resource` | adds a table with its model and its list, get, create, update and delete capabilities | 6 |
+    55	| `/caligrafy-quill:design <style>` | gives every page another look (`off` brings Caligrafy's back) | 6 |
+    56	| `/caligrafy-quill:marketplace` | packages your app for the marketplace of caligrafy.com | 7 |
+    57	| `/caligrafy-quill:server` | starts, stops or checks the app on your computer | 4 |
+    58	| `/caligrafy-quill:db` | creates or changes tables, runs migrations, shows what is in the database | 6 |
+    59	| `/caligrafy-quill:update` | brings the project to the latest Caligrafy release | 8 |
+    60	| agent `caligrafy-reviewer` | reviews the code Claude wrote, for Caligrafy mistakes and security issues | 4 |
+    61	
+    62	Two more commands are for later. `/caligrafy-quill:new-app` adds a Vue app, a chatbot or a camera app, and
+    63	`/caligrafy-quill:deploy` runs a readiness check or uses your own server instead of Caligrafy Cloud. The framework's page
+    64	[Claude Code Plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin) describes each one.
+    65	
+    66	---
+    67	
+    68	## Three rules for working with Claude
+    69	
+    70	1. **Nothing is built before your OK.** Read what Claude proposes, and ask it to explain anything you do not
+    71	   understand.
+    72	2. **Claude can be wrong.** Every lesson ends with a **Check** list. Go through it before you accept a result.
+    73	3. **Never paste a secret** (a password, a token, the contents of `.env`) into the chat. Claude never asks for one,
+    74	   because sign-ins happen in your browser.
+    75	
+    76	---
+    77	
+    78	## Check
+    79	
+    80	- [ ] `git --version`, `docker compose version` and `claude --version` all print a version, with Git 2.28 or newer
+    81	      and Compose 2.24 or newer.
+    82	- [ ] Docker Desktop is running.
+    83	- [ ] You can sign in to GitHub.
+    84	
+    85	> **If it doesn't work**
+    86	>
+    87	> | You see | Do |
+    88	> |---|---|
+    89	> | `command not found` | install the tool, then close and reopen the terminal |
+    90	> | `Cannot connect to the Docker daemon` | start Docker Desktop and wait until the engine runs |
+    91	> | On Windows, `docker` works in PowerShell but not in Ubuntu | turn on WSL integration for *Ubuntu* in Docker Desktop |
+    92	> | `docker compose version` is older than 2.24 | update Docker Desktop |
+    93	
+    94	**By hand.** [00 Your tools](00-Introduction-and-Tools) installs and checks the same tools, and explains what each one
+    95	does.
+    96	
+    97	**Next.** [Lesson 1. Your first app in one conversation](Lesson-1-Your-First-App)
+=== Lesson-1-Your-First-App.md
+     1	# Lesson 1. Your first app in one conversation
+     2	
+     3	**You will** go through the three steps once, quickly, on a tiny app. You describe it, you approve it, and you ship it.
+     4	The next lessons take each step slowly. **Time.** 20 to 40 minutes, most of it spent while Claude works.
+     5	
+     6	---
+     7	
+     8	## 1. Describe it
+     9	
+    10	Caligrafy is the framework your app is built with, so you start from a copy of it. Get a copy of Caligrafy in a new
+    11	folder and start Claude in it:
+    12	```bash
+    13	git clone https://github.com/caligrafy/caligrafy-quill.git quotes
+    14	cd quotes
+    15	claude
+    16	```
+    17	Answer *Yes* when Claude Code asks whether you trust the folder, and *Yes* if it asks to enable the
+    18	`caligrafy-quill` plugin. Then describe the app in one sentence. Replace `<you>` with your name or initials, so that
+    19	the address is yours:
+    20	```text
+    21	/caligrafy-quill:idea quotes-<you>: a list of quotes I like, each with who said it and a tag.
+    22	```
+    23	
+    24	## 2. Approve it
+    25	
+    26	Claude answers with a **plan**, which is a few short tables. It writes nothing before your OK. The plan has these parts:
+    27	
+    28	| Part | What it says |
+    29	|---|---|
+    30	| Name | `quotes-<you>`, made of 3 to 30 lowercase letters, digits and dashes. Your app's address will be `https://quotes-<you>.caligrafy.com` |
+    31	| Tables | what the app remembers, here a `quotes` table with the quote, `author` and `tag` (the names can differ a little) |
+    32	| Capabilities | what the app can do, here `list_quotes`, `get_quote`, `create_quote`, `update_quote`, `delete_quote`, each with what it does, whether it only reads or deletes, and its scope (`quotes:read`, `quotes:write`). Claude adds `create_my_token`, for the AI agents card, and sometimes one more read such as `list_tags` |
+    33	| Who may do what | anyone reads, and people who signed up add and change. It may add that each person changes only their own quotes. Say so if you want it otherwise |
+    34	| Pages | `/quotes`, with a form, the list with its actions, and a message when the list is empty. `/` opens it |
+    35	| Sample data | 3 to 6 quotes, so the app is not empty, online too |
+    36	
+    37	The plan ends with what your OK lets Claude do. Claude sets up the project, which replaces the history of the
+    38	Caligrafy copy with your app's own. It builds and checks the app, creates a private GitHub repository and puts the app
+    39	online. You will only approve sign-ins in your browser, and Claude asks before spending any credits. For now, answer:
+    40	```text
+    41	OK
+    42	```
+    43	
+    44	## 3. Ship it
+    45	
+    46	Claude now works without asking you anything. It says which step it is in as it goes:
+    47	
+    48	1. It sets up the project in Docker. The first time, Docker downloads and builds the server, which takes a few minutes.
+    49	2. It writes the table, the capabilities, the sign-in pages, the page, the REST API and the AI agent connection, then
+    50	   checks every one of them.
+    51	3. It commits the code, creates your **private** GitHub repository and puts the app online on Caligrafy Cloud.
+    52	
+    53	It stops only when **you** must approve something in your browser:
+    54	
+    55	- **Caligrafy Cloud** opens a page. The first time, choose **Create account** and enter your email and a password,
+    56	  twice. Open the confirmation email from Caligrafy, then sign in on that page and approve the code your terminal shows.
+    57	- **GitHub** asks only if your computer has no GitHub access yet. Enter the code Claude gives you on the GitHub page
+    58	  that opens, and approve.
+    59	
+    60	At the end, Claude gives you your addresses. Open `https://quotes-<you>.caligrafy.com` and sign up with a username of
+    61	letters and digits and a password of at least 8 characters. Then sign in, add a quote, change it and delete it. Signing
+    62	up does not sign you in, so sign in after it. On your phone, open the same address and choose *Add to Home Screen*, and
+    63	it opens like an app.
+    64	
+    65	Every new app is free for its first 30 minutes online, and then it pauses. That is fine for this one, because it was for
+    66	practice.
+    67	
+    68	---
+    69	
+    70	## What just happened
+    71	
+    72	You wrote one sentence and said OK once. Claude did everything else, and you stayed in charge. Nothing was built
+    73	before your OK, and nothing went online without your approval in the browser. The rest of the course teaches you
+    74	what to look for at each step, so that your OK means something.
+    75	
+    76	---
+    77	
+    78	## Check
+    79	
+    80	- [ ] The plan had a name, tables, capabilities, who may do what, pages and sample data, and said what your OK lets
+    81	      Claude do.
+    82	- [ ] Claude never asked you for a password, a token or a key.
+    83	- [ ] Your app opened at `https://quotes-<you>.caligrafy.com`, and you could add a quote after signing in, not before.
+    84	
+    85	> **If it doesn't work**
+    86	>
+    87	> | You see | Do |
+    88	> |---|---|
+    89	> | `/caligrafy-quill:idea` is not a command | quit Claude (`/exit`), start `claude` again in the `quotes` folder and answer *Yes* to trusting it and to the `caligrafy-quill` plugin. You can also type `/plugin` and enable `caligrafy-quill` |
+    90	> | Docker is not running | start Docker Desktop, then tell Claude to go on |
+    91	> | A port is already in use | let Claude use other ports. It moves the app to free ones and gives you the new address |
+    92	> | The name is taken | Claude proposes another one |
+    93	> | The browser page did not open | Claude prints its address. Open it and approve, and Claude goes on |
+    94	> | Caligrafy Cloud says **Confirm your email first** | open the link of the email from Caligrafy (look in spam), then sign in again |
+    95	> | You forgot your Caligrafy password | **Forgot your password?** on the sign-in page emails you a 6-digit code |
+    96	> | The sign-up page refuses your username | use letters and digits only, with no email address, dot or dash, unless your description said people sign in with their email ([Lesson 2](Lesson-2-Describe-It)) |
+    97	
+    98	**By hand.** [01 Your project in one command](01-Your-Project-in-One-Command) sets up the same project yourself, and
+    99	[02 Build once, seen three ways](02-Build-Once-Seen-Three-Ways) shows one capability on a page, over REST and to an AI
+   100	agent.
+   101	
+   102	**Next.** [Lesson 2. Describe it](Lesson-2-Describe-It)
+=== Lesson-2-Describe-It.md
+     1	# Lesson 2. Describe it
+     2	
+     3	**You will** write the description of **Bookshelf**, the app of this course, and learn what makes a description
+     4	good. You will also see how to start from a proven prompt instead. **Time.** 20 minutes.
+     5	
+     6	---
+     7	
+     8	## What a good description says
+     9	
+    10	Claude builds what you describe, and fills the gaps with sensible defaults. The fewer the gaps, the closer the first
+    11	version is to what you want. A good description answers five questions:
+    12	
+    13	| Question | Bookshelf |
+    14	|---|---|
+    15	| **Who** uses it? | a book club, with its visitors and members |
+    16	| **What** do they do with it? | browse the books, filter them by author and open a page per book. Members add, edit and delete books and authors, and download the catalog as a spreadsheet file |
+    17	| **What** does it remember? | books (title, year, a short summary) and their authors (a name) |
+    18	| **Who may** do what? | anyone reads, and only members who signed up with their email change anything |
+    19	| **What is not** in this version? | no loans yet (they come in [Lesson 6](Lesson-6-Change-It)) |
+    20	
+    21	Compare a vague description with a good one:
+    22	
+    23	| Too vague | Good |
+    24	|---|---|
+    25	| "An app for books." | "Bookshelf: a catalog of books and their authors for a book club. Anyone can browse the books, filter them by author and open a page per book. Members sign up with their email address; they add, edit and delete books and authors, and can download the catalog as a CSV file. A book has a title, an author, a year and a short summary; an author has a name. No loans yet." |
+    26	
+    27	The vague one leaves Claude to guess who uses it, what a book is and who may change it. The good one is still only
+    28	six sentences, because it describes what people do, not how to build it. You do not say "a table", "a route" or "an
+    29	API". Claude turns each sentence into those parts, and the plan shows you which.
+    30	
+    31	Each kind of sentence becomes a part of the plan you will read in [Lesson 3](Lesson-3-Approve-The-Plan):
+    32	
+    33	| You say | Claude plans |
+    34	|---|---|
+    35	| "a book has a title, an author, a year" | a table and its columns |
+    36	| "members add, edit and delete books" | a capability per action, and who may call it |
+    37	| "anyone can browse" | capabilities anyone may call, while the others need a signed-in member |
+    38	| "open a page per book" | a page |
+    39	| "download the catalog as a CSV file" | an export address |
+    40	| "every morning", "remind", "alert me" | a job on a timer and a notification |
+    41	| "members sign up with their email" | the sign-up and sign-in pages ask for an address, kept in the `username` column, in lower case. Without this sentence, usernames are letters and digits |
+    42	| "they must accept the rules to join" | a box on the sign-up form |
+    43	| "after signing in, back to the page they were on" | an option of that page |
+    44	| "a link that picks a book at random", "a link in a message that renews a loan" | one small web-only action |
+    45	
+    46	---
+    47	
+    48	## Your description of Bookshelf
+    49	
+    50	Write it in a file, so that you can reuse and improve it. Start from the good one above and make it yours, with
+    51	another field for a book or a club name, for example. Keep it small, because Claude aims for 1 to 3 tables and 4 to 12
+    52	capabilities in a first version. A small app that works beats a big one that does not.
+    53	
+    54	You will give it to Claude in [Lesson 3](Lesson-3-Approve-The-Plan).
+    55	
+    56	---
+    57	
+    58	## Or start from a proven prompt
+    59	
+    60	**Explore**, the marketplace of [caligrafy.com](https://caligrafy.com/marketplace), shows live apps built with
+    61	Caligrafy, and you can try each one. For each, you can buy the **prompt** that recreates it with Caligrafy, using
+    62	Claude. A prompt is a description written from the app's real code and checked by Caligrafy. It is longer than yours,
+    63	and it follows this order:
+    64	
+    65	1. the idea in one sentence;
+    66	2. every capability, with its name, its inputs and their rules, who may use it and what it does;
+    67	3. the data, with the tables, their fields and how they link;
+    68	4. the jobs on a timer and the work done in the background, if any;
+    69	5. every screen and what it shows and does;
+    70	6. how the web reaches it, through forms, sign-in, an export, a payment provider's callback or file fields;
+    71	7. the services and settings it needs (AI, payments, email), by name, never with a key;
+    72	8. how it goes online (Caligrafy Cloud, `/caligrafy-quill:ship`).
+    73	
+    74	A prompt you bought stays in your **Library** on caligrafy.com. Copy it from there, and give it to Claude instead of
+    75	your own sentence:
+    76	```text
+    77	/caligrafy-quill:idea <the prompt>
+    78	```
+    79	Then you approve and ship it exactly as in the next lessons. Reading one is also the best way to learn to write
+    80	yours.
+    81	
+    82	---
+    83	
+    84	## Check
+    85	
+    86	- [ ] Your description says who uses the app, what they do, what it remembers and who may change it.
+    87	- [ ] It says what is **not** in this version.
+    88	- [ ] It fits in a few sentences and describes what people do, not how to build it.
+    89	
+    90	**Exercise.** Write a second description, for an idea of **your own**, with the same five questions. You will build it
+    91	in [Lesson 8](Lesson-8-Your-Own-Idea).
+    92	
+    93	**By hand.** [02 Build once, seen three ways](02-Build-Once-Seen-Three-Ways) explains what a capability is, and
+    94	[03 Your data](03-Your-Data) turns the facts of this description into tables yourself.
+    95	
+    96	**Next.** [Lesson 3. Approve the plan](Lesson-3-Approve-The-Plan)
+=== Lesson-3-Approve-The-Plan.md
+     1	# Lesson 3. Approve the plan
+     2	
+     3	**You will** give your description to Claude, read its plan part by part, change what is wrong, and approve it.
+     4	**Time.** 30 minutes, and then Claude works.
+     5	
+     6	---
+     7	
+     8	## Start
+     9	
+    10	```bash
+    11	git clone https://github.com/caligrafy/caligrafy-quill.git bookshelf
+    12	cd bookshelf
+    13	claude
+    14	```
+    15	Answer *Yes* to trusting the folder. Then give Claude your description from [Lesson 2](Lesson-2-Describe-It), with
+    16	your name in the app's name:
+    17	```text
+    18	/caligrafy-quill:idea bookshelf-<you>: <your description>
+    19	```
+    20	
+    21	---
+    22	
+    23	## Read the plan
+    24	
+    25	The plan is the one moment where you decide, because your OK covers everything after it. Read each part with its
+    26	question:
+    27	
+    28	| Part | Ask yourself | Look for |
+    29	|---|---|---|
+    30	| **Name** | is it the address I want? | `bookshelf-<you>`, made of 3 to 30 lowercase letters, digits and dashes, starting with a letter |
+    31	| **Tables** | does every fact of my description have a home? | `authors` (`name`) and `books` (`title`, `year`, `summary`, and `author_id`, the link to its author, called a *foreign key*) |
+    32	| **Capabilities** | can people do everything I described, and nothing else? | for each table `list_`, `get_`, `create_`, `update_`, `delete_`, a way to filter books by author (an input of `list_books`), and one that reads every book for the export |
+    33	| **Flags** | is each one honest about what it does? | the reads marked read-only, the deletes marked destructive, and scopes such as `books:read` and `books:write` |
+    34	| **Who may do what** | is the right person allowed? | anyone reads, members change, and they sign in with their email. The plan says so, and if it says usernames, ask for email. If the plan says *everything public*, anyone online could delete your data, so that is for a demo only |
+    35	| **Pages** | can people reach it all? | `/books` with the form, the list, the filter and a message when it is empty, a page per book, `/` opening `/books`, sign-in and sign-up. A page for members brings a visitor back after signing in |
+    36	| **Export** | is the file the one I asked for? | `/books.csv`, for members |
+    37	| **Sample data** | is the app useful from the start, with nothing personal? | 3 to 6 real-looking books, no real people's data, no password |
+    38	
+    39	Two more parts appear only when the description asks for them. **Slow work**, such as an AI call or an email to many
+    40	people, runs in the background. **On a timer, alerts** lists a job and who gets a notification.
+    41	
+    42	A **capability** is one thing the app can do, written once in PHP on the server. Every way of using the app (the page,
+    43	the phone, other programs over REST, AI agents) calls the same capability, with the same rules. You will see it in
+    44	[Lesson 4](Lesson-4-Review-It). A **scope** names what a capability touches, so that a token for a program or an
+    45	agent can be limited to it.
+    46	
+    47	---
+    48	
+    49	## Change it
+    50	
+    51	If something is wrong or missing, say it in plain words, for example:
+    52	```text
+    53	Books also have a number of pages. Only administrators may delete an author.
+    54	```
+    55	Claude shows the plan again. Repeat until it is what you want. When you name administrators, the plan also says how the
+    56	first one is chosen, for example the first account that signs up. Check that it suits you.
+    57	
+    58	## Approve it
+    59	
+    60	This time, keep the app on your computer so that you can review it first. Answer:
+    61	```text
+    62	OK. Build it and check it here, then stop before putting it online: I'll review it first.
+    63	```
+    64	Claude sets up the project, builds every feature once and checks each of them in these ways:
+    65	
+    66	- it lists the capabilities and calls each one, with a valid and an invalid input, as a member and as a visitor;
+    67	- it calls the REST API, and checks that a change without signing in is refused;
+    68	- it signs up, signs in, adds, changes and deletes on the page, sends an empty form, and looks at it at phone width;
+    69	- it connects an AI agent with a short-lived token, lists its tools and calls one, then revokes the token;
+    70	- it runs the tests, `doctor` (a check of the project's setup) and the `caligrafy-reviewer` agent.
+    71	
+    72	It ends with a report. The report gives your local addresses (the page at `http://localhost:8080/books`, or another
+    73	port if 8080 is taken), a `curl` line for the REST API, how to connect an AI agent, what its checks showed, and **what
+    74	it changed since the plan**.
+    75	
+    76	Read that last part as carefully as the plan. Claude adds what the app needs to be safe or usable even when you did not
+    77	ask, for example a small **AI agents** card on the page, where members create their own token, and it fixes what its
+    78	review found. It says why, and if you do not want something, say so. It may also leave you a decision, such as who may
+    79	delete. Answer it before you ship.
+    80	
+    81	---
+    82	
+    83	## Check
+    84	
+    85	- [ ] Every fact of your description is a column of a table, and `books` links to `authors`.
+    86	- [ ] Every action of your description is a capability, and nothing you did not ask for is.
+    87	- [ ] Reads are read-only, deletes are destructive, and changes are for members only (or administrators, where you
+    88	      said so).
+    89	- [ ] The sample data has nothing personal and no password.
+    90	- [ ] You read what Claude changed since the plan, and agree with it.
+    91	- [ ] You told Claude to stop before putting it online, and it did.
+    92	
+    93	> **If it doesn't work**
+    94	>
+    95	> | You see | Do |
+    96	> |---|---|
+    97	> | Claude builds without showing a plan | stop it (Esc) and ask "Show me the plan first." |
+    98	> | The plan is much bigger than your description | ask Claude to keep only what you described |
+    99	> | Claude goes on to put it online | say "Stop, don't put it online yet". Nothing is spent without your yes |
+   100	
+   101	**By hand.** You write what the plan becomes yourself in [03 Your data](03-Your-Data),
+   102	[04 Your first capabilities](04-Your-First-Capabilities) and [05 Rules and changes](05-Rules-and-Changes).
+   103	
+   104	**Next.** [Lesson 4. Review what Claude built](Lesson-4-Review-It)

@@ -1,0 +1,2 @@
+- [Holiday Bingo decisions](holiday-bingo-decisions.md) — Teams web-link approach, AI host, face fun, priorities (wow, intelligence, speed)
+- [Marketplace listing](marketplace-listing.md) — submitted 2026-11-15; fresh test DB needs caligrafy database + create_db.sql

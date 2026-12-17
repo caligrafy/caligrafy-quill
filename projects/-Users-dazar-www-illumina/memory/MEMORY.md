@@ -1,0 +1,3 @@
+- [ICI redesign project](ici-redesign-project.md) — where the prototype and wiki live, how to build and run them, decisions made
+- [ICI Jira is self-hosted](ici-jira-self-hosted.md) — Spark's Atlassian Cloud MCP can't reach it; ask for pasted tickets
+- [Radiance compliance over a11y overrides](radiance-compliance-over-a11y-overrides.md) — never restyle Radiance to fix WCAG; flag it instead

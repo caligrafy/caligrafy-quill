@@ -1,0 +1,979 @@
+<?php
+
+use Caligrafy\AuthRoutes;
+use Caligrafy\Database;
+use Caligrafy\ServiceError;
+use Caligrafy\Throttle;
+
+/**
+ * Flare: the rules of the game and the shared steps of its capabilities.
+ *
+ * Cards are short codes: "<suit>:<value>" with a suit of ember, tide, grove or solar and a value of 0-9, skip,
+ * reverse or draw2; "wild" and "wild4" have no suit (the room's color says which suit they became).
+ * Every change happens in a transaction that locks the room's row, so two phones acting at once never break a turn.
+ */
+class Flare
+{
+    const SUITS = array('ember', 'tide', 'grove', 'solar');
+    const ACTIONS = array('skip', 'reverse', 'draw2');
+    const MAX_PLAYERS = 8;
+    const HAND = 7;
+    const EMOTES = array('cheer', 'laugh', 'shock', 'fire', 'clap', 'cry', 'love', 'cool');
+    const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
+
+    // ---- cards ------------------------------------------------------------------------------------------------------
+
+    /** The 108 cards: per suit one 0, two of 1-9 and two of each action; four wild and four wild4 */
+    public static function deck()
+    {
+        $cards = array();
+        foreach (self::SUITS as $suit) {
+            $cards[] = "$suit:0";
+            foreach (array_merge(range(1, 9), self::ACTIONS) as $value) {
+                $cards[] = "$suit:$value";
+                $cards[] = "$suit:$value";
+            }
+        }
+        for ($i = 0; $i < 4; $i++) {
+            $cards[] = 'wild';
+            $cards[] = 'wild4';
+        }
+        return $cards;
+    }
+
+    /** Fisher-Yates with a cryptographic random source: nobody can predict the next card */
+    public static function shuffle(array $cards)
+    {
+        for ($i = count($cards) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            $t = $cards[$i];
+            $cards[$i] = $cards[$j];
+            $cards[$j] = $t;
+        }
+        return $cards;
+    }
+
+    public static function isCard($card)
+    {
+        return in_array($card, self::deck(), true);
+    }
+
+    public static function suit($card)
+    {
+        return strpos($card, ':') !== false ? explode(':', $card)[0] : '';
+    }
+
+    public static function value($card)
+    {
+        return strpos($card, ':') !== false ? explode(':', $card)[1] : $card;
+    }
+
+    public static function isWild($card)
+    {
+        return $card === 'wild' || $card === 'wild4';
+    }
+
+    /**
+     * Whether a card may go on the pile. While cards are stacked to draw (pending > 0), only a +2 on a +2 (or on the
+     * color of a +4) and a wild +4 keep the stack going.
+     */
+    public static function canPlay($card, $top, $color, $pending)
+    {
+        if ($pending > 0) {
+            if ($card === 'wild4') {
+                return true;
+            }
+            return self::value($card) === 'draw2' && (self::value($top) === 'draw2' || self::suit($card) === $color);
+        }
+        if (self::isWild($card)) {
+            return true;
+        }
+        return self::suit($card) === $color || (!self::isWild($top) && self::value($card) === self::value($top));
+    }
+
+    /** A hand in a stable order: by suit, then value; wilds last */
+    public static function sortHand(array $hand)
+    {
+        $order = array_flip(array_merge(array_map('strval', range(0, 9)), self::ACTIONS));
+        usort($hand, function ($a, $b) use ($order) {
+            $sa = self::isWild($a) ? 9 : array_search(self::suit($a), self::SUITS);
+            $sb = self::isWild($b) ? 9 : array_search(self::suit($b), self::SUITS);
+            if ($sa !== $sb) {
+                return $sa <=> $sb;
+            }
+            if (self::isWild($a)) {
+                return strcmp($a, $b);
+            }
+            return $order[self::value($a)] <=> $order[self::value($b)];
+        });
+        return array_values($hand);
+    }
+
+    /**
+     * Refuses a caller who did something too often (by address, or by seat): max times per window of seconds.
+     * Calls without an address (the command line, the tests) are not limited.
+     */
+    public static function limit($scope, $who, $max, $seconds, $message)
+    {
+        $ip = AuthRoutes::ip();
+        if ($ip === '') {
+            return;
+        }
+        $throttle = new Throttle($max, $seconds);
+        $key = Throttle::key('flare-' . $scope, $ip, (string) $who);
+        if ($throttle->locked($key)) {
+            throw ServiceError::conflict($message);
+        }
+        $throttle->fail($key);
+    }
+
+    /** Tables nobody touched for 12 hours are cleared (their players and events go with them) */
+    public static function sweep()
+    {
+        Database::execute('DELETE FROM rooms WHERE modified_at < NOW() - INTERVAL 12 HOUR LIMIT 200');
+    }
+
+    // ---- keys -------------------------------------------------------------------------------------------------------
+
+    /** A secret for a host screen or a phone: the plain key goes to the device once, only its hash is kept */
+    public static function newKey()
+    {
+        $plain = bin2hex(random_bytes(16));
+        return array($plain, hash('sha256', $plain));
+    }
+
+    public static function keyMatches($plain, $hash)
+    {
+        return is_string($plain) && is_string($hash) && hash_equals($hash, hash('sha256', $plain));
+    }
+
+    // ---- rooms ------------------------------------------------------------------------------------------------------
+
+    /** A free 4-letter code (no vowels, so it never spells a word) */
+    public static function newCode()
+    {
+        for ($try = 0; $try < 30; $try++) {
+            $code = '';
+            for ($i = 0; $i < 4; $i++) {
+                $code .= self::CODE_LETTERS[random_int(0, strlen(self::CODE_LETTERS) - 1)];
+            }
+            if (!Database::table('rooms')->where('code', $code)->first()) {
+                return $code;
+            }
+        }
+        throw ServiceError::conflict('No free room code: try again');
+    }
+
+    /** The room of a code, its row locked until the transaction ends */
+    public static function lock($code)
+    {
+        $rows = Database::execute('SELECT * FROM rooms WHERE code = ? FOR UPDATE', array($code));
+        if (!$rows) {
+            throw ServiceError::notFound("No room $code: check the code on the big screen");
+        }
+        return self::decodeRoom($rows[0]);
+    }
+
+    public static function find($code)
+    {
+        $room = Database::table('rooms')->where('code', $code)->first();
+        if (!$room) {
+            throw ServiceError::notFound("No room $code: check the code on the big screen");
+        }
+        return self::decodeRoom($room);
+    }
+
+    private static function decodeRoom(array $room)
+    {
+        $room['deck'] = json_decode((string) $room['deck'], true) ?: array();
+        $room['discard'] = json_decode((string) $room['discard'], true) ?: array();
+        foreach (array('id', 'turn_seat', 'direction', 'pending_draw', 'drew', 'round', 'version') as $k) {
+            $room[$k] = (int) $room[$k];
+        }
+        return $room;
+    }
+
+    public static function requireHost(array $room, $key)
+    {
+        if (!self::keyMatches($key, $room['host_key'])) {
+            throw ServiceError::forbidden('Only the big screen of this room can do this');
+        }
+    }
+
+    /** The players of a room by seat, their hands decoded */
+    public static function players($roomId)
+    {
+        $players = Database::table('players')->where('room_id', $roomId)->orderBy('seat')->get();
+        foreach ($players as &$p) {
+            $p['hand'] = json_decode((string) $p['hand'], true) ?: array();
+            foreach (array('id', 'seat', 'avatar', 'flared', 'wins', 'streak') as $k) {
+                $p[$k] = (int) $p[$k];
+            }
+        }
+        return $players;
+    }
+
+    /** The player a seat key belongs to, among the room's players */
+    public static function me(array $players, $key)
+    {
+        foreach ($players as $p) {
+            if (self::keyMatches($key, $p['seat_key'])) {
+                return $p;
+            }
+        }
+        throw ServiceError::forbidden('This phone is not seated at this table: join again');
+    }
+
+    public static function requireTurn(array $room, array $me)
+    {
+        if ($room['status'] !== 'playing') {
+            throw ServiceError::conflict('The game is not on right now');
+        }
+        if ($room['turn_seat'] !== $me['seat']) {
+            throw ServiceError::conflict('Hold on, it is not your turn');
+        }
+    }
+
+    /** The seat `steps` turns away in the room's direction */
+    public static function nextSeat(array $room, $count, $steps = 1)
+    {
+        return (($room['turn_seat'] + $room['direction'] * $steps) % $count + $count) % $count;
+    }
+
+    /** Takes n cards from the deck, shuffling the pile (all but its top card) back in when the deck runs out */
+    public static function take(array &$room, $n)
+    {
+        $cards = array();
+        for ($i = 0; $i < $n; $i++) {
+            if (!$room['deck']) {
+                $top = array_pop($room['discard']);
+                $room['deck'] = self::shuffle($room['discard']);
+                $room['discard'] = $top !== null ? array($top) : array();
+                if (!$room['deck']) {
+                    break;   // every card is in a hand
+                }
+                $room['reshuffled'] = true;
+            }
+            $cards[] = array_pop($room['deck']);
+        }
+        return $cards;
+    }
+
+    /** Saves the room's changes and moves it to its next version: every screen sees them at its next look */
+    public static function save(array &$room, array $changes = array())
+    {
+        $room['version']++;
+        $row = array('version' => $room['version']);
+        foreach (array('status', 'deck', 'discard', 'color', 'turn_seat', 'direction', 'pending_draw', 'drew', 'winner_id', 'round') as $k) {
+            if (array_key_exists($k, $changes)) {
+                $room[$k] = $changes[$k];
+            }
+            if (in_array($k, array('deck', 'discard'), true)) {
+                $row[$k] = json_encode(array_values($room[$k]));
+            } elseif (array_key_exists($k, $changes)) {
+                $row[$k] = $changes[$k];
+            }
+        }
+        Database::table('rooms')->where('id', $room['id'])->update($row);
+    }
+
+    public static function savePlayer($id, array $changes)
+    {
+        if (isset($changes['hand'])) {
+            $changes['hand'] = json_encode(array_values($changes['hand']));
+        }
+        Database::table('players')->where('id', $id)->update($changes);
+    }
+
+    /** Something every screen animates, at the room's current version */
+    public static function event(array $room, $playerId, $type, array $payload = array())
+    {
+        Database::table('room_events')->insert(array(
+            'room_id' => $room['id'],
+            'player_id' => $playerId,
+            'version' => $room['version'],
+            'type' => $type,
+            'payload' => json_encode($payload),
+        ));
+    }
+
+    /** What anyone at the table may see: no hand, only how many cards each player holds */
+    public static function table(array $room, array $players, $since = 0)
+    {
+        $state = array(
+            'code' => $room['code'],
+            'status' => $room['status'],
+            'version' => $room['version'],
+            'round' => $room['round'],
+            'color' => $room['color'],
+            'top' => $room['discard'] ? end($room['discard']) : null,
+            'pile' => array_slice($room['discard'], -6),
+            'deck_count' => count($room['deck']),
+            'turn_seat' => $room['turn_seat'],
+            'direction' => $room['direction'],
+            'pending_draw' => $room['pending_draw'],
+            'winner_id' => $room['winner_id'] !== null ? (int) $room['winner_id'] : null,
+            'players' => array_map(function ($p) {
+                return array('id' => $p['id'], 'name' => $p['name'], 'avatar' => $p['avatar'], 'seat' => $p['seat'],
+                    'cards' => count($p['hand']), 'flared' => (bool) $p['flared'], 'wins' => $p['wins'], 'streak' => $p['streak']);
+            }, $players),
+            'events' => array(),
+        );
+        // the events since the screen's last look (a first look starts from now: nothing to replay)
+        // more than 80 changes behind (a tab left in the background): the screen jumps to now, with nothing to replay
+        if ($since > 0 && $since < $room['version'] && $room['version'] - $since <= 80) {
+            $events = Database::table('room_events')->where('room_id', $room['id'])->where('version', '>', $since)
+                ->orderBy('id')->limit(200)->get();
+            $state['events'] = array_map(function ($e) {
+                return array('id' => (int) $e['id'], 'version' => (int) $e['version'], 'type' => $e['type'],
+                    'player_id' => $e['player_id'] !== null ? (int) $e['player_id'] : null,
+                    'data' => json_decode((string) $e['payload'], true) ?: new stdClass());
+            }, $events);
+        }
+        return $state;
+    }
+}
+<?php
+
+use Caligrafy\Model;
+
+// One Player object = one phone at a table: a seat, a name, an avatar and a hand
+class Player extends Model
+{
+    public $id;
+    public $room_id;
+    public $name;
+    public $avatar;
+    public $seat;
+    public $hand;
+    public $seat_key;
+    public $flared;
+    public $wins;
+    public $streak;
+    public $last_seen;
+    public $created_at;
+    public $modified_at;
+}
+<?php
+
+use Caligrafy\Model;
+
+// One Room object = one game table: its code, the deck, the pile and whose turn it is
+class Room extends Model
+{
+    public $id;
+    public $code;
+    public $status;
+    public $host_key;
+    public $deck;
+    public $discard;
+    public $color;
+    public $turn_seat;
+    public $direction;
+    public $pending_draw;
+    public $drew;
+    public $winner_id;
+    public $round;
+    public $version;
+    public $created_at;
+    public $modified_at;
+}
+<?php
+
+use Caligrafy\Model;
+
+// One RoomEvent = something that happened at a table (a card played, a draw, a FLARE!, an emote): screens animate it
+class RoomEvent extends Model
+{
+    public static $tableName = 'room_events';
+    public $id;
+    public $room_id;
+    public $player_id;
+    public $version;
+    public $type;
+    public $payload;
+    public $created_at;
+    public $modified_at;
+}
+/* Flare: rooms, their players and the events every screen animates. Safe to run again: it never drops anything. */
+CREATE TABLE IF NOT EXISTS rooms (
+    id INT(25) UNSIGNED NOT NULL AUTO_INCREMENT,
+    code CHAR(4) NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'lobby',
+    host_key CHAR(64) NOT NULL,
+    deck MEDIUMTEXT NULL,
+    discard MEDIUMTEXT NULL,
+    color VARCHAR(8) NOT NULL DEFAULT '',
+    turn_seat INT NOT NULL DEFAULT 0,
+    direction TINYINT NOT NULL DEFAULT 1,
+    pending_draw INT NOT NULL DEFAULT 0,
+    drew TINYINT(1) NOT NULL DEFAULT 0,
+    winner_id INT(25) UNSIGNED NULL,
+    round INT NOT NULL DEFAULT 0,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT now(),
+    modified_at DATETIME NOT NULL DEFAULT now() ON UPDATE now(),
+    PRIMARY KEY (id),
+    UNIQUE KEY rooms_code (code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS players (
+    id INT(25) UNSIGNED NOT NULL AUTO_INCREMENT,
+    room_id INT(25) UNSIGNED NOT NULL,
+    name VARCHAR(16) NOT NULL,
+    avatar TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    seat INT NOT NULL,
+    hand TEXT NULL,
+    seat_key CHAR(64) NOT NULL,
+    flared TINYINT(1) NOT NULL DEFAULT 0,
+    wins INT NOT NULL DEFAULT 0,
+    streak INT NOT NULL DEFAULT 0,
+    last_seen DATETIME NOT NULL DEFAULT now(),
+    created_at DATETIME NOT NULL DEFAULT now(),
+    modified_at DATETIME NOT NULL DEFAULT now() ON UPDATE now(),
+    PRIMARY KEY (id),
+    UNIQUE KEY players_room_seat (room_id, seat),
+    CONSTRAINT players_room FOREIGN KEY (room_id) REFERENCES rooms (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS room_events (
+    id INT(25) UNSIGNED NOT NULL AUTO_INCREMENT,
+    room_id INT(25) UNSIGNED NOT NULL,
+    player_id INT(25) UNSIGNED NULL,
+    version INT NOT NULL,
+    type VARCHAR(12) NOT NULL,
+    payload TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT now(),
+    modified_at DATETIME NOT NULL DEFAULT now() ON UPDATE now(),
+    PRIMARY KEY (id),
+    KEY room_events_room_version (room_id, version),
+    CONSTRAINT room_events_room FOREIGN KEY (room_id) REFERENCES rooms (id) ON DELETE CASCADE,
+    CONSTRAINT room_events_player FOREIGN KEY (player_id) REFERENCES players (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'call_flare',
+    description: 'Shouts FLARE! at a Flare table. Without a target: the player calls it for themselves, with 2 cards or fewer in hand, and is safe on their last card. With a target player id: catches a player who is down to one card and did not call it; that player draws 2.',
+    scope: 'games:write',
+    public: true
+)]
+class CallFlare extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'seat_key' => 'required|alpha_numeric|exact_len,32', 'target' => 'integer');
+    public $filters = array('code' => 'trim|upper_case', 'seat_key' => 'trim');
+    public $descriptions = array('code' => 'The room code', 'seat_key' => 'The seat key of this phone', 'target' => 'The id of a player to catch (omit to call it for yourself)');
+
+    public function handle(array $input, Context $context)
+    {
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            if ($room['status'] !== 'playing') {
+                throw ServiceError::conflict('The game is not on right now');
+            }
+            $players = Flare::players($room['id']);
+            $me = Flare::me($players, $input['seat_key']);
+            $targetId = isset($input['target']) && $input['target'] !== '' ? (int) $input['target'] : $me['id'];
+
+            if ($targetId === $me['id']) {
+                if (count($me['hand']) > 2) {
+                    throw ServiceError::conflict('Call FLARE! when you are down to your last two cards');
+                }
+                if ($me['flared']) {
+                    return array('safe' => true, 'version' => $room['version']);
+                }
+                Flare::savePlayer($me['id'], array('flared' => 1));
+                Flare::save($room);
+                Flare::event($room, $me['id'], 'flare', array('seat' => $me['seat'], 'name' => $me['name'], 'left' => count($me['hand'])));
+                return array('safe' => true, 'version' => $room['version']);
+            }
+
+            $target = null;
+            foreach ($players as $p) {
+                if ($p['id'] === $targetId) {
+                    $target = $p;
+                }
+            }
+            if (!$target) {
+                throw ServiceError::notFound('No such player at this table');
+            }
+            if (count($target['hand']) !== 1 || $target['flared']) {
+                throw ServiceError::conflict($target['name'] . ' is safe: too late!');
+            }
+            $drawn = Flare::take($room, 2);
+            Flare::savePlayer($target['id'], array('hand' => Flare::sortHand(array_merge($target['hand'], $drawn)), 'flared' => 0));
+            Flare::save($room, array('deck' => $room['deck'], 'discard' => $room['discard']));
+            Flare::event($room, $me['id'], 'caught', array('by' => $me['seat'], 'by_name' => $me['name'], 'target' => $target['seat'],
+                'target_name' => $target['name'], 'count' => count($drawn), 'left' => 1 + count($drawn)));
+            return array('caught' => $target['name'], 'version' => $room['version']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+
+#[Capability(
+    name: 'create_room',
+    description: 'Opens a new Flare table for the big screen (a TV or a laptop). Returns its 4-letter code, which players type on their phones, and the host key that lets this screen start rounds. The host key is shown once.',
+    scope: 'rooms:write',
+    public: true
+)]
+class CreateRoom extends Service
+{
+    public $rules = array();
+
+    public function handle(array $input, Context $context)
+    {
+        Flare::limit('create', '', 30, 600, 'Many tables opened from here: try again in a few minutes');
+        Flare::sweep();
+        list($plain, $hash) = Flare::newKey();
+        for ($try = 1; ; $try++) {
+            $code = Flare::newCode();
+            try {
+                Database::table('rooms')->insert(array('code' => $code, 'host_key' => $hash, 'deck' => '[]', 'discard' => '[]'));
+                return array('code' => $code, 'host_key' => $plain);
+            } catch (\PDOException $e) {
+                if ($try >= 3 || $e->getCode() !== '23000') {
+                    throw $e;   // a code taken by another table at the same instant: draw another one
+                }
+            }
+        }
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'draw_card',
+    description: 'On the player\'s turn at a Flare table: takes the stacked +2/+4 cards when there are some (the turn passes), else draws one card (the turn stays when it can be played, else it passes). With pass true, passes after drawing.',
+    scope: 'games:write',
+    public: true
+)]
+class DrawCard extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'seat_key' => 'required|alpha_numeric|exact_len,32', 'pass' => 'boolean');
+    public $filters = array('code' => 'trim|upper_case', 'seat_key' => 'trim');
+    public $descriptions = array('code' => 'The room code', 'seat_key' => 'The seat key of this phone', 'pass' => 'true to pass after drawing a card');
+
+    public function handle(array $input, Context $context)
+    {
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            $players = Flare::players($room['id']);
+            $me = Flare::me($players, $input['seat_key']);
+            Flare::requireTurn($room, $me);
+            $count = count($players);
+            $pass = filter_var($input['pass'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            if ($room['pending_draw'] > 0) {
+                $n = $room['pending_draw'];
+                $drawn = Flare::take($room, $n);
+                Flare::savePlayer($me['id'], array('hand' => Flare::sortHand(array_merge($me['hand'], $drawn)), 'flared' => 0));
+                Flare::save($room, array('deck' => $room['deck'], 'discard' => $room['discard'], 'pending_draw' => 0, 'drew' => 0,
+                    'turn_seat' => Flare::nextSeat($room, $count)));
+                Flare::event($room, $me['id'], 'draw', array('seat' => $me['seat'], 'count' => count($drawn), 'forced' => true,
+                    'left' => count($me['hand']) + count($drawn), 'next' => $room['turn_seat'], 'reshuffled' => !empty($room['reshuffled'])));
+                return array('drawn' => $drawn, 'turn_over' => true, 'version' => $room['version']);
+            }
+            if ($pass) {
+                if ($room['drew'] !== 1) {
+                    throw ServiceError::conflict('Draw a card before you pass');
+                }
+                Flare::save($room, array('drew' => 0, 'turn_seat' => Flare::nextSeat($room, $count)));
+                Flare::event($room, $me['id'], 'pass', array('seat' => $me['seat'], 'next' => $room['turn_seat']));
+                return array('drawn' => array(), 'turn_over' => true, 'version' => $room['version']);
+            }
+            if ($room['drew'] === 1) {
+                throw ServiceError::conflict('You drew already: play a card or pass');
+            }
+            $drawn = Flare::take($room, 1);
+            $top = end($room['discard']);
+            $playable = $drawn && Flare::canPlay($drawn[0], $top, $room['color'], 0);
+            Flare::savePlayer($me['id'], array('hand' => Flare::sortHand(array_merge($me['hand'], $drawn)), 'flared' => 0));
+            $changes = array('deck' => $room['deck'], 'discard' => $room['discard']);
+            if ($playable) {
+                $changes['drew'] = 1;
+            } else {
+                $changes['drew'] = 0;
+                $changes['turn_seat'] = Flare::nextSeat($room, $count);
+            }
+            Flare::save($room, $changes);
+            Flare::event($room, $me['id'], 'draw', array('seat' => $me['seat'], 'count' => count($drawn), 'forced' => false,
+                'left' => count($me['hand']) + count($drawn), 'next' => $room['turn_seat'], 'reshuffled' => !empty($room['reshuffled'])));
+            return array('drawn' => $drawn, 'playable' => $playable, 'turn_over' => !$playable, 'version' => $room['version']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Service;
+
+#[Capability(
+    name: 'get_my_hand',
+    description: 'The hand of one player at a Flare table, with the cards that may be played now, whether it is their turn and whether they may pass. Needs the seat key join_room gave that phone.',
+    scope: 'games:read',
+    readOnly: true,
+    public: true
+)]
+class GetMyHand extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'seat_key' => 'required|alpha_numeric|exact_len,32');
+    public $filters = array('code' => 'trim|upper_case', 'seat_key' => 'trim');
+    public $descriptions = array('code' => 'The room code', 'seat_key' => 'The seat key of this phone');
+
+    public function handle(array $input, Context $context)
+    {
+        $room = Flare::find($input['code']);
+        $players = Flare::players($room['id']);
+        $me = Flare::me($players, $input['seat_key']);
+        $top = $room['discard'] ? end($room['discard']) : null;
+        $myTurn = $room['status'] === 'playing' && $room['turn_seat'] === $me['seat'];
+        $cards = array_map(function ($card) use ($room, $top, $myTurn) {
+            return array('card' => $card, 'playable' => $myTurn && Flare::canPlay($card, $top, $room['color'], $room['pending_draw']));
+        }, $me['hand']);
+        return array(
+            'version' => $room['version'],
+            'me' => array('id' => $me['id'], 'name' => $me['name'], 'avatar' => $me['avatar'], 'seat' => $me['seat'],
+                'flared' => (bool) $me['flared'], 'wins' => $me['wins'], 'streak' => $me['streak']),
+            'hand' => $cards,
+            'my_turn' => $myTurn,
+            'can_pass' => $myTurn && $room['drew'] === 1,
+            'must_draw' => $myTurn && $room['pending_draw'] > 0,
+        );
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Service;
+
+#[Capability(
+    name: 'get_table',
+    description: 'What everyone at a Flare table sees: the status, the top card and color, whose turn it is, the direction, the cards to draw, each player with their card count and wins, and the events (cards played, draws, FLARE! calls, emotes) since a version. With since equal to the current version it only answers changed: false.',
+    scope: 'rooms:read',
+    readOnly: true,
+    public: true
+)]
+class GetTable extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'since' => 'integer|min_numeric,0');
+    public $filters = array('code' => 'trim|upper_case');
+    public $descriptions = array('code' => 'The room code', 'since' => 'The version this screen has: only what changed after it comes back');
+
+    public function handle(array $input, Context $context)
+    {
+        $since = (int) ($input['since'] ?? 0);
+        $room = Flare::find($input['code']);
+        if ($since > 0 && $since === $room['version']) {
+            return array('changed' => false, 'version' => $room['version']);
+        }
+        return array('changed' => true) + Flare::table($room, Flare::players($room['id']), $since);
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'join_room',
+    description: 'Seats a player at a Flare table before a round or between rounds (8 players at most). Returns the player id, the seat and the seat key: the key is what the phone sends to see and play its hand, shown once.',
+    scope: 'rooms:write',
+    public: true
+)]
+class JoinRoom extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'name' => 'required|max_len,16', 'avatar' => 'required|integer|min_numeric,0|max_numeric,11');
+    public $filters = array('code' => 'trim|upper_case', 'name' => 'trim');
+    public $descriptions = array('code' => 'The 4-letter code on the big screen', 'name' => 'The name others see (16 letters at most)', 'avatar' => 'The avatar, 0 to 11');
+
+    public function handle(array $input, Context $context)
+    {
+        Flare::limit('join', '', 60, 600, 'Many seats taken from here: try again in a few minutes');
+        // no invisible or control characters (they could copy another player's name), single spaces
+        $name = preg_replace('/[\p{C}]+/u', '', (string) $input['name']);
+        $name = $name === null ? '' : trim(preg_replace('/\s+/u', ' ', $name));
+        if ($name === '') {
+            throw ServiceError::invalid(array('name' => 'Pick a name'));
+        }
+        return Database::transaction(function () use ($input, $name) {
+            $room = Flare::lock($input['code']);
+            if ($room['status'] === 'playing') {
+                throw ServiceError::conflict('A round is on: join when it ends');
+            }
+            $players = Flare::players($room['id']);
+            if (count($players) >= Flare::MAX_PLAYERS) {
+                throw ServiceError::conflict('This table is full (8 players)');
+            }
+            $taken = array_map(function ($p) { return mb_strtolower($p['name']); }, $players);
+            $base = $name;
+            for ($n = 2; in_array(mb_strtolower($name), $taken, true); $n++) {
+                $name = mb_substr($base, 0, 14) . ' ' . $n;
+            }
+            list($plain, $hash) = Flare::newKey();
+            $seat = count($players);
+            $id = (int) Database::table('players')->insert(array('room_id' => $room['id'], 'name' => $name,
+                'avatar' => (int) $input['avatar'], 'seat' => $seat, 'hand' => '[]', 'seat_key' => $hash));
+            Flare::save($room);
+            Flare::event($room, $id, 'join', array('name' => $name, 'avatar' => (int) $input['avatar'], 'seat' => $seat));
+            return array('player_id' => $id, 'seat' => $seat, 'name' => $name, 'seat_key' => $plain, 'code' => $room['code']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'play_card',
+    description: 'Plays a card of the player\'s hand on the pile of a Flare table, on their turn. It must match the color or the value of the top card, or be a wild (then a color is chosen). Skip, reverse, +2 and wild +4 take effect; playing the last card wins the round.',
+    scope: 'games:write',
+    public: true
+)]
+class PlayCard extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'seat_key' => 'required|alpha_numeric|exact_len,32',
+        'card' => 'required|max_len,14', 'color' => 'contains_list,ember;tide;grove;solar');
+    public $filters = array('code' => 'trim|upper_case', 'seat_key' => 'trim', 'card' => 'trim', 'color' => 'trim|lower_case');
+    public $descriptions = array('code' => 'The room code', 'seat_key' => 'The seat key of this phone',
+        'card' => 'The card, as get_my_hand gives it (tide:7, ember:skip, wild4...)', 'color' => 'For a wild: ember, tide, grove or solar');
+
+    public function handle(array $input, Context $context)
+    {
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            $players = Flare::players($room['id']);
+            $me = Flare::me($players, $input['seat_key']);
+            Flare::requireTurn($room, $me);
+
+            $card = $input['card'];
+            $at = array_search($card, $me['hand'], true);
+            if ($at === false) {
+                throw ServiceError::invalid(array('card' => 'That card is not in your hand'));
+            }
+            $top = end($room['discard']);
+            if (!Flare::canPlay($card, $top, $room['color'], $room['pending_draw'])) {
+                throw ServiceError::invalid(array('card' => $room['pending_draw'] > 0
+                    ? 'Stack a +2 or a wild +4, or take the ' . $room['pending_draw'] . ' cards'
+                    : 'That card does not match the color or the value'));
+            }
+            $color = Flare::isWild($card) ? ($input['color'] ?? '') : Flare::suit($card);
+            if (!in_array($color, Flare::SUITS, true)) {
+                throw ServiceError::invalid(array('color' => 'Pick a color for your wild: ember, tide, grove or solar'));
+            }
+
+            array_splice($me['hand'], $at, 1);
+            $room['discard'][] = $card;
+            $left = count($me['hand']);
+            $count = count($players);
+            $value = Flare::value($card);
+            $changes = array('discard' => $room['discard'], 'color' => $color, 'drew' => 0);
+            $payload = array('card' => $card, 'color' => $color, 'seat' => $me['seat'], 'left' => $left);
+            $winner = $left === 0;
+
+            if ($winner) {
+                $changes['status'] = 'finished';
+                $changes['winner_id'] = $me['id'];
+                $changes['pending_draw'] = 0;
+            } else {
+                $steps = 1;
+                if ($value === 'skip') {
+                    $steps = 2;
+                    $payload['skipped'] = Flare::nextSeat($room, $count, 1);
+                } elseif ($value === 'reverse') {
+                    $room['direction'] = -$room['direction'];
+                    $changes['direction'] = $room['direction'];
+                    if ($count === 2) {
+                        $steps = 2;   // with two players a reverse plays again, like a skip
+                    }
+                } elseif ($value === 'draw2' || $value === 'wild4') {
+                    $changes['pending_draw'] = $room['pending_draw'] + ($value === 'draw2' ? 2 : 4);
+                    $payload['pending'] = $changes['pending_draw'];
+                }
+                $changes['turn_seat'] = Flare::nextSeat($room, $count, $steps);
+                $payload['next'] = $changes['turn_seat'];
+                $payload['direction'] = $room['direction'];
+            }
+
+            // FLARE! stays called only while one card is left; with more it is reset
+            $flared = $left === 1 ? $me['flared'] : 0;
+            Flare::savePlayer($me['id'], array('hand' => $me['hand'], 'flared' => $flared));
+            $payload['exposed'] = $left === 1 && !$flared;
+            Flare::save($room, $changes);
+            Flare::event($room, $me['id'], 'play', $payload);
+
+            if ($winner) {
+                Database::table('players')->where('room_id', $room['id'])->where('id', '!=', $me['id'])->update(array('streak' => 0));
+                Database::table('players')->where('id', $me['id'])->update(array('wins' => $me['wins'] + 1, 'streak' => $me['streak'] + 1));
+                Flare::event($room, $me['id'], 'win', array('name' => $me['name'], 'avatar' => $me['avatar'],
+                    'wins' => $me['wins'] + 1, 'streak' => $me['streak'] + 1));
+            }
+            return array('played' => $card, 'left' => $left, 'won' => $winner, 'version' => $room['version']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'send_emote',
+    description: 'Sends a reaction from a player\'s phone to the big screen of a Flare table: cheer, laugh, shock, fire, clap, cry, love or cool.',
+    scope: 'games:write',
+    public: true
+)]
+class SendEmote extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'seat_key' => 'required|alpha_numeric|exact_len,32',
+        'emote' => 'required|contains_list,cheer;laugh;shock;fire;clap;cry;love;cool');
+    public $filters = array('code' => 'trim|upper_case', 'seat_key' => 'trim', 'emote' => 'trim|lower_case');
+    public $descriptions = array('code' => 'The room code', 'seat_key' => 'The seat key of this phone', 'emote' => 'cheer, laugh, shock, fire, clap, cry, love or cool');
+
+    public function handle(array $input, Context $context)
+    {
+        if (!array_key_exists($input['emote'], array_flip(Flare::EMOTES))) {
+            throw ServiceError::invalid(array('emote' => 'Pick one of: ' . implode(', ', Flare::EMOTES)));
+        }
+        Flare::limit('emote', $input['seat_key'], 12, 10, 'Easy there: a few reactions at a time');
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            $me = Flare::me(Flare::players($room['id']), $input['seat_key']);
+            Flare::save($room);
+            Flare::event($room, $me['id'], 'emote', array('emote' => $input['emote'], 'seat' => $me['seat'], 'name' => $me['name']));
+            return array('sent' => $input['emote'], 'version' => $room['version']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'skip_turn',
+    description: 'From the big screen of a Flare table: moves the turn on when the player whose turn it is has left or fell asleep. Cards stacked for them are taken by them. Needs the host key.',
+    scope: 'rooms:write',
+    public: true
+)]
+class SkipTurn extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'host_key' => 'required|alpha_numeric|exact_len,32');
+    public $filters = array('code' => 'trim|upper_case', 'host_key' => 'trim');
+    public $descriptions = array('code' => 'The room code', 'host_key' => 'The host key create_room gave');
+
+    public function handle(array $input, Context $context)
+    {
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            Flare::requireHost($room, $input['host_key']);
+            if ($room['status'] !== 'playing') {
+                throw ServiceError::conflict('The game is not on right now');
+            }
+            $players = Flare::players($room['id']);
+            $sleeper = null;
+            foreach ($players as $p) {
+                if ($p['seat'] === $room['turn_seat']) {
+                    $sleeper = $p;
+                }
+            }
+            $changes = array('drew' => 0, 'pending_draw' => 0, 'turn_seat' => Flare::nextSeat($room, count($players)));
+            if ($sleeper && $room['pending_draw'] > 0) {
+                $drawn = Flare::take($room, $room['pending_draw']);
+                Flare::savePlayer($sleeper['id'], array('hand' => Flare::sortHand(array_merge($sleeper['hand'], $drawn)), 'flared' => 0));
+                $changes['deck'] = $room['deck'];
+                $changes['discard'] = $room['discard'];
+            }
+            Flare::save($room, $changes);
+            Flare::event($room, $sleeper ? $sleeper['id'] : null, 'skipped', array('seat' => $sleeper['seat'] ?? null,
+                'name' => $sleeper['name'] ?? '', 'next' => $changes['turn_seat']));
+            return array('turn_seat' => $changes['turn_seat'], 'version' => $room['version']);
+        });
+    }
+}
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'start_game',
+    description: 'Shuffles a new deck, deals 7 cards to every player and flips the first card: a new round of a Flare table (also the rematch after a win, wins are kept). Needs the host key of the big screen and at least 2 players.',
+    scope: 'rooms:write',
+    public: true
+)]
+class StartGame extends Service
+{
+    public $rules = array('code' => 'required|alpha|exact_len,4', 'host_key' => 'required|alpha_numeric|exact_len,32');
+    public $filters = array('code' => 'trim|upper_case', 'host_key' => 'trim');
+    public $descriptions = array('code' => 'The room code', 'host_key' => 'The host key create_room gave');
+
+    public function handle(array $input, Context $context)
+    {
+        return Database::transaction(function () use ($input) {
+            $room = Flare::lock($input['code']);
+            Flare::requireHost($room, $input['host_key']);
+            if ($room['status'] === 'playing') {
+                throw ServiceError::conflict('A round is on already');
+            }
+            $players = Flare::players($room['id']);
+            if (count($players) < 2) {
+                throw ServiceError::conflict('Flare needs at least 2 players: share the code');
+            }
+            $room['deck'] = Flare::shuffle(Flare::deck());
+            $room['discard'] = array();
+            foreach ($players as $p) {
+                Flare::savePlayer($p['id'], array('hand' => Flare::sortHand(Flare::take($room, Flare::HAND)), 'flared' => 0));
+            }
+            // the first card is a number card: an action or a wild goes back under the deck
+            do {
+                $first = array_pop($room['deck']);
+                if (Flare::value($first) !== null && ctype_digit(Flare::value($first))) {
+                    break;
+                }
+                array_unshift($room['deck'], $first);
+            } while (true);
+            $starter = random_int(0, count($players) - 1);
+            Flare::save($room, array('status' => 'playing', 'discard' => array($first), 'color' => Flare::suit($first),
+                'turn_seat' => $starter, 'direction' => 1, 'pending_draw' => 0, 'drew' => 0, 'winner_id' => null,
+                'round' => $room['round'] + 1));
+            Flare::event($room, null, 'deal', array('round' => $room['round'], 'card' => $first, 'starter' => $starter, 'hand' => Flare::HAND));
+            return array('round' => $room['round'], 'version' => $room['version']);
+        });
+    }
+}
+FlareTest.php

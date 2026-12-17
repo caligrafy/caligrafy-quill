@@ -1,0 +1,2 @@
+- [Faceauth app shipped](faceauth-app-shipped.md) — live at facedetect-app.caligrafy.com, repo DoryAzar/facedetect-app; design choices, ports, redeploy
+- [Validate before ship](validate-before-ship.md) — build fully, get the user's approval, then ship

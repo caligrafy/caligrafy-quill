@@ -1,0 +1,753 @@
+<?php
+
+use Caligrafy\Capability;
+use Caligrafy\Context;
+use Caligrafy\Database;
+use Caligrafy\Service;
+use Caligrafy\ServiceError;
+
+#[Capability(
+    name: 'event_pulse',
+    description: 'What changed in a Holly Jolly Game Day since the versions a screen has: the event (lobby, teams, roster, the game on stage, announcements) when its version moved, this player\'s private view (their bingo card, hand of cards, secret prompt...), their room when its version moved, new drawing strokes and the short moments of the feed (reactions, wins). Send the device token of a player, or the host or moderator key for the dashboard and presentation views. Also runs any timer that is due (closing a question, an idle player\'s turn).',
+    scope: 'events:read',
+    public: true
+)]
+class EventPulse extends Service
+{
+    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'token' => 'alpha_numeric|exact_len,32', 'key' => 'alpha_numeric|exact_len,32',
+        'v' => 'integer|min_numeric,0', 'rv' => 'integer|min_numeric,0', 'turn' => 'integer|min_numeric,0', 'sid' => 'integer|min_numeric,0',
+        'fid' => 'integer|min_numeric,0', 'q' => 'integer|min_numeric,0', 'view' => 'alpha|max_len,12', 'watch' => 'integer|min_numeric,0');
+    public $filters = array('code' => 'trim|upper_case', 'token' => 'trim', 'key' => 'trim', 'view' => 'trim|lower_case');
+    public $descriptions = array('code' => 'The event code', 'token' => 'A player device token', 'key' => 'The host or moderator key',
+        'v' => 'The event version this screen has', 'rv' => 'The room version this screen has', 'turn' => 'The drawing turn whose strokes this screen has',
+        'sid' => 'The last stroke this screen has', 'fid' => 'The last feed moment this screen has (0: only the latest id)',
+        'q' => 'The trivia question this screen shows (its huddle comes back)', 'view' => 'host or stage (with the key)',
+        'watch' => 'A room the host or moderator watches (its strokes come back)');
+
+    public function handle(array $input, Context $context)
+    {
+        $now = Jolly::now();
+        $code = $input['code'];
+        $rows = Database::execute('SELECT id, version, tick_at, status FROM jg_events WHERE code = ?', array($code));
+        if (!$rows) {
+            throw ServiceError::notFound('There is no game day with the code ' . $code);
+        }
+        $eventId = (int) $rows[0]['id'];
+        $tickAt = (int) $rows[0]['tick_at'];
+        if ($tickAt > 0 && $now >= $tickAt && $rows[0]['status'] !== 'paused') {
+            self::tickEvent($code, $now);
+        }
+        $out = array('now' => $now);
+
+        // who asks: a player's device, or the host's / a moderator's
+        $player = null;
+        $role = null;
+        if (!empty($input['token'])) {
+            $pr = Database::execute('SELECT * FROM jg_players WHERE token = ? AND event_id = ?', array(Jolly::hashKey($input['token']), $eventId));
+            if (!$pr) {
+                throw ServiceError::forbidden('This device has not joined this game day: join again');
+            }
+            if ((int) $pr[0]['removed'] === 1) {
+                throw ServiceError::forbidden('The host removed this player from the game day');
+            }
+            $player = Jolly::decodePlayer($pr[0]);
+            $seen = (int) $pr[0]['seen'];
+            if ($now - $seen > Jolly::SEEN_EVERY_MS) {
+                Database::table('jg_players')->where('id', $player['id'])->update(array('seen' => $now));
+                if ($now - $seen > Jolly::ONLINE_MS) {
+                    // back after a while: everyone sees them online again
+                    Jolly::mutate($code, function (array &$ev) { return null; });
+                }
+            }
+        } elseif (!empty($input['key'])) {
+            $kr = Database::execute('SELECT host_key, mod_key FROM jg_events WHERE id = ?', array($eventId));
+            $role = Jolly::role(array('host_key' => $kr[0]['host_key'], 'mod_key' => $kr[0]['mod_key']), $input['key']);
+        } else {
+            throw ServiceError::unauthenticated('Send a player token or a host key');
+        }
+
+        $vr = Database::execute('SELECT version FROM jg_events WHERE id = ?', array($eventId));
+        $version = (int) $vr[0]['version'];
+        $out['v'] = $version;
+        $ev = null;
+        if ((int) ($input['v'] ?? 0) !== $version) {
+            $er = Database::execute('SELECT snapshot FROM jg_events WHERE id = ?', array($eventId));
+            $out['event'] = json_decode((string) $er[0]['snapshot'], true);
+            if ($player) {
+                $ev = Jolly::event($code);
+                $engine = Jolly::engine($ev['stage']['game']);
+                $out['me'] = array('id' => $player['id'], 'name' => $player['name'], 'avatar' => $player['avatar'], 'team_id' => $player['team_id'],
+                    'room_id' => $player['room_id'], 'game' => $engine ? $engine::privateView($ev, $player) : null);
+            }
+        }
+
+        // the player's room: a card table (seated or watching) or the team's drawing room
+        $roomId = $player ? $player['room_id'] : (int) ($input['watch'] ?? 0);
+        if ($roomId) {
+            $rr = Database::execute('SELECT id, kind, status, version, tick_at, event_id FROM jg_rooms WHERE id = ?', array($roomId));
+            if ($rr && (int) $rr[0]['event_id'] === $eventId) {
+                $r = $rr[0];
+                if ((int) $r['tick_at'] > 0 && $now >= (int) $r['tick_at'] && $r['status'] === 'playing') {
+                    self::tickRoom($code, (int) $r['id'], $now);
+                }
+                $rv = Database::execute('SELECT version, summary, state, kind, label FROM jg_rooms WHERE id = ?', array($roomId))[0];
+                $out['rv'] = (int) $rv['version'];
+                if ((int) ($input['rv'] ?? 0) !== (int) $rv['version']) {
+                    $out['room'] = array('id' => (int) $roomId, 'kind' => $rv['kind'], 'label' => $rv['label'], 'summary' => json_decode((string) $rv['summary'], true));
+                    if ($player) {
+                        $room = array('id' => (int) $roomId, 'kind' => $rv['kind'], 'label' => $rv['label'], 'state' => json_decode((string) $rv['state'], true) ?: array(),
+                            'status' => $r['status']);
+                        $engine = Jolly::engine($rv['kind']);
+                        $out['room']['mine'] = $engine::roomPrivate($room, $player);
+                    }
+                }
+                if ($rv['kind'] === 'draw') {
+                    $turn = (int) ($input['turn'] ?? 0);
+                    if ($turn > 0) {
+                        $out['strokes'] = JollyDraw::strokes($roomId, $turn, (int) ($input['sid'] ?? 0));
+                    }
+                }
+            }
+        }
+
+        // the team's huddle during a trivia question
+        if ($player && $player['team_id'] && !empty($input['q'])) {
+            $rows = Database::execute('SELECT val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? AND team_id = ? GROUP BY val',
+                array($eventId, 'tq' . ((int) $input['q'] - 1), $player['team_id']));
+            $tally = array();
+            foreach ($rows as $row) {
+                $tally[(int) $row['val']] = (int) $row['n'];
+            }
+            $out['huddle'] = (object) $tally;
+        }
+
+        // the family's hive mind during Holiday Feud (only the player's own family)
+        if ($player && $player['team_id'] && ($input['view'] ?? '') === 'hive') {
+            $ev = $ev ?: Jolly::event($code);
+            if ($ev['stage']['game'] === 'feud' && $ev['stage']['data']['r'] >= 0) {
+                $family = JollyFeud::familyOf($ev['stage']['data'], $player['team_id']);
+                if ($family !== null) {
+                    $out['hive'] = JollyFeud::hive($ev, $family);
+                }
+            }
+        }
+
+        // the host's dashboard and the presentation view: every room, the people, the score history
+        if ($role) {
+            $out['role'] = $role;
+            $out['rooms'] = Jolly::roomSummaries($eventId);
+            if (($input['view'] ?? '') === 'host') {
+                $ev = $ev ?: Jolly::event($code);
+                $people = array();
+                foreach (Jolly::players($eventId) as $p) {
+                    $people[] = array('id' => (int) $p['id'], 'name' => $p['name'], 'team' => $p['team_id'] ? (int) $p['team_id'] : null,
+                        'room' => $p['room_id'] ? (int) $p['room_id'] : null, 'score' => (int) $p['score'], 'seen' => (int) $p['seen'],
+                        'stats' => json_decode((string) $p['stats'], true) ?: (object) array());
+                }
+                $out['people'] = $people;
+                $out['ledger'] = Database::execute('SELECT l.id, l.player_id, l.team_id, l.game, l.points, l.reason, l.source, l.created_at FROM jg_ledger l WHERE l.event_id = ? ORDER BY l.id DESC LIMIT 60', array($eventId));
+                $out['settings'] = $ev['settings'];
+                $out['issues'] = array_slice($ev['stage']['issues'] ?? array(), -20);
+                $g = $ev['stage']['game'];
+                if ($g === 'trivia' && $ev['stage']['phase'] === 'question') {
+                    $d = $ev['stage']['data'];
+                    $q = JollyContent::TRIVIA[$d['order'][$d['q']]];
+                    $votes = Database::execute('SELECT team_id, val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? GROUP BY team_id, val', array($eventId, 'tq' . $d['q']));
+                    $out['host_game'] = array('correct' => (int) $q[2], 'votes' => $votes, 'answers' => $d['answers']);
+                } elseif ($g === 'feud' && $ev['stage']['data']['r'] >= 0) {
+                    $d = $ev['stage']['data'];
+                    $board = array();
+                    foreach ($d['board'] as $a) {
+                        $board[] = array('text' => $a['text'], 'points' => $a['points'], 'revealed' => $a['revealed']);
+                    }
+                    $out['host_game'] = array('board' => $board, 'hive' => array(JollyFeud::hive($ev, 0), JollyFeud::hive($ev, 1)));
+                } elseif ($g === 'draw') {
+                    $prompts = array();
+                    foreach (Database::execute('SELECT id, state FROM jg_rooms WHERE event_id = ? AND kind = ? AND status <> ?', array($eventId, 'draw', 'closed')) as $row) {
+                        $st = json_decode((string) $row['state'], true) ?: array();
+                        $prompts[(int) $row['id']] = $st['prompt']['word'] ?? null;
+                    }
+                    $out['host_game'] = array('prompts' => (object) $prompts);
+                } elseif ($g === 'awards') {
+                    $votes = Database::execute('SELECT val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? GROUP BY val ORDER BY n DESC LIMIT 10', array($eventId, 'people'));
+                    $out['host_game'] = array('votes' => $votes, 'lucky' => $ev['stage']['data']['lucky'] ?? null);
+                }
+            }
+        }
+
+        // the feed: short moments to animate (only the latest id on a first look: no replay of old cheers)
+        $fid = (int) ($input['fid'] ?? 0);
+        if ($fid === 0) {
+            $last = Database::execute('SELECT MAX(id) AS id FROM jg_feed WHERE event_id = ?', array($eventId));
+            $out['fid'] = (int) ($last[0]['id'] ?? 0);
+            $out['feed'] = array();
+        } else {
+            $feed = Database::execute('SELECT id, kind, payload, at FROM jg_feed WHERE event_id = ? AND id > ? ORDER BY id LIMIT 40', array($eventId, $fid));
+            $out['feed'] = array();
+            foreach ($feed as $f) {
+                $out['feed'][] = array('id' => (int) $f['id'], 'kind' => $f['kind'], 'at' => (int) $f['at'], 'p' => json_decode((string) $f['payload'], true));
+            }
+            $out['fid'] = $feed ? (int) end($feed)['id'] : $fid;
+        }
+        return $out;
+    }
+
+    /** A timer of the event is due: the first screen to see it runs the step, under the lock, if it is still due */
+    public static function tickEvent($code, $now)
+    {
+        try {
+            Database::transaction(function () use ($code, $now) {
+                $ev = Jolly::event($code, true);
+                if ($ev['tick_at'] <= 0 || $now < $ev['tick_at'] || $ev['status'] === 'paused') {
+                    return;
+                }
+                $engine = Jolly::engine($ev['stage']['game']);
+                if ($engine) {
+                    $engine::tick($ev, Jolly::now());
+                }
+                if ((int) $ev['stage']['deadline'] === $ev['tick_at'] && $ev['stage']['deadline'] <= Jolly::now()) {
+                    $ev['stage']['deadline'] = 0;   // a deadline nothing handled must not tick forever
+                }
+                Jolly::publish($ev);
+            });
+        } catch (\PDOException $e) {
+            // another screen ran it at the same instant (a deadlock or a lock wait): the next look sees the result
+        }
+    }
+
+    public static function tickRoom($code, $roomId, $now)
+    {
+        $changed = false;
+        try {
+            Database::transaction(function () use ($code, $roomId, $now, &$changed) {
+                $room = Jolly::room($roomId, true);
+                if ($room['tick_at'] <= 0 || $now < $room['tick_at'] || $room['status'] !== 'playing') {
+                    return;
+                }
+                $ev = Jolly::eventById($room['event_id']);
+                if ($ev['status'] === 'paused') {
+                    return;
+                }
+                $engine = Jolly::engine($room['kind']);
+                $changed = $engine::roomTick($room, $ev, Jolly::now());
+                if (!$changed && $room['tick_at'] <= Jolly::now()) {
+                    $room['tick_at'] = 0;
+                }
+                Jolly::saveRoom($room);
+            });
+        } catch (\PDOException $e) {
+        }
+        return $changed;
+    }
+}
+<?php
+
+use Caligrafy\Database;
+use Caligrafy\ServiceError;
+
+/**
+ * Holiday Feud: the teams split into two families on the main stage. Each round opens with a face-off: one
+ * representative of each family races to buzz and name an answer on the hidden board; the better answer wins control.
+ * The family in control answers through a speaker (a different member each guess) until the board is clear or they
+ * collect three strikes; then the other family gets one try to steal the bank. Every member suggests answers or backs a
+ * teammate's (one live suggestion each, rows of jg_inputs) and the speaker sees the family's hive mind as it forms.
+ * The last round counts double. The host accepts a disputed answer, adds a strike or picks the representatives.
+ */
+class JollyFeud
+{
+    const FAMILIES = array(array('Team Candy Cane', '#e23b4a'), array('Team Evergreen', '#2fbf71'));
+    const FACEOFF_MS = 25000;
+
+    public static function start(array &$ev)
+    {
+        $teams = Jolly::teams($ev['id']);
+        $families = array(array(), array());
+        $split = $ev['settings']['feud']['split'];
+        $half = (int) ceil(count($teams) / 2);
+        foreach (array_values($teams) as $i => $t) {
+            $f = $split === 'alternate' ? $i % 2 : ($i < $half ? 0 : 1);
+            $families[$f][] = (int) $t['id'];
+        }
+        $rounds = max(1, min(count(JollyContent::FEUD), (int) $ev['settings']['feud']['rounds']));
+        $order = array_slice(Jolly::shuffle(array_keys(JollyContent::FEUD)), 0, $rounds);
+        $ev['stage']['game'] = 'feud';
+        $ev['stage']['phase'] = 'intro';
+        $ev['stage']['deadline'] = 0;
+        $ev['stage']['data'] = array(
+            'families' => array(
+                array('name' => self::FAMILIES[0][0], 'color' => self::FAMILIES[0][1], 'teams' => $families[0], 'score' => 0),
+                array('name' => self::FAMILIES[1][0], 'color' => self::FAMILIES[1][1], 'teams' => $families[1], 'score' => 0)
+            ),
+            'run' => bin2hex(random_bytes(4)), 'order' => $order, 'r' => -1, 'board' => array(), 'reps' => array(null, null), 'buzz' => null, 'tries' => array(),
+            'control' => null, 'speaker' => null, 'strikes' => 0, 'bank' => 0, 'last' => null, 'turns' => array(),
+            'round_winner' => null, 'mult' => 1, 'seconds' => (int) $ev['settings']['feud']['guess_seconds'], 'rounds' => array()
+        );
+    }
+
+    public static function begin(array &$ev)
+    {
+        self::openRound($ev, 0);
+    }
+
+    /** The family of a team: 0, 1 or null */
+    public static function familyOf(array $d, $teamId)
+    {
+        foreach ($d['families'] as $f => $fam) {
+            if (in_array((int) $teamId, $fam['teams'], true)) {
+                return $f;
+            }
+        }
+        return null;
+    }
+
+    /** The next member of a family to speak: online first, whoever spoke least */
+    private static function pick(array $ev, array &$d, $family, array $skip = array())
+    {
+        $teams = $d['families'][$family]['teams'];
+        if (!$teams) {
+            return null;
+        }
+        $now = Jolly::now();
+        $members = array();
+        foreach (Jolly::players($ev['id']) as $p) {
+            if ($p['team_id'] && in_array((int) $p['team_id'], $teams, true) && !in_array((int) $p['id'], $skip, true)) {
+                $members[] = $p;
+            }
+        }
+        if (!$members) {
+            return null;
+        }
+        $online = array_values(array_filter($members, function ($p) use ($now) { return $now - (int) $p['seen'] < Jolly::ONLINE_MS; }));
+        $list = $online ?: $members;
+        $turns = $d['turns'];
+        usort($list, function ($a, $b) use ($turns) {
+            return ($turns[(int) $a['id']] ?? 0) <=> ($turns[(int) $b['id']] ?? 0) ?: random_int(-1, 1);
+        });
+        $id = (int) $list[0]['id'];
+        $d['turns'][$id] = ($d['turns'][$id] ?? 0) + 1;
+        return $id;
+    }
+
+    private static function openRound(array &$ev, $r)
+    {
+        $d = &$ev['stage']['data'];
+        if ($r >= count($d['order'])) {
+            self::finish($ev);
+            return;
+        }
+        $q = JollyContent::FEUD[$d['order'][$r]];
+        $d['r'] = $r;
+        $d['mult'] = ($r === count($d['order']) - 1 && count($d['order']) > 1) ? 2 : 1;
+        $d['board'] = array();
+        foreach ($q[1] as $a) {
+            $d['board'][] = array('text' => $a[0], 'points' => (int) $a[1], 'aliases' => $a[2], 'revealed' => false, 'by' => null);
+        }
+        $d['reps'] = array(self::pick($ev, $d, 0), self::pick($ev, $d, 1));
+        $d['buzz'] = null;
+        $d['tries'] = array();
+        $d['control'] = null;
+        $d['speaker'] = null;
+        $d['strikes'] = 0;
+        $d['bank'] = 0;
+        $d['last'] = null;
+        $d['round_winner'] = null;
+        $ev['stage']['phase'] = 'faceoff';
+        $ev['stage']['deadline'] = Jolly::now() + self::FACEOFF_MS;
+    }
+
+    /** Which answer of the board a guess names: its index, or -1 */
+    private static function find(array $d, $text)
+    {
+        foreach ($d['board'] as $i => $a) {
+            if (Jolly::match($text, array_merge(array($a['text']), $a['aliases'])) === 'exact') {
+                return $i;
+            }
+        }
+        return -1;
+    }
+
+    private static function reveal(array &$ev, $i, $family, $playerId = null, $playerTeam = null)
+    {
+        $d = &$ev['stage']['data'];
+        if ($d['board'][$i]['revealed']) {
+            return 0;
+        }
+        $d['board'][$i]['revealed'] = true;
+        $d['board'][$i]['by'] = $family;
+        $points = $d['board'][$i]['points'] * $d['mult'];
+        $d['bank'] += $points;
+        if ($playerId) {
+            Jolly::award($ev['id'], $playerId, null, (int) $ev['settings']['points']['feud_answer'], 'feud',
+                'Found "' . $d['board'][$i]['text'] . '" on the board', 'feud:' . $d['run'] . ':r' . $d['r'] . ':a' . $i);
+            Jolly::stat($playerId, 'feud_hits');
+        }
+        return $points;
+    }
+
+    private static function allRevealed(array $d)
+    {
+        foreach ($d['board'] as $a) {
+            if (!$a['revealed']) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function giveControl(array &$ev, $family)
+    {
+        $d = &$ev['stage']['data'];
+        $d['control'] = $family;
+        if (self::allRevealed($d)) {
+            self::closeRound($ev, $family);
+            return;
+        }
+        $d['speaker'] = self::pick($ev, $d, $family);
+        $ev['stage']['phase'] = 'play';
+        $ev['stage']['deadline'] = Jolly::now() + $d['seconds'] * 1000;
+    }
+
+    private static function strike(array &$ev)
+    {
+        $d = &$ev['stage']['data'];
+        $d['strikes']++;
+        if ($d['strikes'] >= 3) {
+            $other = 1 - $d['control'];
+            $d['speaker'] = self::pick($ev, $d, $other);
+            $ev['stage']['phase'] = 'steal';
+            $ev['stage']['deadline'] = Jolly::now() + ($d['seconds'] + 10) * 1000;
+            return;
+        }
+        $d['speaker'] = self::pick($ev, $d, $d['control']);
+        $ev['stage']['deadline'] = Jolly::now() + $d['seconds'] * 1000;
+    }
+
+    private static function closeRound(array &$ev, $winner)
+    {
+        $d = &$ev['stage']['data'];
+        $d['round_winner'] = $winner;
+        if ($winner !== null) {
+            $d['families'][$winner]['score'] += $d['bank'];
+            foreach ($d['families'][$winner]['teams'] as $tid) {
+                Jolly::award($ev['id'], null, $tid, (int) $ev['settings']['points']['feud_round'] * $d['mult'], 'feud',
+                    'Holiday Feud round ' . ($d['r'] + 1) . ' won by ' . $d['families'][$winner]['name'], 'feud:' . $d['run'] . ':r' . $d['r'] . ':t' . $tid);
+            }
+        }
+        foreach ($d['board'] as &$a) {
+            if (!$a['revealed']) {
+                $a['revealed'] = true;
+                $a['by'] = null;
+            }
+        }
+        unset($a);
+        $d['rounds'][] = array('question' => JollyContent::FEUD[$d['order'][$d['r']]][0], 'winner' => $winner, 'bank' => $d['bank']);
+        $d['speaker'] = null;
+        $ev['stage']['phase'] = 'round_over';
+        $ev['stage']['deadline'] = Jolly::now() + 10000;
+    }
+
+    public static function tick(array &$ev, $now)
+    {
+        $deadline = (int) $ev['stage']['deadline'];
+        if ($deadline <= 0 || $now < $deadline) {
+            return;
+        }
+        $d = &$ev['stage']['data'];
+        switch ($ev['stage']['phase']) {
+            case 'faceoff':
+                if ($d['buzz'] === null) {
+                    // nobody buzzed: a coin toss
+                    $d['last'] = array('note' => 'Nobody buzzed: a coin toss decides', 'at' => $now);
+                    self::giveControl($ev, random_int(0, 1));
+                } else {
+                    self::faceoffMiss($ev, $d['buzz']['turn']);
+                }
+                break;
+            case 'play':
+                $d['last'] = array('id' => $d['speaker'], 'family' => $d['control'], 'text' => '(time ran out)', 'hit' => -1, 'at' => $now);
+                self::strike($ev);
+                break;
+            case 'steal':
+                self::closeRound($ev, $d['control']);
+                break;
+            case 'round_over':
+                self::openRound($ev, $d['r'] + 1);
+                break;
+        }
+    }
+
+    /** A face-off answer missed (or ran out): the other representative tries, or control is decided */
+    private static function faceoffMiss(array &$ev, $family)
+    {
+        $d = &$ev['stage']['data'];
+        $d['tries'][] = array('family' => $family, 'hit' => -1);
+        if (count($d['tries']) >= 2) {
+            $hits = array_filter($d['tries'], function ($t) { return $t['hit'] >= 0; });
+            self::giveControl($ev, $hits ? reset($hits)['family'] : $d['buzz']['family']);
+            return;
+        }
+        $d['buzz']['turn'] = 1 - $family;
+        $ev['stage']['deadline'] = Jolly::now() + 20000;
+    }
+
+    public static function light($action)
+    {
+        return $action === 'suggest';
+    }
+
+    public static function act(array &$ev, array $player, $action, array $in)
+    {
+        $d = &$ev['stage']['data'];
+        $phase = $ev['stage']['phase'];
+        $family = self::familyOf($d, $player['team_id']);
+        if ($family === null) {
+            throw ServiceError::conflict('You are not in a family yet: ask the host for a team');
+        }
+        $now = Jolly::now();
+        if ($action === 'suggest') {
+            if (!in_array($phase, array('faceoff', 'play', 'steal'), true)) {
+                throw ServiceError::conflict('Suggestions open with the next question');
+            }
+            $text = Jolly::clean($in['text'] ?? '', 40);
+            if ($text === '') {
+                throw ServiceError::invalid(array('text' => 'Type an answer to suggest'));
+            }
+            Database::execute('INSERT INTO jg_inputs (event_id, rkey, player_id, team_id, val, at) VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE val = VALUES(val), at = VALUES(at)', array($ev['id'], 'fr' . $d['r'] . 'f' . $family, $player['id'], $player['team_id'], $text, $now));
+            return array('ok' => true, 'hive' => self::hive($ev, $family));
+        }
+        if ($action === 'buzz') {
+            if ($phase !== 'faceoff' || $d['buzz'] !== null) {
+                throw ServiceError::conflict('Too slow: the buzzer was already hit');
+            }
+            if ($d['reps'][$family] !== $player['id']) {
+                throw ServiceError::forbidden('Only the face-off representatives can buzz');
+            }
+            $d['buzz'] = array('family' => $family, 'id' => $player['id'], 'name' => $player['name'], 'at' => $now, 'turn' => $family);
+            $ev['stage']['deadline'] = $now + 20000;
+            Jolly::feed($ev['id'], 'buzz', array('family' => $family, 'name' => $player['name']));
+            return array('ok' => true);
+        }
+        if ($action !== 'answer') {
+            throw ServiceError::invalid(array('action' => 'Holiday Feud knows: buzz, answer, suggest'));
+        }
+        $text = Jolly::clean($in['text'] ?? '', 40);
+        if ($text === '') {
+            throw ServiceError::invalid(array('text' => 'Type your answer'));
+        }
+        if ($phase === 'faceoff') {
+            if ($d['buzz'] === null || $d['buzz']['turn'] !== $family || $d['reps'][$family] !== $player['id']) {
+                throw ServiceError::forbidden('Wait for your turn at the buzzer');
+            }
+            $i = self::find($d, $text);
+            $d['last'] = array('id' => $player['id'], 'name' => $player['name'], 'family' => $family, 'text' => $text, 'hit' => $i, 'at' => $now);
+            if ($i < 0 || $d['board'][$i]['revealed']) {
+                self::faceoffMiss($ev, $family);
+                return array('ok' => true, 'hit' => -1);
+            }
+            self::reveal($ev, $i, $family, $player['id']);
+            $d['tries'][] = array('family' => $family, 'hit' => $i);
+            if ($i === 0 || count($d['tries']) >= 2) {
+                // the top answer wins at once; with two tries, the better answer wins
+                $best = null;
+                foreach ($d['tries'] as $t) {
+                    if ($t['hit'] >= 0 && ($best === null || $t['hit'] < $best['hit'])) {
+                        $best = $t;
+                    }
+                }
+                self::giveControl($ev, $best['family']);
+            } else {
+                $d['buzz']['turn'] = 1 - $family;
+                $ev['stage']['deadline'] = $now + 20000;
+            }
+            return array('ok' => true, 'hit' => $i);
+        }
+        if ($phase === 'play' || $phase === 'steal') {
+            if ($d['speaker'] !== $player['id']) {
+                throw ServiceError::forbidden('Only your family\'s speaker answers: suggest instead');
+            }
+            $i = self::find($d, $text);
+            $already = $i >= 0 && $d['board'][$i]['revealed'];
+            $d['last'] = array('id' => $player['id'], 'name' => $player['name'], 'family' => $family, 'text' => $text, 'hit' => $already ? -2 : $i, 'at' => $now);
+            if ($already) {
+                // already on the board: no strike, try again
+                return array('ok' => true, 'hit' => -2);
+            }
+            if ($phase === 'steal') {
+                if ($i >= 0) {
+                    self::reveal($ev, $i, $family, $player['id']);
+                    self::closeRound($ev, $family);
+                } else {
+                    self::closeRound($ev, $d['control']);
+                }
+                return array('ok' => true, 'hit' => $i);
+            }
+            if ($i >= 0) {
+                self::reveal($ev, $i, $family, $player['id']);
+                if (self::allRevealed($d)) {
+                    self::closeRound($ev, $family);
+                } else {
+                    $d['speaker'] = self::pick($ev, $d, $family);
+                    $ev['stage']['deadline'] = $now + $d['seconds'] * 1000;
+                }
+            } else {
+                self::strike($ev);
+            }
+            return array('ok' => true, 'hit' => $i);
+        }
+        throw ServiceError::conflict('No answers right now');
+    }
+
+    /** A family's hive mind: its members' live suggestions, most backed first */
+    public static function hive(array $ev, $family)
+    {
+        $d = $ev['stage']['data'];
+        $rows = Database::execute('SELECT val FROM jg_inputs WHERE event_id = ? AND rkey = ?', array($ev['id'], 'fr' . $d['r'] . 'f' . $family));
+        $groups = array();
+        foreach ($rows as $r) {
+            $k = Jolly::norm($r['val']);
+            if ($k === '') {
+                continue;
+            }
+            if (!isset($groups[$k])) {
+                $groups[$k] = array('text' => $r['val'], 'n' => 0);
+            }
+            $groups[$k]['n']++;
+        }
+        usort($groups, function ($a, $b) { return $b['n'] <=> $a['n']; });
+        return array_slice(array_values($groups), 0, 8);
+    }
+
+    public static function command(array &$ev, $cmd, array $in, $role)
+    {
+        $d = &$ev['stage']['data'];
+        $phase = $ev['stage']['phase'];
+        switch ($cmd) {
+            case 'feud_accept':
+                // the host's ruling: the last answer was this one on the board
+                $i = (int) ($in['index'] ?? -1);
+                if (!isset($d['board'][$i]) || $d['board'][$i]['revealed'] || !in_array($phase, array('faceoff', 'play', 'steal'), true)) {
+                    throw ServiceError::invalid(array('index' => 'Pick a hidden answer of the board'));
+                }
+                $family = $d['last']['family'] ?? ($d['control'] ?? 0);
+                $pid = $d['last']['id'] ?? null;
+                if ($phase === 'faceoff') {
+                    self::reveal($ev, $i, $family, $pid);
+                    // a miss turned into a hit: the try counts as this answer
+                    foreach ($d['tries'] as &$t) {
+                        if ($t['family'] === $family && $t['hit'] < 0) {
+                            $t['hit'] = $i;
+                        }
+                    }
+                    unset($t);
+                    self::giveControl($ev, $family);
+                } elseif ($phase === 'steal') {
+                    self::reveal($ev, $i, $family, $pid);
+                    self::closeRound($ev, $family);
+                } else {
+                    // a strike given by mistake is taken back
+                    if (($d['last']['hit'] ?? 0) === -1 && $d['strikes'] > 0 && $family === $d['control']) {
+                        $d['strikes']--;
+                    }
+                    self::reveal($ev, $i, $family, $pid);
+                    if (self::allRevealed($d)) {
+                        self::closeRound($ev, $family);
+                    }
+                }
+                if (isset($d['last'])) {
+                    $d['last']['hit'] = $i;
+                    $d['last']['ruled'] = $role;
+                }
+                return array('ok' => true);
+            case 'feud_strike':
+                if ($phase !== 'play') {
+                    throw ServiceError::conflict('Strikes count while a family is in control');
+                }
+                self::strike($ev);
+                return array('strikes' => $d['strikes']);
+            case 'feud_reps':
+                if ($phase !== 'faceoff' || $d['buzz'] !== null) {
+                    throw ServiceError::conflict('Representatives are chosen before the buzzer');
+                }
+                foreach (array(0, 1) as $f) {
+                    if (!empty($in['rep' . $f])) {
+                        $d['reps'][$f] = (int) $in['rep' . $f];
+                    }
+                }
+                return array('reps' => $d['reps']);
+            case 'feud_control':
+                $f = (int) ($in['family'] ?? 0) === 1 ? 1 : 0;
+                if (!in_array($phase, array('faceoff', 'play'), true)) {
+                    throw ServiceError::conflict('Control is given during a face-off or a round');
+                }
+                self::giveControl($ev, $f);
+                return array('control' => $f);
+            case 'feud_next':
+                if ($phase === 'round_over') {
+                    self::openRound($ev, $d['r'] + 1);
+                } elseif (in_array($phase, array('faceoff', 'play', 'steal'), true)) {
+                    self::closeRound($ev, $d['control']);
+                }
+                return array('r' => $d['r']);
+        }
+        throw ServiceError::invalid(array('command' => 'Unknown Feud command'));
+    }
+
+    public static function finish(array &$ev)
+    {
+        $d = &$ev['stage']['data'];
+        $a = $d['families'][0]['score'];
+        $b = $d['families'][1]['score'];
+        $winner = $a === $b ? null : ($a > $b ? 0 : 1);
+        if ($winner !== null) {
+            foreach ($d['families'][$winner]['teams'] as $tid) {
+                Jolly::award($ev['id'], null, $tid, (int) $ev['settings']['points']['feud_win'], 'feud', 'Holiday Feud champions: ' . $d['families'][$winner]['name'], 'feud:' . $d['run'] . ':win:t' . $tid);
+            }
+        }
+        $ev['stage']['phase'] = 'over';
+        $ev['stage']['deadline'] = 0;
+        $d['speaker'] = null;
+        $ev['stage']['results']['feud'] = array('families' => array_map(function ($f) {
+            return array('name' => $f['name'], 'score' => $f['score'], 'teams' => $f['teams']);
+        }, $d['families']), 'winner' => $winner, 'rounds' => $d['rounds']);
+    }
+
+    public static function publicView(array $ev)
+    {
+        $d = $ev['stage']['data'];
+        $board = array();
+        foreach ($d['board'] as $a) {
+            $board[] = $a['revealed'] ? array('text' => $a['text'], 'points' => $a['points'] * $d['mult'], 'by' => $a['by']) : null;
+        }
+        $names = array();
+        foreach (Jolly::players($ev['id']) as $p) {
+            if (in_array((int) $p['id'], array_filter(array_merge($d['reps'], array($d['speaker']))), true)) {
+                $names[(int) $p['id']] = $p['name'];
+            }
+        }
+        $q = $d['r'] >= 0 ? JollyContent::FEUD[$d['order'][$d['r']]][0] : null;
+        return array('families' => $d['families'], 'r' => $d['r'], 'rounds' => count($d['order']), 'question' => $q, 'mult' => $d['mult'],
+            'board' => $board, 'size' => count($d['board']), 'reps' => $d['reps'], 'buzz' => $d['buzz'], 'control' => $d['control'],
+            'speaker' => $d['speaker'], 'names' => $names, 'strikes' => $d['strikes'], 'bank' => $d['bank'], 'last' => $d['last'],
+            'round_winner' => $d['round_winner'], 'history' => $d['rounds'], 'seconds' => $d['seconds'],
+            'note' => 'Answers created for this game: not the result of a real survey');
+    }
+
+    public static function privateView(array $ev, array $player)
+    {
+        $d = $ev['stage']['data'];
+        $family = self::familyOf($d, $player['team_id']);
+        $phase = $ev['stage']['phase'];
+        $mine = null;
+        if ($family !== null && $d['r'] >= 0) {
+            $rows = Database::execute('SELECT val FROM jg_inputs WHERE event_id = ? AND rkey = ? AND player_id = ?', array($ev['id'], 'fr' . $d['r'] . 'f' . $family, $player['id']));
+            $mine = $rows ? $rows[0]['val'] : null;
+        }
+        $rep = $family !== null && ($d['reps'][$family] ?? null) === $player['id'];
+        return array('family' => $family, 'rep' => $rep, 'speaker' => $d['speaker'] === $player['id'],
+            'can_buzz' => $phase === 'faceoff' && $rep && $d['buzz'] === null,
+            'can_answer' => ($phase === 'faceoff' && $rep && $d['buzz'] !== null && $d['buzz']['turn'] === $family) ||
+                (in_array($phase, array('play', 'steal'), true) && $d['speaker'] === $player['id']),
+            'suggestion' => $mine);
+    }
+}

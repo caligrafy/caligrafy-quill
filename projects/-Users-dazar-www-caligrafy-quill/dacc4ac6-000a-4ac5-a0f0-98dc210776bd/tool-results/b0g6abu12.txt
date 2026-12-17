@@ -1,0 +1,537 @@
+     1	# Lesson 05. Rules and changes
+     2	
+     3	**In this lesson** Bookshelf changes. First its table changes. Books get an optional, unique **ISBN**, added with a
+     4	**migration**, because `books` already holds data. Then its catalog changes, through the three capabilities you write
+     5	to change it, `create_book`, `update_book` and `delete_book`. Their rules (a title is required, a year is a number and not in the
+     6	future, the author must exist, two books never share an ISBN) are written once, and `curl` and an AI agent get the same
+     7	refusals with the same messages.
+     8	
+     9	**Before you start.** Lesson 04 is done (tag `lesson-04`). `docker compose exec dev-box php caligrafer.php capabilities`
+    10	lists `get_book`, `list_authors` and `list_books`, and `docker compose ps` shows the 3 containers running.
+    11	
+    12	**Time.** 60 minutes.
+    13	
+    14	---
+    15	
+    16	## New concepts
+    17	
+    18	### Migrations
+    19	
+    20	`create_db.sql` gave the tables their **first version**. A change to a table that already holds data goes in a
+    21	**migration**, which is a file `application/migrations/<number>_<name>.sql` that runs **once** on each database, in
+    22	number order. Three commands manage them:
+    23	
+    24	| Command | What it does |
+    25	|---|---|
+    26	| `php caligrafer.php migrate make <name>` | writes an empty migration, whose number is the date and time (`20261107232442`) |
+    27	| `php caligrafer.php migrate` | runs the migrations that never ran on this database, and records each one in the table `caligrafy_migrations` |
+    28	| `php caligrafer.php migrate status` | shows `ran`, `pending` or `changed` for each file |
+    29	
+    30	Keep three habits. Never edit a migration that ran, and write a new one instead. To undo a change, write a migration
+    31	that undoes it. Keep one change per file, because MySQL applies each `ALTER TABLE` at once. On the server, the deploy
+    32	step runs the pending migrations after `create_db.sql` (lesson 14), so there is nothing to do by hand.
+    33	
+    34	The course gives its migrations fixed numbers, so that your files have the same names as the checkpoints. After
+    35	`migrate make`, you rename the file to the course's number.
+    36	
+    37	### $rules, what a valid input is
+    38	
+    39	Each input gets a list of rules separated by `|`. Caligrafy checks them before `handle()` runs
+    40	([Validation](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation)). These are the rules Bookshelf uses:
+    41	
+    42	| Rule | Meaning | Message when it fails |
+    43	|---|---|---|
+    44	| `required` | present and not empty | `The Title field is required` |
+    45	| `integer` | a whole number | `The Published Year field must be a number without a decimal` |
+    46	| `max_len,200` | at most 200 characters | |
+    47	| `min_numeric,1450` / `max_numeric,current_year` | a number between these values, where `current_year` is this year when the input is checked | `The Published Year field needs to be a numeric value, equal to, or lower than 2026` |
+    48	| `alpha_numeric_dash` | letters, digits, `-` and `_` only | `The Isbn field may only contain letters, numbers, dashes and underscores` |
+    49	| `exists,authors.id` | the value is in that column of that table | `There is no such author` |
+    50	| `unique,books.isbn` | the value is not in that column yet | `This isbn is already used` |
+    51	| `unique,books.isbn,id,id` | the same, except on the row whose `id` is the input `id` (the book being changed) | |
+    52	
+    53	A rule other than `required` is **skipped when the input is empty**, so `'isbn' => 'alpha_numeric_dash|...'` accepts a
+    54	book without an ISBN. `exists` and `unique` ask the database with a bound query, so a check that needs the database is
+    55	still one rule.
+    56	
+    57	**$filters clean first.** Filters change the inputs **before** the rules. `'title' => 'trim'` removes the spaces at
+    58	both ends, so `"  "` becomes `""` and fails `required`.
+    59	
+    60	### Checks in handle()
+    61	
+    62	What a rule cannot say goes in `handle()`, which refuses with a `ServiceError` of the same shape as a rule's message,
+    63	as in `throw ServiceError::invalid(array('title' => 'The Title field is required'));`. `update_book` needs this. Its
+    64	title is optional, because a caller may change only the summary, but a title given empty must be refused.
+    65	
+    66	| Error | Status | When |
+    67	|---|---|---|
+    68	| `ServiceError::invalid(array('field' => 'message'))` | 422 | an input is wrong |
+    69	| `ServiceError::notFound('There is no book #60')` | 404 | the thing does not exist |
+    70	| `ServiceError::forbidden()` | 403 | this caller may not do it |
+    71	| `ServiceError::conflict('...')` | 409 | it clashes with the current state |
+    72	| `ServiceError::unauthenticated()` | 401 | nobody is signed in |
+    73	
+    74	**The order of every call** is the same, whatever the experience:
+    75	1. Find the capability (`not_found`, 404).
+    76	2. Check who calls, which is skipped when `public` (401, 403).
+    77	3. Filter, then check `$rules` (`invalid`, 422, one message per field).
+    78	4. Run `handle()`.
+    79	5. Write the **audit log**, with every refusal and every success that changes data.
+    80	
+    81	**destructive.** `destructive: true` marks a capability that deletes data. AI agents see it and ask the person before
+    82	calling it. Reads are `readOnly`, deletes are `destructive`, create and update are neither.
+    83	
+    84	**public, for now.** The three new capabilities are `public: true`, so you can try them without signing in. Lesson 11
+    85	closes them, and each file says so in a comment.
+    86	
+    87	---
+    88	
+    89	## Steps
+    90	
+    91	Run every command from the `bookshelf` folder.
+    92	
+    93	### Step 1. The migration, an ISBN for every book
+    94	
+    95	```bash
+    96	docker compose exec dev-box php caligrafer.php migrate make add_books_isbn
+    97	```
+    98	Expected, where your number is the date and time of your computer:
+    99	```text
+   100	 application/migrations/20261107232442_add_books_isbn.sql written: add its SQL, then php caligrafer.php migrate
+   101	```
+   102	Rename it to the course's number.
+   103	```bash
+   104	mv application/migrations/*_add_books_isbn.sql application/migrations/20261105000100_add_books_isbn.sql
+   105	```
+   106	Then replace its content.
+   107	
+   108	**File `application/migrations/20261105000100_add_books_isbn.sql`** (a new column and its unique index, in one statement):
+   109	
+   110	```sql
+   111	-- add_books_isbn
+   112	-- Runs once (php caligrafer.php migrate, and at every deploy). Never edit it after it ran: write a new one.
+   113	-- One statement: the column and its unique index are added together, or not at all.
+   114	
+   115	ALTER TABLE books
+   116	    ADD COLUMN isbn VARCHAR(20) NULL AFTER summary,
+   117	    ADD UNIQUE KEY uq_books_isbn (isbn);
+   118	```
+   119	
+   120	- `ADD COLUMN isbn VARCHAR(20) NULL AFTER summary` makes the column optional (`NULL`), so the five books keep working
+   121	  without one.
+   122	- `ADD UNIQUE KEY uq_books_isbn (isbn)` makes MySQL refuse two books with the same ISBN. Many books may still have
+   123	  **no** ISBN (`NULL`), because a unique index allows any number of `NULL`.
+   124	- One `ALTER TABLE` holds both, so either both changes are made, or neither.
+   125	
+   126	Look at the status, then run it:
+   127	```bash
+   128	docker compose exec dev-box php caligrafer.php migrate status
+   129	docker compose exec dev-box php caligrafer.php migrate
+   130	docker compose exec dev-box php caligrafer.php migrate status
+   131	```
+   132	Expected:
+   133	```text
+   134	 pending  20261105000100_add_books_isbn.sql
+   135	
+   136	 OK   20261105000100_add_books_isbn.sql
+   137	
+   138	 1 migration(s) run on caligrafy
+   139	
+   140	 ran      20261105000100_add_books_isbn.sql  (2026-11-07 23:24:42)
+   141	```
+   142	Run `migrate` once more and it prints ` Nothing to migrate: caligrafy is up to date`. A migration runs once.
+   143	
+   144	### Step 2. The model gets the column
+   145	
+   146	The new column reaches the answers only through a property of the model. Replace the content of `Book.php`.
+   147	
+   148	**File `application/models/Bookshelf/Book.php`** (the property `$isbn` added after `$summary`):
+   149	
+   150	```php
+   151	<?php
+   152	
+   153	use Caligrafy\Model;
+   154	
+   155	// One Book = one row of the books table. Book::with('author') adds the row of authors whose id is author_id
+   156	class Book extends Model {
+   157	
+   158	    // one public property per column of the table
+   159	    public $id;
+   160	    public $title;
+   161	    public $published_year;
+   162	    public $summary;
+   163	    public $isbn;
+   164	    public $author_id;
+   165	    public $created_at;
+   166	    public $modified_at;
+   167	}
+   168	```
+   169	
+   170	Check it:
+   171	```bash
+   172	docker compose exec dev-box php caligrafer.php call get_book id=1
+   173	```
+   174	The book now has `"isbn": null`, between `"summary"` and `"author_id"`. Without the property, `isbn` would
+   175	be missing from every answer even though the column exists.
+   176	
+   177	### Step 3. create_book
+   178	
+   179	```bash
+   180	docker compose exec dev-box php caligrafer.php service Bookshelf/CreateBook --scope books:write
+   181	```
+   182	The command prints ` Created application/services/Bookshelf/CreateBook.php: capability 'create_book' (scope books:write)`
+   183	and the `Fill in $rules...` line. There is no `--read-only` this time, because it changes data. Replace the content of
+   184	the file.
+   185	
+   186	**File `application/services/Bookshelf/CreateBook.php`** (the rules of a valid book, in one place):
+   187	
+   188	```php
+   189	<?php
+   190	
+   191	use Caligrafy\Capability;
+   192	use Caligrafy\Context;
+   193	use Caligrafy\Service;
+   194	
+   195	// create_book: adds a book, with the same rules whoever calls it
+   196	#[Capability(
+   197	    name: 'create_book',
+   198	    description: 'Adds a book to the Bookshelf catalog and returns it with its id and its author. The author must already exist: use list_authors to find author_id. The ISBN is optional and unique.',
+   199	    scope: 'books:write',
+   200	    public: true   // for now: lesson 11 closes it
+   201	)]
+   202	class CreateBook extends Service
+   203	{
+   204	    public $rules = array(
+   205	        'title' => 'required|max_len,200',
+   206	        'published_year' => 'required|integer|min_numeric,1450|max_numeric,current_year',
+   207	        'summary' => 'max_len,2000',
+   208	        'isbn' => 'alpha_numeric_dash|max_len,20|unique,books.isbn',
+   209	        'author_id' => 'required|integer|exists,authors.id'
+   210	    );
+   211	    public $filters = array('title' => 'trim', 'summary' => 'trim', 'isbn' => 'trim');
+   212	    public $descriptions = array(
+   213	        'title' => 'The title of the book',
+   214	        'published_year' => 'The year it was first published, for example 1969 (not after this year)',
+   215	        'summary' => 'Optional: one or two sentences about the book',
+   216	        'isbn' => 'Optional: its ISBN, digits and dashes, for example 978-0-441-47812-5; two books never share one',
+   217	        'author_id' => 'The id of its author (list_authors)'
+   218	    );
+   219	
+   220	    public function handle(array $input, Context $context)
+   221	    {
+   222	        // an empty ISBN is no ISBN: NULL, which the unique index allows on many books
+   223	        $input['isbn'] = ($input['isbn'] ?? '') === '' ? null : $input['isbn'];
+   224	        $id = Book::insert($input);   // one INSERT, every value bound; returns the id of the new book
+   225	        return Book::with('author')->find($id);
+   226	    }
+   227	}
+   228	```
+   229	
+   230	- `summary` and `isbn` have no `required`, so they are optional.
+   231	- `exists,authors.id` and `unique,books.isbn` ask the database, so `handle()` needs no code for them.
+   232	- An empty ISBN becomes `NULL`, because two books without an ISBN must not clash on the unique index.
+   233	- `Book::insert($input)` writes one `INSERT` with every value bound, and returns the id of the new row. `$input` holds
+   234	  only the inputs of `$rules`, so a caller cannot fill another column. `Book::with('author')->find($id)` reads the new
+   235	  book back, with its author and the dates MySQL filled in.
+   236	
+   237	### Step 4. update_book and delete_book
+   238	
+   239	```bash
+   240	docker compose exec dev-box php caligrafer.php service Bookshelf/UpdateBook --scope books:write
+   241	docker compose exec dev-box php caligrafer.php service Bookshelf/DeleteBook --scope books:write
+   242	```
+   243	
+   244	**File `application/services/Bookshelf/UpdateBook.php`** (changes only the inputs that are given):
+   245	
+   246	```php
+   247	<?php
+   248	
+   249	use Caligrafy\Capability;
+   250	use Caligrafy\Context;
+   251	use Caligrafy\Service;
+   252	use Caligrafy\ServiceError;
+   253	
+   254	// update_book: changes only the inputs that are given
+   255	#[Capability(
+   256	    name: 'update_book',
+   257	    description: 'Changes the title, year, summary, ISBN or author of a book of the catalog, by its id. Only the inputs given are changed. Returns the book with its author.',
+   258	    scope: 'books:write',
+   259	    public: true   // for now: lesson 11 closes it
+   260	)]
+   261	class UpdateBook extends Service
+   262	{
+   263	    public $rules = array(
+   264	        'id' => 'required|integer',
+   265	        'title' => 'max_len,200',
+   266	        'published_year' => 'integer|min_numeric,1450|max_numeric,current_year',
+   267	        'summary' => 'max_len,2000',
+   268	        'isbn' => 'alpha_numeric_dash|max_len,20|unique,books.isbn,id,id',   // unique, except on this book itself
+   269	        'author_id' => 'integer|exists,authors.id'
+   270	    );
+   271	    public $filters = array('title' => 'trim', 'summary' => 'trim', 'isbn' => 'trim');
+   272	    public $descriptions = array(
+   273	        'id' => 'The id of the book to change',
+   274	        'title' => 'A new title',
+   275	        'published_year' => 'A new year of publication',
+   276	        'summary' => 'A new summary',
+   277	        'isbn' => 'A new ISBN (empty removes it)',
+   278	        'author_id' => 'The id of a new author (list_authors)'
+   279	    );
+   280	
+   281	    public function handle(array $input, Context $context)
+   282	    {
+   283	        if (!Book::find($input['id'])) {
+   284	            throw ServiceError::notFound("There is no book #{$input['id']}");
+   285	        }
+   286	        // keep only the inputs that were given: a missing input never erases a column
+   287	        $changes = array();
+   288	        foreach (array('title', 'published_year', 'summary', 'isbn', 'author_id') as $field) {
+   289	            if (isset($input[$field])) {
+   290	                $changes[$field] = $input[$field];
+   291	            }
+   292	        }
+   293	        // a book always has a title, a year and an author: given empty, they are refused like a missing required input
+   294	        $errors = array();
+   295	        foreach (array('title' => 'Title', 'published_year' => 'Published Year', 'author_id' => 'Author Id') as $field => $label) {
+   296	            if (($changes[$field] ?? null) === '') {
+   297	                $errors[$field] = "The $label field is required";
+   298	            }
+   299	        }
+   300	        if ($errors) {
+   301	            throw ServiceError::invalid($errors);
+   302	        }
+   303	        if (($changes['isbn'] ?? null) === '') {
+   304	            $changes['isbn'] = null;
+   305	        }
+   306	        if ($changes) {
+   307	            Book::where('id', $input['id'])->update($changes);   // only this book: an update needs a where
+   308	        }
+   309	        return Book::with('author')->find($input['id']);
+   310	    }
+   311	}
+   312	```
+   313	
+   314	- Only `id` is `required`, so a caller may change just the summary.
+   315	- `unique,books.isbn,id,id` means the ISBN must not be used by **another** book, and the book keeps its own.
+   316	- `$changes` keeps only the inputs that were sent, so a missing input never erases a column. A title, year or author
+   317	  sent empty is refused with the message of `required`. (A web form sends every field, empty or not, as lesson 06
+   318	  shows.)
+   319	- `Book::where('id', $input['id'])->update($changes)` changes that one book. A builder's `update()` (and `delete()`)
+   320	  refuses to run without a `where`, so a forgotten condition never changes the whole table.
+   321	
+   322	**File `application/services/Bookshelf/DeleteBook.php`** (destructive, so AI agents ask before calling it):
+   323	
+   324	```php
+   325	<?php
+   326	
+   327	use Caligrafy\Capability;
+   328	use Caligrafy\Context;
+   329	use Caligrafy\Service;
+   330	use Caligrafy\ServiceError;
+   331	
+   332	// delete_book: destructive, so AI agents ask before calling it
+   333	#[Capability(
+   334	    name: 'delete_book',
+   335	    description: 'Deletes a book of the catalog, by its id. This cannot be undone.',
+   336	    scope: 'books:write',
+   337	    destructive: true,
+   338	    public: true   // for now: lesson 11 closes it
+   339	)]
+   340	class DeleteBook extends Service
+   341	{
+   342	    public $rules = array('id' => 'required|integer');
+   343	    public $descriptions = array('id' => 'The id of the book to delete');
+   344	
+   345	    public function handle(array $input, Context $context)
+   346	    {
+   347	        // delete() returns how many rows it deleted: 0 when there is no such book
+   348	        if (!Book::where('id', $input['id'])->delete()) {
+   349	            throw ServiceError::notFound("There is no book #{$input['id']}");
+   350	        }
+   351	        return array('deleted' => (int) $input['id']);
+   352	    }
+   353	}
+   354	```
+   355	
+   356	- `delete()` returns how many rows it deleted. `0` means there was no such book, so one query both checks and deletes.
+   357	
+   358	Check the list of capabilities:
+   359	```bash
+   360	docker compose exec dev-box php caligrafer.php capabilities
+   361	```
+   362	It prints 21 lines, and your six are among them. The third column is the kind, `read`, `writes` or `destroys`:
+   363	```text
+   364	 create_book                  public         writes    Adds a book to the Bookshelf catalog and returns it with its id and its author. The author must already exist: use list_authors to find author_id. The ISBN is optional and unique.
+   365	 delete_book                  public         destroys  Deletes a book of the catalog, by its id. This cannot be undone.
+   366	 get_book                     public         read      Returns one book of the catalog with its author (id, name, bio), by the id of the book.
+   367	 list_authors                 public         read      Lists the authors of the Bookshelf catalog, sorted by name: id, name and bio.
+   368	 list_books                   public         read      Lists the books of the Bookshelf catalog, sorted by title, 20 per page, each with its author (id, name, bio). Give author_id to list only the books of one author, and page for the next pages. Returns data (the books), total, page, per_page and pages.
+   369	 update_book                  public         writes    Changes the title, year, summary, ISBN or author of a book of the catalog, by its id. Only the inputs given are changed. Returns the book with its author.
+   370	```
+   371	
+   372	### Step 5. Add a book, then break the rules
+   373	
+   374	Every call below is `POST /capabilities/<name>` with a JSON body, as in lesson 04.
+   375	
+   376	Start with a valid book:
+   377	```bash
+   378	curl -s -X POST -H "Accept: application/json" -H "Content-Type: application/json" -d '{"title": "The Dispossessed", "published_year": 1974, "isbn": "978-0-06-051275-0", "author_id": 1}' -w ' [%{http_code}]\n' http://localhost:8080/capabilities/create_book
+   379	```
+   380	Expected:
+   381	```text
+   382	{"data":{"id":6,"title":"The Dispossessed","published_year":1974,"summary":null,"isbn":"978-0-06-051275-0","author_id":1,"created_at":"2026-11-07 23:24:52","modified_at":"2026-11-07 23:24:52","author":{"id":1,"name":"Ursula K. Le Guin","bio":"American author of science fiction and fantasy, known for the Earthsea books.","created_at":"2026-11-07 23:24:20","modified_at":"2026-11-07 23:24:20"}}} [201]
+   383	```
+   384	**201** means "created". This generic endpoint answers 201 for every successful call of a capability that changes
+   385	data, because the call is a POST. The REST routes of lesson 07 give each action its own status.
+   386	
+   387	Now change only the `-d` part of the same command:
+   388	
+   389	| `-d` | Answer | Status |
+   390	|---|---|---|
+   391	| `'{"title": "", "published_year": "soon", "author_id": 9}'` | `{"error":{"code":"invalid","message":"Some of the inputs are invalid","fields":{"title":"The Title field is required","published_year":"The Published Year field must be a number without a decimal","author_id":"There is no such author"}}}` | 422 |
+   392	| `'{"title": "Tomorrow", "published_year": 2099, "author_id": 1}'` | `{"error":{"code":"invalid","message":"Some of the inputs are invalid","fields":{"published_year":"The Published Year field needs to be a numeric value, equal to, or lower than 2026"}}}` | 422 |
+   393	| `'{"title": "A copy", "published_year": 1974, "isbn": "978-0-06-051275-0", "author_id": 1}'` | `{"error":{"code":"invalid","message":"Some of the inputs are invalid","fields":{"isbn":"This isbn is already used"}}}` | 422 |
+   394	
+   395	Every rule that fails gets its message, in one answer, so a caller can fix every field at once.
+   396	
+   397	### Step 6. Change and delete
+   398	
+   399	Use the id that `create_book` returned, which is 6 if you followed every step:
+   400	```bash
+   401	curl -s -X POST -H "Accept: application/json" -H "Content-Type: application/json" -d '{"id": 6, "summary": "An anarchist physicist crosses to the twin world."}' -w ' [%{http_code}]\n' http://localhost:8080/capabilities/update_book
+   402	```
+   403	You get the book with its new summary, and its title, year and ISBN unchanged,
+   404	`{"data":{"id":6,"title":"The Dispossessed","published_year":1974,"summary":"An anarchist physicist crosses to the twin world.","isbn":"978-0-06-051275-0",...}} [201]`.
+   405	
+   406	Now change only the `-d` part:
+   407	
+   408	| `-d` | Answer | Status |
+   409	|---|---|---|
+   410	| `'{"id": 6, "isbn": "978-0-06-051275-0"}'` | the book, unchanged, because its own ISBN is allowed | 201 |
+   411	| `'{"id": 1, "isbn": "978-0-06-051275-0"}'` | `"fields":{"isbn":"This isbn is already used"}` | 422 |
+   412	| `'{"id": 6, "title": ""}'` | `"fields":{"title":"The Title field is required"}` | 422 |
+   413	| `'{"id": 60, "title": "x"}'` | `{"error":{"code":"not_found","message":"There is no book #60"}}` | 404 |
+   414	
+   415	Delete the book:
+   416	```bash
+   417	curl -s -X POST -H "Accept: application/json" -H "Content-Type: application/json" -d '{"id": 6}' -w ' [%{http_code}]\n' http://localhost:8080/capabilities/delete_book
+   418	```
+   419	It answers `{"data":{"deleted":6}} [201]`. Run the same command again and it answers
+   420	`{"error":{"code":"not_found","message":"There is no book #6"}} [404]`. Lesson 06 adds The Dispossessed back, from a
+   421	web page.
+   422	
+   423	> **If it doesn't work**
+   424	>
+   425	> | What you see | Cause | Fix |
+   426	> |---|---|---|
+   427	> | Every input is reported as missing, or curl waits for more input (`>`) | The JSON of `-d '...'` is broken, because a quote is missing or copying changed `'` into `’` | Press Ctrl+C, then copy the whole command again |
+   428	> | `The Published Year field is required` although you sent it | The input name is wrong (`year`, `publishedYear`) | Use the names of `$rules`, such as `published_year` and `author_id` |
+   429	> | `The rule exists needs a table and a column: exists,authors.id (not 'exists,authors')` (500) | The rule is written `exists,authors` | Write `exists,authors.id` |
+   430	> | `"isbn"` is missing from the answers | The property `$isbn` is missing from `Book.php` | Step 2 |
+   431	> | A database error that names `isbn` | The migration did not run | `migrate status`, then `migrate` |
+   432	> | `capabilities` shows `writes` for delete_book | `destructive: true` is missing | Add it to the `#[Capability(` block |
+   433	
+   434	### Step 7. The same rules for an AI agent
+   435	
+   436	Send the agent's version of the first wrong book over MCP. The token is in `$TOKEN`, and in a new terminal window you
+   437	run `read -rs TOKEN` again.
+   438	```bash
+   439	curl -s -X POST -H "Content-Type: application/json" -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_book","arguments":{"title": "", "published_year": "soon", "author_id": 9}}}' http://localhost:8080/mcp
+   440	```
+   441	You get a tool error with the same three messages:
+   442	```text
+   443	{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"invalid\",\"message\":\"Some of the inputs are invalid\",\"fields\":{\"title\":\"The Title field is required\",\"published_year\":\"The Published Year field must be a number without a decimal\",\"author_id\":\"There is no such author\"}}}"}],"isError":true}}
+   444	```
+   445	An agent that gets this error reads the field messages and corrects its call by itself. In Claude Code, ask
+   446	`Delete the book Kindred.`. Because `delete_book` is destructive, Claude asks you to confirm first. Say **no**, because
+   447	Kindred is used in the next lessons.
+   448	
+   449	Then look at the audit log:
+   450	```bash
+   451	docker compose exec dev-box php caligrafer.php audit --limit 5
+   452	```
+   453	Expected, where your times differ:
+   454	```text
+   455	 2026-11-07 23:24:52  mcp   token  1            create_book                  invalid  Some of the inputs are invalid
+   456	 2026-11-07 23:24:52  rest  guest  -            delete_book                  not_found  There is no book #6
+   457	 2026-11-07 23:24:52  rest  guest  -            delete_book                  ok
+   458	 2026-11-07 23:24:52  rest  guest  -            update_book                  not_found  There is no book #60
+   459	 2026-11-07 23:24:52  rest  guest  -            update_book                  invalid  Some of the inputs are invalid
+   460	```
+   461	`POST /capabilities/<name>` is the `rest` experience. The reads of lesson 04 are not there, because reads are logged
+   462	only when they are refused.
+   463	
+   464	---
+   465	
+   466	## Check
+   467	
+   468	- [ ] `migrate status` shows `ran` for `20261105000100_add_books_isbn.sql`, and `get_book` answers with `"isbn"`.
+   469	- [ ] The four files of steps 2 to 4 are identical to the File blocks.
+   470	- [ ] `capabilities` lists 44 capabilities, where `create_book` and `update_book` are `writes` and `delete_book` is `destroys`.
+   471	- [ ] The calls of steps 5 and 6 give the answers of the tables (use your ids).
+   472	- [ ] The agent's wrong book gets the same three messages as `curl`.
+   473	
+   474	## With Claude
+   475	
+   476	The plugin command `/caligrafy-quill:db` runs migrations, and `/caligrafy-quill:new-capability` writes capabilities.
+   477	Ask Claude for each in turn:
+   478	```text
+   479	Add an optional ISBN to books with a migration: php caligrafer.php migrate make add_books_isbn, rename the file to
+   480	application/migrations/20261105000100_add_books_isbn.sql, one ALTER TABLE that adds isbn VARCHAR(20) NULL after summary
+   481	and the unique key uq_books_isbn; run it with /caligrafy-quill:db; add public $isbn to the Book model.
+   482	```
+   483	```text
+   484	/caligrafy-quill:new-capability create_book books:write
+   485	In application/services/Bookshelf/CreateBook.php, public: true with the comment "// for now: lesson 11 closes it".
+   486	Rules: title required|max_len,200; published_year required|integer|min_numeric,1450|max_numeric,current_year; summary
+   487	max_len,2000; isbn alpha_numeric_dash|max_len,20|unique,books.isbn; author_id required|integer|exists,authors.id.
+   488	Trim title, summary and isbn. An empty isbn is stored as NULL. Insert with Book::insert($input) and return
+   489	Book::with('author')->find($id). No routes, no tests, no reviewer.
+   490	```
+   491	Then the same for `update_book` (only `id` required, `unique,books.isbn,id,id`, empty title, year or author refused
+   492	with the message `The Title field is required` (`Published Year`, `Author Id`), only the given inputs changed with
+   493	`Book::where('id', ...)->update(...)`) and `delete_book` (`destructive: true`, `Book::where('id', ...)->delete()`, returns
+   494	`['deleted' => (int) $input['id']]`, 404 `There is no book #<id>` when it deleted nothing), each ending with "No routes, no tests, no
+   495	reviewer."
+   496	
+   497	**Check** before you accept:
+   498	- [ ] The migration file has the course's name and was not edited after it ran, and `create_db.sql` is unchanged.
+   499	- [ ] The rules are in `$rules` (`exists`, `unique`, `current_year`), not hand-written queries in `handle()`.
+   500	- [ ] In `update_book` only `id` is `required`, and a call that only changes the summary works.
+   501	- [ ] Only `delete_book` has `destructive: true`, and none of the three has `readOnly: true`.
+   502	- [ ] There is no SQL string and no `echo`, and the calls of steps 5 and 6 give the answers of the tables.
+   503	
+   504	---
+   505	
+   506	## Checkpoint
+   507	
+   508	```bash
+   509	git add -A
+   510	git commit -m "Lesson 05: the ISBN migration, create_book, update_book and delete_book"
+   511	git tag lesson-05
+   512	```
+   513	Reference: [`checkpoints/lesson-05`](https://github.com/caligrafy/caligrafy-quill-course/tree/main/checkpoints/lesson-05).
+   514	
+   515	## Exercise
+   516	
+   517	Kindred has an ISBN, `978-0-8070-8305-5`. Give it to book 3 with a migration (data can change in a migration too), so
+   518	that every copy of Bookshelf gets it.
+   519	
+   520	<details><summary>Show the solution</summary>
+   521	
+   522	```bash
+   523	docker compose exec dev-box php caligrafer.php migrate make set_kindred_isbn
+   524	```
+   525	Write this in the file it created:
+   526	```sql
+   527	-- set_kindred_isbn
+   528	UPDATE books SET isbn = '978-0-8070-8305-5' WHERE id = 3 AND isbn IS NULL;
+   529	```
+   530	Then `docker compose exec dev-box php caligrafer.php migrate` prints ` OK   <number>_set_kindred_isbn.sql` and
+   531	` 1 migration(s) run on caligrafy`, and `call get_book id=3` shows `"isbn": "978-0-8070-8305-5"`. `AND isbn IS NULL`
+   532	keeps an ISBN someone already set. The checkpoint does not have this migration, so if you keep it, the next lessons
+   533	show Kindred with its ISBN.
+   534	</details>
+   535	
+   536	---
+   537	**Previous.** [Lesson 04. Your first capabilities](04-Your-First-Capabilities) · **Next.** [Lesson 06. Web pages](06-Web-Pages)

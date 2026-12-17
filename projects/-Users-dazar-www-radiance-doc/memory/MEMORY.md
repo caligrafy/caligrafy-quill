@@ -1,0 +1,1 @@
+- [Radiance 4 docs project](radiance4-docs-project.md) — goal, sources, read planning/context.md first

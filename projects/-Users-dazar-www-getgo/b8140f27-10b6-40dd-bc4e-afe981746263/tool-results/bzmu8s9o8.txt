@@ -1,0 +1,889 @@
+=== application/services/Jobs/AdvanceTransfers.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	
+     8	// Every minute (application/config/schedule.php): moves forward every transfer whose time has come, also those
+     9	// nobody is watching (scheduled sends, slow bank transfers, retries, fallbacks, expired cash codes).
+    10	#[Capability(
+    11	    name: 'advance_transfers',
+    12	    description: 'Scheduled job: asks the payment networks about every transfer whose time has come and moves it forward.',
+    13	    scope: 'jobs:run',
+    14	    mcp: false
+    15	)]
+    16	class AdvanceTransfers extends Service
+    17	{
+    18	    public $rules = array();
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        if (!in_array($context->actorType(), array('schedule', 'cli'), true)) {
+    23	            throw ServiceError::forbidden('Only the scheduler runs this');
+    24	        }
+    25	        $moved = array();
+    26	        foreach (Tracker::due() as $id) {
+    27	            $before = Tracker::advance((int) $id);
+    28	            $moved[$before['status']] = ($moved[$before['status']] ?? 0) + 1;
+    29	        }
+    30	        return array('checked' => array_sum($moved), 'now' => $moved);
+    31	    }
+    32	}
+=== application/services/Jobs/ReceiveProviderEvent.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	// POST /webhooks/payments: where a real payment provider reports a payout's status (Route::webhook, signed with
+    10	// PROVIDER_WEBHOOK_SECRET). The simulated provider is polled instead, through the same Tracker::apply().
+    11	#[Capability(
+    12	    name: 'receive_provider_event',
+    13	    description: 'Webhook: a payment provider reports that a payout is processing, delivered or failed.',
+    14	    scope: 'webhooks:write',
+    15	    mcp: false
+    16	)]
+    17	class ReceiveProviderEvent extends Service
+    18	{
+    19	    public $rules = array('event' => 'required');
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        if ($context->actorType() !== 'webhook') {
+    24	            throw ServiceError::forbidden('Only the webhook calls this');
+    25	        }
+    26	        $event = $input['event'];
+    27	        $ref = is_array($event) ? (string) ($event['provider_ref'] ?? '') : '';
+    28	        $status = is_array($event) ? (string) ($event['status'] ?? '') : '';
+    29	        if ($ref === '' || !in_array($status, array('processing', 'delivered', 'failed'), true)) {
+    30	            throw ServiceError::invalid(array('event' => 'Needs provider_ref and a status: processing, delivered or failed'));
+    31	        }
+    32	        $events = array();
+    33	        $applied = Database::transaction(function () use ($ref, $status, $event, &$events) {
+    34	            $rows = Database::execute("SELECT * FROM transfers WHERE provider_ref = ? AND status IN ('processing', 'retrying') FOR UPDATE", array($ref));
+    35	            if (!$rows) {
+    36	                return false;   // unknown or already settled: answered 200 so the provider stops retrying
+    37	            }
+    38	            $events = Tracker::apply($rows[0], array('status' => $status, 'message' => mb_substr((string) ($event['message'] ?? 'Reported by the provider'), 0, 200)));
+    39	            return true;
+    40	        });
+    41	        foreach ($events as $e) {
+    42	            Tracker::notify($e[0], $e[1], $e[2]);
+    43	        }
+    44	        return array('applied' => $applied);
+    45	    }
+    46	}
+=== application/services/Jobs/SimulateCashFeed.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	// Every 10 minutes: the simulated feed of the ATM and agent networks. Cash drains as people withdraw, machines get
+    10	// refilled, run low or empty, queues grow and shrink: the cash planner always reads a living picture.
+    11	#[Capability(
+    12	    name: 'simulate_cash_feed',
+    13	    description: 'Scheduled job: updates the simulated cash levels, queues and status of the partner ATMs and agents.',
+    14	    scope: 'jobs:run',
+    15	    mcp: false
+    16	)]
+    17	class SimulateCashFeed extends Service
+    18	{
+    19	    public $rules = array();
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        if (!in_array($context->actorType(), array('schedule', 'cli'), true)) {
+    24	            throw ServiceError::forbidden('Only the scheduler runs this');
+    25	        }
+    26	        $now = GetGo::stamp(GetGo::now());
+    27	        $changed = 0;
+    28	        foreach (Database::table('cash_points')->get() as $p) {
+    29	            $usd = (float) $p['usd_cash'];
+    30	            $refill = $p['kind'] === 'atm' ? 20000 : 30000;
+    31	            if ($usd < 500 && random_int(1, 4) === 1) {
+    32	                $usd = $refill;                                     // a refill truck came
+    33	            } else {
+    34	                $usd = max(0, $usd - random_int(0, $p['kind'] === 'atm' ? 1800 : 2500)); // people withdrew
+    35	            }
+    36	            $status = $p['status'] === 'offline' ? (random_int(1, 3) === 1 ? 'online' : 'offline') : 'online';
+    37	            if ($status === 'online' && random_int(1, 40) === 1) {
+    38	                $status = 'offline';
+    39	            }
+    40	            if ($status === 'online') {
+    41	                $status = $usd < 20 ? 'empty' : ($usd < 3000 ? 'low' : 'online');
+    42	            }
+    43	            Database::table('cash_points')->where('id', $p['id'])->update(array(
+    44	                'usd_cash' => $usd,
+    45	                'status' => $status,
+    46	                'wait_minutes' => max(0, (int) $p['wait_minutes'] + random_int(-3, 3)),
+    47	                'cash_updated_at' => $now,
+    48	            ));
+    49	            $changed++;
+    50	        }
+    51	        return array('updated' => $changed);
+    52	    }
+    53	}
+=== application/services/Cash/CheckAtmSession.php
+     1	<?php
+     2	
+     3	use Caligrafy\Cache;
+     4	use Caligrafy\Capability;
+     5	use Caligrafy\Context;
+     6	use Caligrafy\Database;
+     7	use Caligrafy\Service;
+     8	use Caligrafy\ServiceError;
+     9	
+    10	#[Capability(
+    11	    name: 'check_atm_session',
+    12	    description: 'The ATM side of scan-to-withdraw (simulated): whether the person confirmed on their phone. When they did, the ATM dispenses the cash and the transfer is completed.',
+    13	    scope: 'cash:write',
+    14	    public: true,
+    15	    mcp: false
+    16	)]
+    17	class CheckAtmSession extends Service
+    18	{
+    19	    public $rules = array('session' => 'required|alpha_numeric|exact_len,32');
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        $key = 'atm-session-' . $input['session'];
+    24	        $s = Cache::get($key);
+    25	        if (!$s) {
+    26	            return array('status' => 'expired');
+    27	        }
+    28	        if ($s['status'] !== 'confirmed') {
+    29	            return array('status' => $s['status']);
+    30	        }
+    31	        $t = Database::table('transfers')->find($s['transfer_id']);
+    32	        if (!$t || $t['status'] !== 'ready') {
+    33	            return array('status' => 'waiting');
+    34	        }
+    35	        $done = Database::transaction(function () use ($t, $s) {
+    36	            $point = Database::table('cash_points')->find($s['cash_point_id']);
+    37	            if ((float) $point['usd_cash'] < (float) $t['net']) {
+    38	                throw ServiceError::conflict('This ATM ran out of cash: the code still works at another partner ATM.');
+    39	            }
+    40	            Database::table('cash_points')->where('id', $point['id'])->decrement('usd_cash', (float) $t['net'], array('cash_updated_at' => GetGo::stamp(GetGo::now())));
+    41	            Tracker::change($t, 'completed', 'Cash collected at ' . $point['name'] . ' (scan to withdraw)', array('completed_at' => GetGo::stamp(GetGo::now())));
+    42	            return $point;
+    43	        });
+    44	        Cache::put($key, array('status' => 'done') + $s, 60);
+    45	        Tracker::notify($t, 'Cash collected', GetGo::usd($t['net']) . ' was collected at ' . $done['name'] . '.');
+    46	        return array('status' => 'dispensed', 'simulated' => true, 'dispensed' => GetGo::usd($t['net']), 'amount' => (float) $t['net'],
+    47	            'message' => 'This was a simulation: no real money moved.');
+    48	    }
+    49	}
+=== application/services/Cash/ListCashPoints.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'list_cash_points',
+    10	    description: 'Partner ATMs and cash agents in Lebanon, nearest first, with live (simulated) cash: whether each holds US dollars or Lebanese pounds right now, its limit per withdrawal, whether it is open, the usual wait, and when the cash level was last updated. Anyone can see it.',
+    11	    scope: 'cash:read',
+    12	    readOnly: true,
+    13	    public: true
+    14	)]
+    15	class ListCashPoints extends Service
+    16	{
+    17	    public $rules = array('area' => 'max_len,80', 'lat' => 'numeric', 'lng' => 'numeric', 'kind' => 'contains_list,all;atm;agent');
+    18	    public $filters = array('area' => 'trim');
+    19	    public $descriptions = array('area' => 'A neighborhood to look around (Hamra by default)', 'lat' => 'Latitude of where you are', 'lng' => 'Longitude of where you are', 'kind' => 'all (default), atm or agent');
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        if (isset($input['lat'], $input['lng']) && $input['lat'] !== '' && $input['lng'] !== '') {
+    24	            $lat = (float) $input['lat'];
+    25	            $lng = (float) $input['lng'];
+    26	        } else {
+    27	            $row = Database::execute('SELECT AVG(lat) AS lat, AVG(lng) AS lng FROM cash_points WHERE area = ?', array($input['area'] ?? '' ?: 'Hamra'));
+    28	            $lat = (float) ($row[0]['lat'] ?? 33.8963) ?: 33.8963;
+    29	            $lng = (float) ($row[0]['lng'] ?? 35.4827) ?: 35.4827;
+    30	        }
+    31	        $query = Database::table('cash_points')->where('country', 'LB');
+    32	        if (in_array($input['kind'] ?? 'all', array('atm', 'agent'), true)) {
+    33	            $query->where('kind', $input['kind']);
+    34	        }
+    35	        $now = GetGo::now();
+    36	        $rate = GetGo::lbpRate();
+    37	        $points = array();
+    38	        foreach ($query->get() as $p) {
+    39	            $km = GetGo::km($lat, $lng, (float) $p['lat'], (float) $p['lng']);
+    40	            $open = GetGo::isOpen($p['hours'], $now) && $p['status'] !== 'offline';
+    41	            $points[] = array(
+    42	                'id' => (int) $p['id'],
+    43	                'kind' => $p['kind'],
+    44	                'name' => $p['name'],
+    45	                'area' => $p['area'],
+    46	                'address' => $p['address'],
+    47	                'lat' => (float) $p['lat'],
+    48	                'lng' => (float) $p['lng'],
+    49	                'distance_km' => round($km, 1),
+    50	                'travel_minutes' => $km <= 3 ? max(2, (int) round($km / 4.5 * 60)) : (int) round($km * 3 + 5),
+    51	                'travel_mode' => $km <= 3 ? 'walk' : 'drive',
+    52	                'open_now' => $open,
+    53	                'opens' => $open ? '' : ($p['status'] === 'offline' ? 'Offline' : 'Opens ' . GetGo::clock(GetGo::nextOpen($p['hours'], $now), 'Asia/Beirut')),
+    54	                'status' => $p['status'],
+    55	                'has_usd' => (float) $p['usd_cash'] >= 20,
+    56	                'has_lbp' => (float) $p['lbp_cash'] >= 20 * $rate,
+    57	                'usd_available' => min((float) $p['usd_cash'], (float) $p['cap_usd']),
+    58	                'limit_usd' => (float) $p['cap_usd'],
+    59	                'wait_minutes' => (int) $p['wait_minutes'],
+    60	                'reliability' => (float) $p['reliability'],
+    61	                'cash_updated_at' => $p['cash_updated_at'],
+    62	                'cash_updated_minutes' => (int) floor(($now->getTimestamp() - (new DateTimeImmutable($p['cash_updated_at']))->getTimestamp()) / 60),
+    63	            );
+    64	        }
+    65	        usort($points, function ($a, $b) { return $a['distance_km'] <=> $b['distance_km']; });
+    66	        return array('simulated' => true, 'from' => array('lat' => $lat, 'lng' => $lng), 'points' => $points);
+    67	    }
+    68	}
+=== application/services/Cash/OpenAtmSession.php
+     1	<?php
+     2	
+     3	use Caligrafy\Cache;
+     4	use Caligrafy\Capability;
+     5	use Caligrafy\Context;
+     6	use Caligrafy\Database;
+     7	use Caligrafy\Service;
+     8	use Caligrafy\ServiceError;
+     9	
+    10	// Scan to withdraw: the ATM screen shows a QR code that opens /atm/scan?s=<session> on the person's phone.
+    11	#[Capability(
+    12	    name: 'open_atm_session',
+    13	    description: 'The ATM side of scan-to-withdraw (simulated): starts a 5-minute session for a partner ATM and answers its secret, which the ATM shows as a QR code.',
+    14	    scope: 'cash:write',
+    15	    public: true,
+    16	    mcp: false
+    17	)]
+    18	class OpenAtmSession extends Service
+    19	{
+    20	    const SECONDS = 300;
+    21	
+    22	    public $rules = array('cash_point_id' => 'required|integer');
+    23	    public $descriptions = array('cash_point_id' => 'The ATM');
+    24	
+    25	    public function handle(array $input, Context $context)
+    26	    {
+    27	        $point = Database::table('cash_points')->where(array('id' => (int) $input['cash_point_id'], 'kind' => 'atm'))->first();
+    28	        if (!$point) {
+    29	            throw ServiceError::notFound('No partner ATM #' . (int) $input['cash_point_id']);
+    30	        }
+    31	        if (in_array($point['status'], array('offline', 'empty'), true)) {
+    32	            throw ServiceError::conflict('This ATM is ' . ($point['status'] === 'empty' ? 'out of cash' : 'offline') . ' right now.');
+    33	        }
+    34	        $session = bin2hex(random_bytes(16));
+    35	        Cache::put('atm-session-' . $session, array('cash_point_id' => (int) $point['id'], 'status' => 'waiting', 'transfer_id' => null), self::SECONDS);
+    36	        return array('session' => $session, 'expires_in' => self::SECONDS, 'atm' => array('id' => (int) $point['id'], 'name' => $point['name']));
+    37	    }
+    38	}
+=== application/services/Cash/RedeemCashCode.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	use Caligrafy\Throttle;
+     8	
+     9	// The ATM or the agent's counter pays out a ready code. It is the machine's capability: nobody is signed in at an ATM.
+    10	#[Capability(
+    11	    name: 'redeem_cash_code',
+    12	    description: 'The cash point side (simulated): an ATM pays out a ready cardless code with its 4-digit PIN; an agent\'s counter pays a 6-digit pickup code to the person named on it. Three wrong PINs lock the code and give the money back to its owner.',
+    13	    scope: 'cash:write',
+    14	    public: true,
+    15	    mcp: false
+    16	)]
+    17	class RedeemCashCode extends Service
+    18	{
+    19	    public $rules = array('cash_point_id' => 'required|integer', 'code' => 'required|numeric|min_len,6|max_len,8', 'pin' => 'numeric|exact_len,4', 'name' => 'max_len,120');
+    20	    public $filters = array('code' => 'trim', 'pin' => 'trim', 'name' => 'trim');
+    21	    public $descriptions = array('cash_point_id' => 'The ATM or agent', 'code' => 'The pickup code', 'pin' => 'The 4-digit PIN (ATM codes)', 'name' => 'The name on the ID of the person collecting (agent codes)');
+    22	
+    23	    public function handle(array $input, Context $context)
+    24	    {
+    25	        $throttle = new Throttle(10, 600);
+    26	        $key = Throttle::key('redeem', '', 'point-' . (int) $input['cash_point_id']);
+    27	        if ($throttle->locked($key)) {
+    28	            throw ServiceError::conflict('Too many tries at this machine: wait 10 minutes.');
+    29	        }
+    30	        try {
+    31	            return Tracker::redeem((int) $input['cash_point_id'], $input['code'], $input['pin'] ?? '', $input['name'] ?? '');
+    32	        } catch (ServiceError $e) {
+    33	            if ($e->kind === 'invalid') {
+    34	                $throttle->fail($key);
+    35	            }
+    36	            throw $e;
+    37	        }
+    38	    }
+    39	}
+=== application/services/Cash/WithdrawAtAtm.php
+     1	<?php
+     2	
+     3	use Caligrafy\Cache;
+     4	use Caligrafy\Capability;
+     5	use Caligrafy\Context;
+     6	use Caligrafy\Database;
+     7	use Caligrafy\Service;
+     8	use Caligrafy\ServiceError;
+     9	
+    10	#[Capability(
+    11	    name: 'withdraw_at_atm',
+    12	    description: 'The phone side of scan-to-withdraw (simulated): after scanning the QR code on a partner ATM, the signed-in person confirms an amount; the ATM then dispenses it. Same limits, balance and checks as send_money; idempotent by key.',
+    13	    scope: 'money:write',
+    14	    mcp: false
+    15	)]
+    16	class WithdrawAtAtm extends Service
+    17	{
+    18	    public $rules = array('session' => 'required|alpha_numeric|exact_len,32', 'amount' => 'required|numeric|min_numeric,20|max_numeric,400', 'idempotency_key' => 'required|alpha_numeric_dash|min_len,8|max_len,80');
+    19	    public $descriptions = array('session' => 'The secret in the ATM\'s QR code', 'amount' => 'How much to withdraw, in USD', 'idempotency_key' => 'A unique text for this withdrawal');
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        $me = GetGo::me($context);
+    24	        $key = 'atm-session-' . $input['session'];
+    25	        $s = Cache::get($key);
+    26	        if (!$s || $s['status'] !== 'waiting') {
+    27	            throw ServiceError::conflict('This ATM screen expired or is already in use: tap "Scan to withdraw" on the ATM again.');
+    28	        }
+    29	        $profile = Ledger::profile($me);
+    30	        $amount = round((float) $input['amount'], 0);
+    31	        $point = Database::table('cash_points')->find($s['cash_point_id']);
+    32	        $plan = MoneyRouter::plan($me, $profile, array('goal' => 'cash', 'amount' => $amount, 'urgency' => 'now', 'lat' => $point['lat'], 'lng' => $point['lng']));
+    33	        if ($plan['blockers']) {
+    34	            throw ServiceError::invalid(array('amount' => implode(' ', $plan['blockers'])));
+    35	        }
+    36	        $option = null;
+    37	        foreach ($plan['options'] as $o) {
+    38	            if (!$o['split'] && ($o['parts'][0]['cash_point_id'] ?? null) === (int) $point['id']) {
+    39	                $option = $o;
+    40	            }
+    41	        }
+    42	        if (!$option) {
+    43	            throw ServiceError::conflict('This ATM cannot pay ' . GetGo::usd($amount) . ' right now. Try a smaller amount.');
+    44	        }
+    45	        $sent = Tracker::send($me, $plan, $option, $input['idempotency_key']);
+    46	        $t = $sent['transfers'][0];
+    47	        if ($t['status'] === 'review') {
+    48	            return array('status' => 'review', 'transfer_id' => (int) $t['id'], 'message' => $t['status_text']);
+    49	        }
+    50	        // at the machine already: the code is ready at once, then the ATM dispenses on its next check
+    51	        Tracker::skipAhead($t);
+    52	        $t = Tracker::advance($t['id']);
+    53	        if ($t['status'] !== 'ready') {
+    54	            return array('status' => $t['status'], 'transfer_id' => (int) $t['id'], 'message' => $t['status_text']);
+    55	        }
+    56	        Cache::put($key, array('status' => 'confirmed', 'transfer_id' => (int) $t['id']) + $s, 120);
+    57	        return array('status' => 'confirmed', 'simulated' => true, 'transfer_id' => (int) $t['id'], 'amount' => (float) $t['net'], 'fee' => (float) $t['fee'],
+    58	            'message' => 'Confirmed. Take your cash from ' . $point['name'] . '.');
+    59	    }
+    60	}
+=== application/services/Admin/AdminOverview.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'admin_overview',
+    10	    description: 'Operations dashboard for administrators: volume, funds disbursed, average delivery time and cost, revenue and margin, success and failure rates, performance of each payment method and provider, method distribution, daily volume, cash network status, users, and the transfers that need a person (held for review or failed). All simulated.',
+    11	    scope: 'admin:read',
+    12	    level: 1,
+    13	    readOnly: true
+    14	)]
+    15	class AdminOverview extends Service
+    16	{
+    17	    public $rules = array('days' => 'integer|min_numeric,1|max_numeric,365');
+    18	    public $descriptions = array('days' => 'The period, in days (30 by default)');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $days = (int) ($input['days'] ?? 30);
+    23	        $since = GetGo::stamp(GetGo::now()->modify('-' . $days . ' days'));
+    24	
+    25	        $t = Database::execute(
+    26	            "SELECT
+    27	                COUNT(*) AS transfers,
+    28	                COALESCE(SUM(CASE WHEN status NOT IN ('failed', 'canceled', 'expired', 'refunded') THEN amount ELSE 0 END), 0) AS volume,
+    29	                COALESCE(SUM(CASE WHEN status = 'completed' THEN net ELSE 0 END), 0) AS disbursed,
+    30	                COALESCE(SUM(CASE WHEN status = 'completed' THEN fee ELSE 0 END), 0) AS revenue,
+    31	                COALESCE(SUM(CASE WHEN status = 'completed' THEN cost ELSE 0 END), 0) AS cost,
+    32	                COALESCE(AVG(CASE WHEN status = 'completed' THEN fee END), 0) AS avg_fee,
+    33	                COALESCE(AVG(CASE WHEN status = 'completed' THEN cost END), 0) AS avg_cost,
+    34	                COALESCE(AVG(CASE WHEN status = 'completed' AND goal = 'account' THEN TIMESTAMPDIFF(SECOND, created_at, completed_at) END), 0) AS avg_seconds,
+    35	                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+    36	                SUM(CASE WHEN status IN ('failed', 'expired') THEN 1 ELSE 0 END) AS failed,
+    37	                SUM(CASE WHEN attempts > 1 AND status = 'completed' THEN 1 ELSE 0 END) AS rescued,
+    38	                SUM(CASE WHEN status IN ('scheduled', 'initiated', 'processing', 'retrying', 'ready', 'review') THEN 1 ELSE 0 END) AS in_flight
+    39	             FROM transfers WHERE direction = 'out' AND created_at >= ?",
+    40	            array($since)
+    41	        )[0];
+    42	        $finished = (int) $t['completed'] + (int) $t['failed'];
+    43	
+    44	        $rails = Database::execute(
+    45	            "SELECT rail_code,
+    46	                COUNT(*) AS transfers,
+    47	                COALESCE(SUM(amount), 0) AS volume,
+    48	                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+    49	                SUM(CASE WHEN status IN ('failed', 'expired') THEN 1 ELSE 0 END) AS failed,
+    50	                COALESCE(SUM(CASE WHEN status = 'completed' THEN fee - cost ELSE 0 END), 0) AS margin,
+    51	                COALESCE(AVG(CASE WHEN status = 'completed' AND goal = 'account' THEN TIMESTAMPDIFF(SECOND, created_at, completed_at) END), 0) AS avg_seconds
+    52	             FROM transfers WHERE direction = 'out' AND created_at >= ? GROUP BY rail_code ORDER BY volume DESC",
+    53	            array($since)
+    54	        );
+    55	        $all = GetGo::rails();
+    56	        foreach ($rails as $i => $r) {
+    57	            $rail = $all[$r['rail_code']] ?? null;
+    58	            $done = (int) $r['completed'] + (int) $r['failed'];
+    59	            $rails[$i] = array(
+    60	                'rail_code' => $r['rail_code'],
+    61	                'name' => $rail['name'] ?? $r['rail_code'],
+    62	                'kind' => $rail['kind'] ?? '',
+    63	                'country' => $rail['country'] ?? '',
+    64	                'provider' => $rail['provider'] ?? '',
+    65	                'transfers' => (int) $r['transfers'],
+    66	                'volume' => round((float) $r['volume'], 2),
+    67	                'success_rate' => $done ? round((int) $r['completed'] / $done, 3) : null,
+    68	                'margin' => round((float) $r['margin'], 2),
+    69	                'avg_minutes' => round((float) $r['avg_seconds'] / 60, 1),
+    70	                'learned_reliability' => $rail ? round(MoneyRouter::reliability($rail), 3) : null,
+    71	            );
+    72	        }
+    73	
+    74	        $kinds = Database::execute(
+    75	            "SELECT r.kind, COUNT(*) AS transfers, COALESCE(SUM(t.amount), 0) AS volume
+    76	             FROM transfers t JOIN rails r ON r.code = t.rail_code
+    77	             WHERE t.direction = 'out' AND t.created_at >= ? GROUP BY r.kind ORDER BY volume DESC",
+    78	            array($since)
+    79	        );
+    80	        $daily = Database::execute(
+    81	            "SELECT DATE(created_at) AS day, COUNT(*) AS transfers, COALESCE(SUM(amount), 0) AS volume,
+    82	                SUM(CASE WHEN status IN ('failed', 'expired') THEN 1 ELSE 0 END) AS failed
+    83	             FROM transfers WHERE direction = 'out' AND created_at >= ? GROUP BY DATE(created_at) ORDER BY day",
+    84	            array(GetGo::stamp(GetGo::now()->modify('-14 days')))
+    85	        );
+    86	        $attention = Database::table('transfers')->where('direction', 'out')
+    87	            ->where(function ($q) use ($since) {
+    88	                $q->where('status', 'review')->orWhere(function ($q2) use ($since) {
+    89	                    $q2->whereIn('status', array('failed', 'expired'))->where('created_at', '>=', $since);
+    90	                });
+    91	            })
+    92	            ->orderBy('created_at', 'desc')->limit(50)->get();
+    93	        $users = Database::execute(
+    94	            "SELECT (SELECT COUNT(*) FROM users) AS total,
+    95	                    (SELECT COUNT(*) FROM users WHERE created_at >= ?) AS new_users,
+    96	                    (SELECT COUNT(DISTINCT user_id) FROM transfers WHERE direction = 'out' AND created_at >= ?) AS active",
+    97	            array($since, $since)
+    98	        )[0];
+    99	        $cash = Database::execute("SELECT kind, status, COUNT(*) AS points, COALESCE(SUM(usd_cash), 0) AS usd FROM cash_points GROUP BY kind, status ORDER BY kind, status");
+   100	
+   101	        $people = array();
+   102	        $ids = array_values(array_unique(array_column($attention, 'user_id')));
+   103	        if ($ids) {
+   104	            $people = Database::table('users')->whereIn('id', $ids)->pluck('username', 'id');
+   105	        }
+   106	        $raw = $attention;
+   107	        $attention = GetGo::present($attention, 'Asia/Beirut');
+   108	        foreach ($attention as $i => $a) {
+   109	            $attention[$i]['user'] = $people[$raw[$i]['user_id']] ?? null;
+   110	            $attention[$i]['flag_reason'] = $raw[$i]['flag_reason'];
+   111	        }
+   112	
+   113	        return array(
+   114	            'simulated' => true,
+   115	            'days' => $days,
+   116	            'totals' => array(
+   117	                'transfers' => (int) $t['transfers'],
+   118	                'volume' => round((float) $t['volume'], 2),
+   119	                'disbursed' => round((float) $t['disbursed'], 2),
+   120	                'revenue' => round((float) $t['revenue'], 2),
+   121	                'cost' => round((float) $t['cost'], 2),
+   122	                'margin' => round((float) $t['revenue'] - (float) $t['cost'], 2),
+   123	                'avg_fee' => round((float) $t['avg_fee'], 2),
+   124	                'avg_cost' => round((float) $t['avg_cost'], 2),
+   125	                'avg_delivery_minutes' => round((float) $t['avg_seconds'] / 60, 1),
+   126	                'success_rate' => $finished ? round((int) $t['completed'] / $finished, 3) : null,
+   127	                'failure_rate' => $finished ? round((int) $t['failed'] / $finished, 3) : null,
+   128	                'rescued_by_fallback' => (int) $t['rescued'],
+   129	                'in_flight' => (int) $t['in_flight'],
+   130	            ),
+   131	            'rails' => $rails,
+   132	            'kinds' => $kinds,
+   133	            'daily' => $daily,
+   134	            'attention' => $attention,
+   135	            'users' => array_map('intval', $users),
+   136	            'cash_network' => $cash,
+   137	            'settings' => Database::table('settings')->pluck('value', 'name'),
+   138	        );
+   139	    }
+   140	}
+=== application/services/Admin/ListRails.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	
+     7	#[Capability(
+     8	    name: 'list_rails',
+     9	    description: 'Every way GetGo can move money (payment rails) by country: what it is in plain words, speed, fee, limits, opening hours, whether instant delivery is guaranteed, success rate (set and learned) and whether it is on. Anyone can see it.',
+    10	    scope: 'rails:read',
+    11	    readOnly: true,
+    12	    public: true
+    13	)]
+    14	class ListRails extends Service
+    15	{
+    16	    public $rules = array('country' => 'contains_list,LB;US');
+    17	    public $filters = array('country' => 'trim|upper_case');
+    18	    public $descriptions = array('country' => 'Only LB or US');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $out = array();
+    23	        foreach (GetGo::rails() as $r) {
+    24	            if (!empty($input['country']) && $r['country'] !== $input['country']) {
+    25	                continue;
+    26	            }
+    27	            $out[] = array(
+    28	                'code' => $r['code'],
+    29	                'name' => $r['name'],
+    30	                'explainer' => $r['explainer'],
+    31	                'country' => $r['country'],
+    32	                'kind' => $r['kind'],
+    33	                'speed_minutes' => (int) $r['speed_minutes'],
+    34	                'fee_fixed' => (float) $r['fee_fixed'],
+    35	                'fee_pct' => (float) $r['fee_pct'],
+    36	                'fee_min' => (float) $r['fee_min'],
+    37	                'min_amount' => (float) $r['min_amount'],
+    38	                'max_amount' => (float) $r['max_amount'],
+    39	                'hours' => GetGo::hours($r['hours']),
+    40	                'instant_guaranteed' => (bool) $r['instant_guaranteed'],
+    41	                'success_rate' => (float) $r['success_rate'],
+    42	                'learned_reliability' => round(MoneyRouter::reliability($r), 3),
+    43	                'priority' => (int) $r['priority'],
+    44	                'enabled' => (bool) $r['enabled'],
+    45	                'provider' => $r['provider'],
+    46	            );
+    47	            // what GetGo pays the networks is for administrators only
+    48	            if ($context->channel === 'cli' || $context->level() >= 1) {
+    49	                $out[count($out) - 1] += array('cost_fixed' => (float) $r['cost_fixed'], 'cost_pct' => (float) $r['cost_pct']);
+    50	            }
+    51	        }
+    52	        return $out;
+    53	    }
+    54	}
+=== application/services/Admin/ResolveTransfer.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'resolve_transfer',
+    11	    description: 'Administrators: decides on a transfer that needs a person. approve sends a transfer held for review; refund gives the money back to the person (held or failed transfers); retry sends a failed transfer again on its payment method.',
+    12	    scope: 'admin:write',
+    13	    level: 1,
+    14	    destructive: true
+    15	)]
+    16	class ResolveTransfer extends Service
+    17	{
+    18	    public $rules = array('id' => 'required|integer', 'action' => 'required|contains_list,approve;refund;retry', 'note' => 'max_len,200');
+    19	    public $filters = array('note' => 'trim');
+    20	    public $descriptions = array('id' => 'The transfer', 'action' => 'approve, refund or retry', 'note' => 'Why (kept on its timeline)');
+    21	
+    22	    public function handle(array $input, Context $context)
+    23	    {
+    24	        $t = Database::table('transfers')->where(array('id' => (int) $input['id'], 'direction' => 'out'))->first();
+    25	        if (!$t) {
+    26	            throw ServiceError::notFound('No transfer #' . (int) $input['id']);
+    27	        }
+    28	        $note = !empty($input['note']) ? ' (' . $input['note'] . ')' : '';
+    29	        switch ($input['action']) {
+    30	            case 'approve':
+    31	                if ($t['status'] !== 'review') {
+    32	                    throw ServiceError::conflict('Only a transfer held for review can be approved.');
+    33	                }
+    34	                Tracker::change($t, 'initiated', 'Checked and approved by GetGo' . $note, array('flagged' => 0));
+    35	                Tracker::advance($t['id']);
+    36	                break;
+    37	            case 'refund':
+    38	                if (!in_array($t['status'], array('review', 'failed', 'scheduled'), true)) {
+    39	                    throw ServiceError::conflict('Only a held, scheduled or failed transfer can be refunded.');
+    40	                }
+    41	                Tracker::change($t, 'refunded', GetGo::usd($t['amount']) . ' given back to the balance by GetGo' . $note);
+    42	                Tracker::notify($t, 'Money given back', GetGo::usd($t['amount']) . ' is back in your GetGo balance.');
+    43	                break;
+    44	            case 'retry':
+    45	                if ($t['status'] !== 'failed') {
+    46	                    throw ServiceError::conflict('Only a failed transfer can be retried.');
+    47	                }
+    48	                if (Ledger::balance($t['user_id']) < (float) $t['amount']) {
+    49	                    throw ServiceError::conflict('The person no longer has the money for it.');
+    50	                }
+    51	                Tracker::change($t, 'initiated', 'Sent again by GetGo' . $note, array('attempts' => 0, 'fallback_rail' => ''));
+    52	                Tracker::advance($t['id']);
+    53	                break;
+    54	        }
+    55	        $row = Database::table('transfers')->find($t['id']);
+    56	        return GetGo::present(array($row), 'Asia/Beirut')[0];
+    57	    }
+    58	}
+=== application/services/Admin/UpdateRail.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'update_rail',
+    11	    description: 'Administrators: turns a payment method on or off, or changes its routing priority, fees, GetGo\'s cost, limits, success rate or provider. Takes effect on the next plan.',
+    12	    scope: 'admin:write',
+    13	    level: 1
+    14	)]
+    15	class UpdateRail extends Service
+    16	{
+    17	    public $rules = array(
+    18	        'code' => 'required|alpha_numeric_dash|max_len,32',
+    19	        'enabled' => 'boolean',
+    20	        'priority' => 'integer|min_numeric,0|max_numeric,100',
+    21	        'fee_fixed' => 'numeric|min_numeric,0|max_numeric,100',
+    22	        'fee_pct' => 'numeric|min_numeric,0|max_numeric,20',
+    23	        'fee_min' => 'numeric|min_numeric,0|max_numeric,100',
+    24	        'cost_fixed' => 'numeric|min_numeric,0|max_numeric,100',
+    25	        'cost_pct' => 'numeric|min_numeric,0|max_numeric,20',
+    26	        'min_amount' => 'numeric|min_numeric,0',
+    27	        'max_amount' => 'numeric|min_numeric,1|max_numeric,1000000',
+    28	        'success_rate' => 'numeric|min_numeric,0|max_numeric,1',
+    29	        'provider' => 'alpha_numeric_dash|max_len,64',
+    30	    );
+    31	    public $filters = array('code' => 'trim|upper_case');
+    32	    public $descriptions = array('code' => 'The rail code, like RTP or AGENT_CASH (see list_rails)', 'enabled' => 'true or false', 'priority' => '0 to 100: breaks ties, higher first',
+    33	        'fee_fixed' => 'Fixed fee in USD', 'fee_pct' => 'Fee in percent', 'fee_min' => 'Lowest fee in USD', 'cost_fixed' => 'What GetGo pays the network, fixed', 'cost_pct' => 'What GetGo pays the network, in percent',
+    34	        'min_amount' => 'Smallest amount', 'max_amount' => 'Largest amount', 'success_rate' => 'Expected success rate, 0 to 1', 'provider' => 'The provider class name in Providers::PROVIDERS');
+    35	
+    36	    public function handle(array $input, Context $context)
+    37	    {
+    38	        $rail = GetGo::rail($input['code']);
+    39	        if (!$rail) {
+    40	            throw ServiceError::notFound('No payment method ' . $input['code']);
+    41	        }
+    42	        $changes = array();
+    43	        foreach (array('priority', 'fee_fixed', 'fee_pct', 'fee_min', 'cost_fixed', 'cost_pct', 'min_amount', 'max_amount', 'success_rate', 'provider') as $field) {
+    44	            if (isset($input[$field]) && $input[$field] !== '') {
+    45	                $changes[$field] = $input[$field];
+    46	            }
+    47	        }
+    48	        if (isset($input['enabled']) && $input['enabled'] !== '') {
+    49	            $changes['enabled'] = filter_var($input['enabled'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+    50	        }
+    51	        if (isset($changes['provider']) && !in_array($changes['provider'], Providers::names(), true)) {
+    52	            throw ServiceError::invalid(array('provider' => 'Known providers: ' . implode(', ', Providers::names())));
+    53	        }
+    54	        if (isset($changes['min_amount'], $changes['max_amount']) && $changes['min_amount'] > $changes['max_amount']) {
+    55	            throw ServiceError::invalid(array('max_amount' => 'The largest amount must be above the smallest.'));
+    56	        }
+    57	        if ($changes) {
+    58	            Database::table('rails')->where('code', $rail['code'])->update($changes);
+    59	            GetGo::forget();
+    60	        }
+    61	        foreach ($this->capability('list_rails', array(), $context) as $r) {
+    62	            if ($r['code'] === $rail['code']) {
+    63	                return $r;
+    64	            }
+    65	        }
+    66	        return null;
+    67	    }
+    68	}
+=== application/services/Admin/UpdateSettings.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'update_settings',
+    10	    description: 'Administrators: changes the operational rules: the Lebanese pound rate, the limits per transfer and per day of each trust level, the amount above which a person checks a transfer, and the simulated welcome credit.',
+    11	    scope: 'admin:write',
+    12	    level: 1
+    13	)]
+    14	class UpdateSettings extends Service
+    15	{
+    16	    const NAMES = array('lbp_rate', 'limit_level_1', 'limit_level_2', 'limit_level_3', 'daily_level_1', 'daily_level_2', 'daily_level_3', 'review_above', 'welcome_credit');
+    17	
+    18	    public $rules = array(
+    19	        'lbp_rate' => 'numeric|min_numeric,1|max_numeric,10000000',
+    20	        'limit_level_1' => 'numeric|min_numeric,0', 'limit_level_2' => 'numeric|min_numeric,0', 'limit_level_3' => 'numeric|min_numeric,0',
+    21	        'daily_level_1' => 'numeric|min_numeric,0', 'daily_level_2' => 'numeric|min_numeric,0', 'daily_level_3' => 'numeric|min_numeric,0',
+    22	        'review_above' => 'numeric|min_numeric,1',
+    23	        'welcome_credit' => 'numeric|min_numeric,0|max_numeric,100000',
+    24	    );
+    25	    public $descriptions = array('lbp_rate' => 'Lebanese pounds for one US dollar', 'limit_level_1' => 'Per transfer, level 1', 'limit_level_2' => 'Per transfer, level 2', 'limit_level_3' => 'Per transfer, level 3',
+    26	        'daily_level_1' => 'Per day, level 1', 'daily_level_2' => 'Per day, level 2', 'daily_level_3' => 'Per day, level 3', 'review_above' => 'Transfers from this amount wait for a person', 'welcome_credit' => 'Simulated balance of a new account');
+    27	
+    28	    public function handle(array $input, Context $context)
+    29	    {
+    30	        Database::transaction(function () use ($input) {
+    31	            foreach (self::NAMES as $name) {
+    32	                if (isset($input[$name]) && $input[$name] !== '') {
+    33	                    Database::table('settings')->where('name', $name)->update(array('value' => (string) (float) $input[$name]));
+    34	                }
+    35	            }
+    36	        });
+    37	        GetGo::forget();
+    38	        return Database::table('settings')->pluck('value', 'name');
+    39	    }
+    40	}
+=== application/services/Tokens/CreateMyToken.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	use Caligrafy\Tokens;
+     8	
+     9	#[Capability(name: 'create_my_token', description: 'Creates a personal access token of the signed-in person, for an AI agent or a program. It is shown once.', scope: 'tokens:write')]
+    10	class CreateMyToken extends Service
+    11	{
+    12	    public $rules = array('name' => 'required|max_len,100');
+    13	    public $filters = array('name' => 'trim');
+    14	    public $descriptions = array('name' => 'What it is for, for example "Claude"');
+    15	
+    16	    public function handle(array $input, Context $context)
+    17	    {
+    18	        if ($context->token !== null || !$context->user) {
+    19	            throw ServiceError::forbidden('Create tokens on the site, signed in');
+    20	        }
+    21	        $scopes = array('money:read', 'money:write', 'destinations:read', 'destinations:write', 'profile:write', 'cash:read');
+    22	        $created = Tokens::create($input['name'], $scopes, $context->user->id, time() + 86400 * 90);
+    23	        return array('token' => $created['token'], 'scopes' => $scopes, 'expires_in_days' => 90, 'shown_once' => true);
+    24	    }
+    25	}
+=== application/services/Users/CaligrafyRegisterUser.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	
+     8	// Sign-up: the sign-up page of Route::auth (or AuthController@register) calls it, then the person signs in, or is signed
+     9	// in at once with Route::auth's signInAfterRegister. Signing in itself is the web session's, which capabilities never touch.
+    10	// Web pages and the command line only: over REST or MCP anyone could create accounts in bulk.
+    11	#[Capability(
+    12	    name: 'register_user',
+    13	    description: 'Creates an account that can sign in, with permissions 0. Used by the sign-up page.',
+    14	    scope: 'users:write',
+    15	    public: true
+    16	)]
+    17	class CaligrafyRegisterUser extends Service
+    18	{
+    19	    public $rules = array('username' => 'required|valid_email|max_len,254', 'passcode' => 'required|min_len,8|max_len,72');
+    20	    public $filters = array('username' => 'trim|lower_case');
+    21	    public $descriptions = array('username' => 'Your email address', 'passcode' => 'The password: 8 to 72 characters');
+    22	
+    23	    public function handle(array $input, Context $context)
+    24	    {
+    25	        if (!in_array($context->channel, array('web', 'cli'), true)) {
+    26	            throw ServiceError::forbidden('Sign up on the sign-up page');
+    27	        }
+    28	        if (User::where('username', $input['username'])->exists()) {
+    29	            throw ServiceError::conflict('The username already exists in the system');
+    30	        }
+    31	        try {
+    32	            $user = User::find(User::insert(array('username' => $input['username'], 'passcode' => User::hashPassword($input['passcode']), 'permissions' => 0)));
+    33	        } catch (\Throwable $e) {
+    34	            if (CaligrafyUsers::isDuplicate($e)) {
+    35	                throw ServiceError::conflict('The username already exists in the system');
+    36	            }
+    37	            throw $e;
+    38	        }
+    39	        return CaligrafyUsers::profile($user);
+    40	    }
+    41	}
+=== application/services/Users/CaligrafyUpdateUser.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	
+     8	#[Capability(
+     9	    name: 'update_user',
+    10	    description: 'Changes the username, the password or the permissions of a person who can sign in (0 for everyone, 1 or more for administrators). Only the inputs given change. Returns the user, never the password.',
+    11	    scope: 'users:write',
+    12	    level: CaligrafyUsers::ADMIN_LEVEL
+    13	)]
+    14	class CaligrafyUpdateUser extends Service
+    15	{
+    16	    public $rules = array('id' => 'required|integer', 'username' => 'valid_email|max_len,254', 'passcode' => 'min_len,8|max_len,72',
+    17	        'permissions' => 'integer|min_numeric,0|max_numeric,255');
+    18	    public $filters = array('username' => 'trim|lower_case');
+    19	    public $descriptions = array('id' => 'The id of the user', 'username' => 'A new email address',
+    20	        'passcode' => 'A new password: 8 to 72 characters', 'permissions' => '0 for everyone, 1 or more for administrators');
+    21	
+    22	    public function handle(array $input, Context $context)
+    23	    {
+    24	        CaligrafyUsers::requireAdmin($context);
+    25	        $user = User::find($input['id']);
+    26	        if (!$user) {
+    27	            throw ServiceError::notFound("No user #{$input['id']}");
+    28	        }
+    29	        if (!CaligrafyUsers::mayManage($context, $user->permissions ?? 0)) {
+    30	            throw ServiceError::forbidden('You cannot manage someone above your own level');
+    31	        }
+    32	        $changes = array();
+    33	        if (isset($input['username']) && $input['username'] !== '' && $input['username'] !== $user->username) {
+    34	            if (User::where('username', $input['username'])->where('id', '!=', $user->id)->exists()) {
+    35	                throw ServiceError::invalid(array('username' => 'The username already exists in the system'));
+    36	            }
+    37	            $changes['username'] = $input['username'];
+    38	        }
+    39	        if (isset($input['passcode']) && $input['passcode'] !== '') {
+    40	            $changes['passcode'] = User::hashPassword($input['passcode']);
+    41	        }
+    42	        if (isset($input['permissions']) && $input['permissions'] !== '') {
+    43	            if (!CaligrafyUsers::mayManage($context, $input['permissions'])) {
+    44	                throw ServiceError::invalid(array('permissions' => 'You cannot give more than your own level'));
+    45	            }
+    46	            $changes['permissions'] = (int) $input['permissions'];
+    47	        }
+    48	        if (!$changes) {
+    49	            return CaligrafyUsers::profile($user);
+    50	        }
+    51	        $changes['modified_at'] = date('Y-m-d H:i:s');
+    52	        try {
+    53	            User::where('id', $user->id)->update($changes);
+    54	            return CaligrafyUsers::profile(User::find($user->id));
+    55	        } catch (\Throwable $e) {
+    56	            if (CaligrafyUsers::isDuplicate($e)) {
+    57	                throw ServiceError::invalid(array('username' => 'The username already exists in the system'));
+    58	            }
+    59	            throw $e;
+    60	        }
+    61	    }
+    62	}

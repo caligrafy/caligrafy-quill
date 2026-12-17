@@ -1,0 +1,1063 @@
+# Radiance 4 digest: overlays, feedback, page templates and patterns
+
+All of this was read from the two sources, and I wrote no files. Code paths are under `~/www/radiance/verticals/software/components/src/packages/`; docs paths are under `~/www/radiance-documentation/radiance4/content/`. Every doc page here has status "draft" and ends with a "Open question for the design system team" callout. I list the most important open questions as mismatches.
+
+The `*.figma.spec.md` files for modal and menu still describe v3 values; the menu one says so in its own header note. **Where they disagree, trust the `internal/*.spec.md`.**
+
+## Shared tokens
+
+**Surfaces**
+- Elevation fills: `surface/elevation-0` is #f1f3f8 (page background); `surface/elevation-2`, `-3` and `-4` are white.
+- `surface 4 elevation` shadow is `0 12px 32px 4px rgb(5 39 118 / 10%)` (`--rad-shadows-surface4-elevation`).
+- `surface 3 elevation` is used as filter drop-shadows: `drop-shadow(0 1px 1px rgb(5 39 118/10%)) drop-shadow(0 4px 4px rgb(5 39 118/10%))`.
+- Scrim (`overlay/scrim`, `--rad-colors-surface-scrim`) is `rgb(5 39 118 / 20%)`. The "scrim blur" effect is Figma radius 10, which is CSS `blur(5px)`.
+
+**Corners**
+- `corners/micro` 4px, `corners/component` 8px.
+- `corners/elevation-2` 12px, `corners/elevation-4` 12px, `corners/elevation-1` 24px.
+
+**Spacing**
+- `spacing/inside atoms` 4, `between atoms` 8, `space-1_5` 12, `between components` 16.
+- `container padding` 20, `between sections` 20.
+- `view padding` 40, `space-5` 40.
+
+**Type (Inter)**
+- display title 32/400; title 1 emphasis 28/500; title 2 24/400; title 3 emphasis 20/500.
+- title 4 emphasis 16/500; body 16/400 (line-height 1.2); data 14/400; data emphasis 14/500.
+- cell header 12/600 uppercase.
+
+**Text colours**
+- `header-and-copy/primary` #242936, `tertiary` #656972.
+
+**Motion**
+- Base 220ms, Faster 130ms, Fast 170ms, Fastest 100ms.
+- SmoothOut `cubic-bezier(0.32,0.94,0.6,1)` for enter; SmoothIn `cubic-bezier(0.4,0,0.68,0.06)` for exit.
+- All motion respects `prefers-reduced-motion`.
+
+**Close control:** the shared `rad-close-button` is a 20px circle with a 16px glyph, gray-30 at rest and gray-15 on hover/press. It has an invisible 44px hit area (`--rad-close-button-hit-size: 44px`).
+
+**Events:** events are also dispatched globally with a `RAD<Component>:` prefix.
+
+---
+
+# Part A: Components
+
+## Modal (`rad-modal`), legacy only
+
+- **Docs:** `overlay/modal-dialog.md`.
+- **Code:** `modal/internal/modal.spec.md` and `modal.component.scss`.
+
+**1. Tag and slots**
+- Element: `rad-modal`.
+- Slots: `trigger`, `header`, `content`, `footer` (standard layout); `footer-leading`, `footer-trailing` (full-screen layout).
+- Parts: `body`, `content`, `footer`, `header`.
+- Methods: `show()` and `hide()` (both return promises).
+- Events: `onOpen`, `shown`, `onClose`, `hidden`, plus `back`, `next`, `saveDraft` from the full-screen default buttons.
+
+**2. When to use**
+- Use: only to keep an existing Radiance 3 flow you can't redesign yet, such as a blocking progress dialog.
+- Don't use: for tasks or forms (use a sidecar or guided task), confirmations (alert dialog), read-only details (popover or sidecar), or success messages (toast).
+
+**3. Attributes**
+
+| Attribute | Default | Effect |
+| --- | --- | --- |
+| `full-screen` | false | Full-viewport guided-task layout |
+| `heading` | — | Title for full-screen layout; required there |
+| `subheading` | — | Line under the heading (full-screen) |
+| `non-dismissible` | false | Uses `showModal()`, page inert, no backdrop dismissal |
+| `hide-close` | false | Hides the header close button |
+| `max-height` | — | Caps the body height |
+| `autostart` | false | Opens on load |
+| `aria-label`, `aria-labelledby`, `aria-describedby` | — | Accessible name and description |
+
+There is no size or variant attribute.
+
+**4. Visual specs**
+- Width: 680px max (code: max-width 680, width 98% fluid; the v3 fallback is 62rem). Height fits the content, up to `calc(100vh - 8rem)`.
+- Surface: white `surface/elevation-4`, `surface 4 elevation` shadow, 12px radius (`corners/elevation-2`).
+- Padding: 20px. 16px between header, body and footer.
+- Header: at least 44px tall. Title is title 1 emphasis (Inter Medium 28/1.2).
+- Close button: 44px slot with the 20px control. Docs say a 20px x-close icon; code renders a 16px glyph.
+- Footer: buttons right-aligned, 8px gap. A medium-emphasis button first, then the high-emphasis recommended action.
+- Scrim: blue 20% with blur(5px).
+- Full-screen heading: display-title 32/1.2 regular.
+- Motion: enters with scale 0.97 to 1 (Base + SmoothOut). The scrim leads by 60ms on enter and trails by 60ms on exit. Exit is Faster + SmoothIn.
+
+**5. Behaviour**
+- Blocks the page.
+- Dismissible modals close on Esc and on a click outside. Non-dismissible ones make the page inert, and Esc runs through the animated close.
+- Focus is trapped inside and returns to the trigger on close.
+- Cancel and the close button both restore the prior state.
+- Stacked sibling modals are not supported; an outside click closes both.
+- In full-screen mode the header collapses as the body scrolls (collapses past 24px of scroll, expands below 4px).
+
+**6. Do / don't**
+- Do put tasks in a sidecar.
+- Don't put a form or a confirmation in a modal.
+- Don't stack modals.
+- Label buttons with the action they perform; never "OK".
+- Don't ask users to look at information outside the modal.
+
+**7. Snippet**
+```html
+<rad-modal aria-label="Updating instrument software">
+  <rad-button slot="trigger">Update</rad-button>
+  <h2 slot="header">Updating instrument software</h2>
+  <div slot="content">…</div>
+  <div slot="footer"><rad-button>Cancel</rad-button><rad-button variant="primary">Install now</rad-button></div>
+</rad-modal>
+```
+
+**8. Mismatches**
+- Code ships a `full-screen` guided-task layout (default Back / Save draft / Next buttons). The docs say never to host a guided task in a modal.
+- The standard layout sets no automatic `aria-labelledby`, so consumers must supply `aria-label`. Docs expect `aria-labelledby` pointing at the title.
+- Docs 20px close icon vs code 16px glyph.
+- `modal.figma.spec.md` is stale: 62rem, body padding 32px, backdrop rgba(0,0,0,.4).
+- Docs open question: is a blocking progress modal still allowed in new designs?
+
+## Alert dialog (`rad-alert-dialog`)
+
+- **Docs:** `overlay/alert-dialog.md`.
+- **Code:** `alert-dialog/internal/alert-dialog.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-alert-dialog`.
+- Slots: `trigger`, `header` (title), `content` (body), `footer` (actions).
+- Methods: `show()` and `hide()`.
+- Events: `shown`, `onOpen`, `hidden`, `onClose`.
+
+**2. When to use**
+- Use: to get confirmation or a choice before an action with consequences (archive, discard), or before a destructive action that can't be undone.
+- Don't use: for a task or form (sidecar or guided task), or when there's no decision to make.
+
+**3. Attributes**
+- `variant`: `info` (default), `warning`, `error`. The docs call this `theme`.
+  - info: low-risk or reversible actions.
+  - warning: weigh consequences.
+  - error: destructive.
+- Body on/off is a Figma property only; in code you just omit the content slot.
+- Also `autostart`, `max-height`, and the aria-* attributes.
+
+**4. Visual specs**
+- Width: 680px outer (code: max-width 640px content box + 20px padding, width 98%).
+- Surface: white `surface/elevation-4`, `surface 4 elevation` shadow, 24px radius (`corners/elevation-1`), 20px padding.
+- Illustration banner: 160px tall, `blue/blue-99` #f5f8ff fill, 8px corners. The art sits in an 80px slot (code renders a 114px PNG including its glow).
+- Title: title 2 (24/400/1.2), centered.
+- Body: 16/400 in #242936. Code left-aligns it.
+- Spacing: banner, 32px, title, 8px, body, 32px, actions.
+- Actions: centered, 8px gap, usually two medium buttons.
+- Scrim: `rgb(5 39 118/20%)` + blur(5px).
+- Motion: same as the modal (Base/SmoothOut enter, Faster/SmoothIn exit, 60ms stagger).
+
+**5. Behaviour**
+- Always modal (`showModal()`, body inert).
+- A click outside does not dismiss it. It can't be dragged and it blocks scrolling.
+- Esc triggers Cancel (animated close).
+- Focus is trapped. On open, focus goes to the least destructive action (usually Cancel). On close, focus returns to the trigger, or the next logical place if the trigger is gone.
+- `role="alertdialog"`, `aria-modal`. `aria-labelledby` and `aria-describedby` are automatic from the header and body slots. With an empty header you must give `aria-label`.
+
+**6. Do / don't**
+- Title asks a specific question naming the action and the object ("Archive STLR001…?").
+- Never "Are you sure?", "Yes", "No" or "OK".
+- Keep to two actions.
+- Don't stack alert dialogs.
+- Cancel goes first; the continuing action goes last, on the right.
+
+**7. Snippet**
+```html
+<rad-alert-dialog variant="error">
+  <rad-button slot="trigger">Delete</rad-button>
+  <h2 slot="header">Delete the TSO 500 v2.1 workflow?</h2>
+  <p slot="content">3 planned runs use it. You can't undo this.</p>
+  <rad-button slot="footer">Cancel</rad-button>
+  <rad-button slot="footer" variant="primary">Delete workflow</rad-button>
+</rad-alert-dialog>
+```
+
+**8. Mismatches**
+- `theme` (docs) vs `variant` (code).
+- Code doesn't style footer buttons by variant. The docs' button-emphasis-per-theme rule (warning = two medium) is manual.
+- The error theme uses a blue high-emphasis button, not red.
+- The illustration background is bound to a private primitive (`blue-99`).
+- Radius differs: 24px here vs 12px on the modal, although both sit at elevation 4.
+- Docs say the illustrations are temporary.
+
+## Sidecar (`rad-sidecar`)
+
+- **Docs:** `overlay/sidecar.md`.
+- **Code:** `sidecar/internal/sidecar.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-sidecar`.
+- Slots: `trigger`, `header`, `subheading`, `content`, `footer-start` (leading actions), `footer` (trailing actions).
+- Parts: `content`, `header`, `body`, `footer`, `footer-start`.
+- Methods: `show()` and `hide()`.
+- Events: `shown`, `onOpen`, `hidden`, `onClose`.
+
+**2. When to use**
+- Use: to view or edit one object, or for a short self-contained task (including a guided task) without leaving the page.
+- Don't use: for content that must stay visible beside the page (use an inline sheet), tasks that need their own sidecars (use a full page), read-only sibling content (popover or tabs), or decisions (alert dialog).
+
+**3. Attributes**
+- `size`: `fixed` (560px, default), `50%` (50vw), `80%` (80vw).
+- `placement`: `right` (default) or `left`.
+- `offset-top`: CSS top value.
+- `hide-close`: false by default.
+- Also `autostart` and the aria-* attributes.
+- Docs (Figma) toggles: subheading, footer, footer leading, footer trailing (all on by default).
+
+**4. Visual specs**
+- Height: full viewport, anchored to the right edge.
+- Surface: `surface/elevation-0` #f1f3f8 fill with the surface-4 shadow (`--rad-shadows-sidecar`).
+- Padding: 40px on all sides (`spacing/view padding`). 16px between header, content and footer.
+- Heading: display title 32/400, primary colour, wraps when long.
+- Subheading: body 16, tertiary #656972, 8px under the heading.
+- Close button: 44px slot, top-aligned.
+- Footer: 24px top padding, 8px gap. Default layout is `space-between`; `footer-start` pins to the left.
+- Scrim: `rgb(5 39 118/20%)`, no blur. It covers the global header too.
+- Motion: slides in from translateX(32px) with a fade, Base/SmoothOut. Exit is Faster/SmoothIn.
+- Content: usually sheets. The content scrolls while header and footer stay fixed.
+- Inside sheets use small buttons and medium inputs; the footer uses medium buttons.
+
+**5. Behaviour**
+- Opens from a row, card, link or button.
+- Closes with the close button, Esc or Cancel; focus returns to the trigger.
+- Focus is trapped and the body is made inert.
+- Save completes the task, closes the sidecar and confirms with a toast.
+- Closing with unsaved changes asks for confirmation with an alert dialog.
+- Footer buttons must call `hide()` themselves.
+- Only one should be open at a time; the app has to manage this.
+
+**6. Do / don't**
+- For read-only content, offer only the close button; no "Close" button in the footer.
+- Group content in sheets.
+- Never open a sidecar from a sidecar.
+- Use 50% or 80% width for wide content; never make users scroll sideways.
+- Keep content short; if it needs its own navigation, use a child page.
+
+**7. Snippet**
+```html
+<rad-sidecar size="fixed">
+  <rad-button slot="trigger">Edit run</rad-button>
+  <span slot="header">Edit run</span>
+  <span slot="subheading">STLR001_2026_07_07</span>
+  <div slot="content"><!-- sheets --></div>
+  <rad-button slot="footer-start">Export</rad-button>
+  <rad-button slot="footer">Cancel</rad-button>
+  <rad-button slot="footer" variant="primary">Save</rad-button>
+</rad-sidecar>
+```
+
+**8. Mismatches**
+- Slot names: docs "footer leading/trailing" vs code `footer-start` / `footer`.
+- `placement="left"` exists only in code.
+- Close glyph is 16px in code vs 20px in Figma (a known deviation).
+- Docs Cancel is "low paired"; Figma Cancel is medium emphasis.
+- Whether a click on the scrim closes the sidecar is undocumented. Code uses `popover="manual"` and an Esc listener.
+- The scrim has no blur, unlike the modal and alert dialog.
+
+## Popover (`rad-popover`)
+
+- **Docs:** `overlay/popover.md`.
+- **Code:** `popover/internal/popover.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-popover`.
+- Slots: `trigger`, `header` (title), default (content).
+- Parts: `content`, `arrow`.
+- The close button is always rendered.
+- Methods: `show()` and `hide()`.
+- Events: `shown`, `hidden`.
+
+**2. When to use**
+- Use: for read-only secondary details or help about an element, opened on click (e.g. why a sample needs review, a field explainer).
+- Don't use: for a single short string on hover (tooltip), editable content (sidecar), or a list of actions (menu).
+
+**3. Attributes**
+- `placement`: any Floating UI placement, default `top`, flips when needed.
+- `detached`: false by default; true hides the pointer.
+- `autostart`.
+- Docs: position detached/top/right/bottom/left (default detached); header true/false.
+
+**4. Visual specs**
+- Surface: white `surface/elevation-3` with the surface-3 drop-shadow filter (so the pointer casts the shadow too), 8px radius, no border.
+- Padding: 20px. 16px between header and body.
+- Width: docs say 320px in the library; code is `fit-content` with max-width 360px.
+- Title: data 14 regular, `label/primary`.
+- Text: #242936.
+- Pointer: 24×12, curved tip, points at the centre of the trigger. It also sets a 12px gap to the trigger; detached popovers use an 8px offset.
+- Motion: Faster/SmoothOut enter with scale 0.96 and a 4px translate; Fastest/SmoothIn exit.
+- Forced-colors mode adds a 1px CanvasText border.
+
+**5. Behaviour**
+- Opens on click, Enter or Space.
+- No scrim.
+- Closes on an outside click, the close button or Esc (native `popover="auto"` light dismiss); focus returns to the trigger.
+- Opening one closes any other popover that's open.
+- Trigger needs `aria-expanded` and `aria-controls`.
+
+**6. Do / don't**
+- Point the pointer at the centre of the trigger.
+- Never cover the trigger.
+- Only one popover at a time.
+- Keep content short and never make it scroll; link to a page instead.
+- Don't put the main action or critical info only in a popover.
+
+**7. Snippet**
+```html
+<rad-popover placement="bottom">
+  <rad-button slot="trigger" aria-label="QC details">…</rad-button>
+  <span slot="header">QC review: S003_NRM</span>
+  <p>Q30 is below threshold on lane 2. <a href="…">View QC</a></p>
+</rad-popover>
+```
+
+**8. Mismatches**
+- Default position: docs `detached` vs code `top` (with the pointer shown).
+- Width: 320px (docs) vs max 360px fit-content (code).
+- Docs have a "header off" option and an open question on whether a popover without a close button is allowed. Code always renders the close button.
+
+## Action menu (`rad-menu` + `rad-menu-item` [+ `rad-menu-button`])
+
+- **Docs:** `overlay/menu.md`.
+- **Code:** `menu/internal/menu.spec.md`, `menu-item`, and `menu-button.spec.md`.
+
+**1. Tags and slots**
+- Element: `rad-menu`.
+- Slots: `trigger`, default (items, group headers, `<hr>`).
+- A `rad-menu` slotted inside a `rad-menu-item` becomes a submenu, placed `right-start`.
+- Group headers are a slotted `.rad-menu__group-header` element.
+- `rad-menu-button` is the icon-only trigger. Attributes: `icon-name`, `aria-label`, `orientation` (horizontal = chevron down, vertical = chevron right).
+- Methods: `show()`, `hide()`, `reinitializeTrigger()`.
+- Events: `shown`, `hidden`, `click` (with the item's `name` and `value`).
+
+**2. When to use**
+- Use: for overflow actions. Rows and cards show up to 3 buttons with a "more" button for the rest; toolbars overflow into a menu; less frequent page actions go in a menu.
+- Don't use: when there's room for visible buttons, or when the menu would be the only way to reach an important task.
+
+**3. Attributes**
+- `rad-menu`: `placement` (default `bottom-start`), `scrollable`, `close-on-scroll`.
+- `rad-menu-item`: `icon-name` (20px), `has-nested-menu` (chevron; set automatically), `grouped` (40px indent), `separator` (1px line above), `disabled` (20% opacity), `selected`, `name`, `value`.
+- Docs item type: item / group header / grouped item.
+
+**4. Visual specs**
+- Surface: `surface/elevation-3`, surface-3 shadow, 8px radius, 8px padding, 8px gap between items.
+- Width: docs say 400px; code is fit-content with min-width 180px. Make it wide enough for the longest label.
+- Items: 4px 8px padding, 4px radius, Inter Medium 16, line-height 1, 20px icon and chevron.
+- Item height: code default min-height 32px; set `--rad-menu-item-min-height: 44px` for the Figma item size.
+- Item states:
+  - Idle: `button/low-emphasis-label/idle`.
+  - Hover: `fill/primary-hover`.
+  - Pressed: `blue/blue-95`.
+  - Disabled: 20% opacity.
+- Separator: 1px `fill/quaternary`.
+- Group header: 36px tall, 12/600 uppercase, `label/tertiary`.
+- Offset from the trigger: 6px.
+- Motion: Faster/SmoothOut enter (scale 0.96, 4px translate); Fastest/SmoothIn exit.
+
+**5. Behaviour**
+- Click opens it. Choosing an item acts and closes the menu. An outside click or Esc closes without acting.
+- Scrolls if the items don't fit.
+- Keys:
+  - Enter, Space or Down opens the menu and focuses the first item; Up and Down move between items.
+  - Right opens a submenu; Left closes it.
+  - Esc returns focus to the trigger; Tab closes the menu.
+- Trigger gets `aria-haspopup`, `aria-expanded` and `aria-controls` automatically.
+
+**6. Do / don't**
+- Order items logically, destructive ones last after a separator.
+- Either all items have icons or none do; no decorative icons.
+- At most two levels of submenus.
+- Never truncate or wrap labels.
+- Labels are a verb plus object, 2–3 words, sentence case.
+
+**7. Snippet**
+```html
+<rad-menu>
+  <rad-menu-button slot="trigger" icon-name="more" aria-label="More actions"></rad-menu-button>
+  <rad-menu-item icon-name="pencil" name="edit">Edit run</rad-menu-item>
+  <rad-menu-item icon-name="download" name="export">Export FASTQ</rad-menu-item>
+  <rad-menu-item icon-name="archive" separator name="archive">Archive</rad-menu-item>
+</rad-menu>
+```
+
+**8. Mismatches**
+- Item height: 32px (code default) vs 44px (Figma item sheet).
+- Width: 400px (docs) vs fit-content / min 180px (code).
+- The pressed fill uses a private primitive (`blue-95`).
+- `selected` exists only in code.
+- Code has no focus variant and uses the browser ring.
+- Code uses `aria-haspopup="true"`; docs say `"menu"`.
+- Docs name it "action menu".
+
+## Tooltip (`rad-tooltip`)
+
+- **Docs:** `overlay/tooltip.md`.
+- **Code:** `tooltip/internal/tooltip.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-tooltip`.
+- Slots: `trigger`, default (text).
+- Methods: `show()` and `hide()`.
+- Events: `shown`, `hidden`.
+
+**2. When to use**
+- Use: to name an icon-only button, or show truncated text in full.
+- Don't use: for rich content, links or buttons, touch-only contexts (use a popover), or info needed to complete a task (show it on the page).
+
+**3. Attributes**
+- `placement`: default `top` (top/right/bottom/left; an invalid value falls back to top).
+- `autostart`.
+- Show delay is 250ms (fixed in config).
+
+**4. Visual specs**
+- Surface: white `surface/elevation-3` with surface-3 drop-shadow, 8px radius.
+- Padding: 8px vertical, 12px horizontal.
+- Text: data 14/400/1.2 in #242936.
+- Width: hugs the text; max-width 192px in code, then wraps.
+- Pointer: 16×8, centred, 12px gap to the trigger.
+- Never focusable; no states.
+
+**5. Behaviour**
+- Shows on hover or focus (after 250ms) and hides on mouse-leave or blur.
+- Esc hides it without moving focus.
+- `popover="manual"`, so it never dismisses an open menu or popover, and it won't show while another popover is open.
+- `role="tooltip"`.
+
+**6. Do / don't**
+- Keep it short, at most 2–3 lines.
+- Don't repeat visible text.
+- Only on focusable elements.
+- For icon buttons use verb plus object ("Filter samples").
+- Never critical info.
+
+**7. Snippet**
+```html
+<rad-tooltip placement="top">
+  <rad-button slot="trigger" icon-name="filter" aria-label="Filter samples"></rad-button>
+  Filter samples
+</rad-tooltip>
+```
+
+**8. Mismatches**
+- Docs say to link with `aria-describedby`. Code can't (shadow DOM), so the trigger must carry its own `aria-label`.
+- Docs say keep the tooltip visible while hovering over it (WCAG 1.4.13). Code hides it on trigger mouse-leave.
+- The 192px max-width and the 250ms delay are code only.
+
+## Toast (`rad-toast` + `rad-toast-container`)
+
+- **Docs:** `feedback/toast-notification.md`.
+- **Code:** `toast/internal/toast-spec.md`.
+
+**1. Tags and slots**
+- One `rad-toast-container` per app; it holds the `rad-toast` children.
+- Each `rad-toast` needs an `id`. Slots: `header` (title), default (body), `action`.
+- Toasts are hidden until `show()` is called; `hide()` closes them, and closed toasts are removed from the DOM.
+- Events: `RADToast:shown`, `RADToast:hidden`.
+
+**2. When to use**
+- Use: to confirm an action whose result isn't visible on screen, or to report that a background task finished.
+- Don't use: for anything users need later or must act on, failed saves or validation (banner), decisions (alert dialog), or results already visible on screen.
+
+**3. Attributes**
+- `variant`: `default` (= info), `success`, `warning`, `error`, `ai`.
+- `duration`: default 5000ms; 0 means it stays until closed.
+- `disable-timeout`.
+- `extended-duration`: 5000ms after hover.
+- `hide-close`.
+- Docs props: theme (default info), title (off), body (on), actions (on in the library, but docs recommend off or a single action).
+
+**4. Visual specs**
+- Card: white, 12px radius (`corners/elevation-4`), surface-4 shadow, padding 12px vertical / 20px horizontal, no border.
+- Width: Figma 680px; code uses 62% width, offset 19% from the right (so centred).
+- Row order: indicator, title + body, actions, close.
+  - Indicator: 20px solid icon in a 20×32 slot, 8px to the text.
+  - Title: Inter Medium 20/1.2.
+  - Body: 16/400/1.2 #242936, wraps to at most 2 lines.
+  - Actions: 32px row, 8px gap, small low-emphasis or tertiary buttons.
+  - Close: 24×32 slot.
+- 16px between the text, actions and close regions.
+- Variant colours (icon / title):
+  - default: #4a4f59 / #4a4f59
+  - success: #303540 / #303540 (grey, not green)
+  - warning: #e15c19 / #c34709
+  - error: #da3543 / #ca1625
+  - ai: #8654ea / #7932e3
+- Motion: slides in from 32px to the right, Base/SmoothOut; exit Faster/SmoothIn. Reflow of the stack is Base/Smooth.
+
+**5. Behaviour**
+- Position: top centre of the viewport, 16px from the top; newest toast on top.
+- Auto-hides after the duration. Hover pauses it, and the timer restarts on leave.
+- The close button is always present.
+- Esc closes a focused toast.
+- Focus never moves to a toast. Errors use `role="alert"` with `aria-live="assertive"`; all others use `role="status"`, polite.
+- No stack limit and no queue.
+
+**6. Do / don't**
+- Keep it short.
+- No instructions or anything needed later.
+- Use success as is, in grey; never green.
+- Prefer one action, and only a shortcut to something also available elsewhere.
+- Never ask users to choose in a toast.
+- Don't show one during a critical task.
+
+**7. Snippet**
+```html
+<rad-toast-container>
+  <rad-toast id="saved" variant="success">Workflow saved</rad-toast>
+</rad-toast-container>
+<script>document.getElementById('saved').show()</script>
+```
+
+**8. Mismatches**
+- Stacking: docs describe overlapping "peek" cards that expand on hover. Code lays toasts out as a vertical list with 8px gaps.
+- The code spec's container section still says "top-right, 16px/16px", but the layout section centres the toast.
+- Value names: `info` (docs) vs `default` (code).
+- Width: 680px (Figma) vs 62% (code).
+- Docs say duration isn't documented; code uses 5000ms (Radiance 3 said ≥5s).
+- Docs open question: when warning and error toasts are allowed.
+- Naming: Figma's close/hide-close and variant-vs-"alert mode" don't match Storybook.
+
+## Banner (`rad-notification-banner`)
+
+- **Docs:** `feedback/banner-notification.md`; also `patterns/inline-alert.md`.
+- **Code:** `notification-banner/internal/notification-banner.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-notification-banner`.
+- Slots: `title`, default (body), plus a footer actions slot that renders only when the `footer` attribute is set.
+- Event: `dismissed` (cancelable). Detail: `dismissedBy` user|timeout.
+
+**2. When to use**
+- Use: for the status of a page or section that users need to re-read or act on (validation summary, object state, warnings).
+- Don't use: for success confirmations (toast), app-wide news (announcement banner), or decisions (alert dialog).
+
+**3. Attributes**
+- `variant`: `info` (default), `success`, `warning`, `error`, `ai`.
+- `level`: `page` (default) or `content`.
+- `dismissible`: default true.
+- `footer`: default false.
+- `timeout`: default false; auto-dismisses after 5s.
+- Docs: theme info/warning/error/ai; level page-level/content-level; body, actions and close button all on by default.
+
+**4. Visual specs**
+- **Page level:** `surface/elevation-2` white, 12px radius, padding 12px top / 20px sides / 16px bottom, no shadow. Sits right under the page header.
+- **Content level:** no fill and no padding; sits at the top of its section.
+- Row: icon + text, then actions, then close, all top-aligned, 16px gaps.
+- Icon: 20px in a 20×32 frame, 8px to the text. One icon per theme: info-circle, messaging-warning, messaging-error, ai-star.
+- Title: title 4 emphasis 16/500 in a 32px row.
+- Body: 16/400 #242936. The message scrolls past 150px.
+- Actions: up to 2 small low-emphasis (`variant="tertiary"`) buttons, 8px gap, trailing.
+- Close: 24px button with a 16px glyph, 44px hit area.
+- Dismiss motion: fade 170ms, then height collapse 220ms. No entry motion.
+
+**5. Behaviour**
+- Inline; pushes content down and never floats.
+- Info and warning stay until closed or the situation changes. Error stays until the problem is fixed, with no close button.
+- Warnings don't block users.
+- Stack the most severe first (error, warning, info); prefer one summary banner.
+- After a failed save, move focus to the banner or the first field in error.
+
+**6. Do / don't**
+- Page-level banners go directly under the page header, never above it.
+- No close button on errors.
+- One summary banner rather than one per error.
+- Only low-emphasis actions; never high emphasis.
+- Short title, 1–2 sentence body; don't truncate.
+
+**7. Snippet**
+```html
+<rad-notification-banner variant="error" level="page" footer>
+  <span slot="title">Unable to start the run</span>
+  Lane 2 has no library assigned. Assign a library and try again.
+  <rad-button slot="footer" variant="tertiary">View details</rad-button>
+</rad-notification-banner>
+```
+(I inferred the footer slot name from the "footer (actions) slot" description; check it in the component.)
+
+**8. Mismatches**
+- Code has a `success` variant; docs say banners have none.
+- Level values: `page` / `content` (code) vs `page-level` / `content-level` (docs).
+- Code `dismissible` defaults true for every variant. Docs say error and AI banners can't be closed, so set `dismissible="false"` on them yourself.
+- Code `timeout` contradicts "banners don't time out".
+- Code is always `role="alert"` with aria-live polite. Docs want `alert` only for errors and `status` for the rest.
+- `footer` defaults false in code vs actions on in Figma.
+- Design calls it "Banner"; Storybook calls it "Notification Banner".
+
+## Announcement banner (`rad-announcement-banner`)
+
+- **Docs:** `feedback/announcement-banner.md`.
+- **Code:** `announcement-banner/internal/announcement-banner.spec.md` and `.scss`.
+
+**1. Tag and slots**
+- Element: `rad-announcement-banner`.
+- Slots: default (message, may include an `<a>`).
+- Event: `dismissed` (cancelable; `preventDefault()` keeps it).
+
+**2. When to use**
+- Use: for news about the whole application, suite or account (maintenance, outages, licences).
+- Don't use: for page, section or object messages (banner).
+
+**3. Attributes**
+- `variant`: `primary` (dark, default), `secondary` (light), `warning`.
+- `dismissible`: default false.
+- `icon-name`: primary and secondary only; warning always uses info-circle.
+- Docs: theme `info medium` (default), `info high`, `warning`; indicator on; close button on (info themes only).
+
+**4. Visual specs**
+- Full viewport width, no corners. Padding 8px vertical, 20px horizontal.
+- Body 16/1.2. Content min-height 32px.
+- Icon gap 8px; 16px between content and close; close slot 20×20 with a 16px glyph.
+- Docs fills:
+  - info medium: `messaging/info/fill-secondary` #f1f3f8.
+  - info high: `messaging/info/fill-primary` with white text.
+  - warning: `messaging/warning/fill-primary` with a 1px `label-accent` border.
+  - Indicator: a 40px illustration.
+- Code fills:
+  - primary: dark `messaging/info/label-primary-strong` with white text.
+  - secondary: white with dark text.
+  - warning: `fill-accent-strong` orange with white text (contrast ≥4.5:1), no border.
+  - Icon: 20px.
+- Visited links: #8654ea.
+- Dismiss: fade then height collapse.
+
+**5. Behaviour**
+- Always the first element of the page, above the global header.
+- Inline; pushes everything down.
+- Only one at a time.
+- Warning can't be closed (docs).
+- Put it in a landmark with `aria-label="Announcement"`, first in the tab order. Use `role="status"` if it appears while the user is on the page.
+
+**6. Do / don't**
+- Only above the global header.
+- Never stack announcement banners.
+- Prefer one sentence: what happens and when, then the impact, then an optional named link ("See the status page", with the external-link icon).
+- If it wraps, it's too long.
+
+**7. Snippet**
+```html
+<rad-announcement-banner variant="primary" dismissible icon-name="info-circle">
+  Scheduled maintenance on Jul 18 from 08:00 to 10:00 UTC. Cloud analyses will be paused. <a href="/status">See the status page</a>
+</rad-announcement-banner>
+```
+
+**8. Mismatches (largest of any component)**
+- Variant names differ, and the mapping is: primary = info high, secondary = info medium.
+- Defaults differ: code defaults to dark `primary`, docs to light `info medium`.
+- Warning looks completely different: light fill with border (docs) vs strong orange with white text (code).
+- Indicator: 40px illustration (docs) vs 20px icon (code).
+- Code allows dismiss on warning; docs forbid it.
+- Code `dismissible` defaults false; docs close button defaults on.
+- Open questions: info medium has no visible edge on the #f1f3f8 page; the indicator uses private primitives; behaviour after dismiss is unspecified.
+
+## Subscription banner (`rad-subscription-banner`), code only
+
+- **Docs:** `feedback-overview` says the V3 subscription banner has "no Radiance 4 equivalent yet".
+- **Code:** `subscription-banner/internal/subscription-banner.spec.md`.
+
+**1. Tag and slots**
+- Element: `rad-subscription-banner`. No slots.
+- It fetches `GET …/platform-services-manager/BannerMessages` and renders exactly one message through `rad-announcement-banner`.
+- Events: `bannerShown`, `bannerDismissed` (detail `bannerKey`).
+- Methods: `clearCache()`, `forceCacheUpdate()`.
+
+**2. When to use**
+- Use: for platform-managed subscription and credit messages (trial, low or exhausted credits). The copy lives on the server.
+- Don't use: for your own app messages (use the announcement banner directly).
+
+**3. Attributes**
+- `platform-api-url` (preferred), `client-id`, `region` (allowlist filters).
+- `access-token`: empty means the `psToken` cookie; `proxy` means proxy mode.
+- `mock-state` (`mock-low-credits` etc.; ignored in production).
+- Legacy: `domain`, `environment`, `platform-base-url`, and deprecated `action-href` / `action-label`.
+- Message variants: `primary` | `warning` only.
+
+**4. Visual specs:** same as the announcement banner. The action is a `rad-link` with `variant="on-dark"`, opening externally. The icon is always info-circle.
+
+**5. Behaviour**
+- Message order: lowest rank first; dismissible messages before non-dismissible ones; dismissed ones filtered out.
+- Dismissing shows the next eligible message straight away. Dismissals persist in localStorage (`@radiance/subscription-banner/dismissed`).
+- Non-dismissible states (exhausted credits, trial ended, grace period) can't be closed.
+- Renders nothing if the fetch fails, with no fallback copy.
+
+**6. Do / don't**
+- Do set `platform-api-url` (the same value as `rad-header-navigation`).
+- Don't hardcode subscription copy.
+- Don't use `mock-state` in production integrations (deprecated).
+- Place it like the announcement banner (above the global header).
+
+**7. Snippet**
+```html
+<rad-subscription-banner platform-api-url="https://…/platform-services-manager" client-id="my-app" region="US"></rad-subscription-banner>
+```
+
+**8. Mismatches:** no design doc exists, and it inherits all the announcement-banner variant mismatches.
+
+## AI nudge and AI chat (docs only)
+
+- **Docs:** `feedback/ai-chat-and-nudge.md`.
+- **Code:** no package exists in the components folder, and searching for nudge/chat found nothing.
+
+**1. Parts (Figma names)**
+- `ai nudge`.
+- `ai chat`, made of `ai chat utterance` and `_ai text input`.
+- There is also an `ai` theme on banners, toasts, chips and buttons.
+
+**2. When to use**
+- Nudge: suggest one AI feature in context, with one action.
+- Chat: follow-up questions in the user's own words, in a side sheet (or a sidecar for a self-contained chat).
+- Don't use either just to notify users of an AI result (use the `ai` theme of a banner, toast or chip). Never show several nudges at once.
+
+**3. Options**
+
+| Part | Property | Default |
+| --- | --- | --- |
+| nudge | close button | true |
+| chat | suggestions | true |
+| utterance | author (user / ai) | user |
+| utterance | attachments | false |
+| text input | attachments button | true |
+
+**4. Visual specs**
+- **Nudge**
+  - Container: `ai/primary` fill, 12px radius, 20px padding, 680px wide (`keylines/md`), 320px minimum.
+  - Icon: 20px solid `ai-constellation` in `ai/accent`.
+  - Title: title 3 emphasis 20/500 in `ai/label`.
+  - Body: 16 primary, indented 28px.
+  - Action: a medium high-emphasis AI button that wraps under the text when space is short.
+  - Close: 44px button with a 20px icon, 40px gap from the content.
+- **Chat**
+  - Width: 376px in the library, but not fixed; align it to a keyline or a 2/3 + 1/3 split.
+  - User bubble: `fill/tertiary` #f1f3f8, 12px radius, 20px padding, indented 40px from the left.
+  - AI bubble: `surface/elevation-2`, indented 40px from the right. First sentence in `ai/label`, the rest in primary.
+  - Suggestions: input chips (`fill/tertiary`, data emphasis 14), right-aligned under the last answer.
+  - Text input: `fill/primary`, `border/secondary`, 24px corners, 16px padding. Attach button: small medium-emphasis with a plus icon. Send button: small high-emphasis icon-only with arrow-up.
+  - Utterances are 8px apart.
+  - Hex values: ai/accent #8654ea, ai/label #7932e3 (from the toast spec).
+
+**5. Behaviour**
+- The nudge's AI button starts the feature: it opens the chat, or runs the action and reports with an `ai` toast or banner.
+- Closing the nudge collapses it and the content moves up.
+- New chat messages appear at the bottom; the input stays fixed.
+- Enter sends; Shift+Enter adds a line.
+- A suggestion click asks that question.
+- The conversation is a `role="log"` region.
+
+**6. Do / don't**
+- Lead each answer with a short `ai/label` sentence; don't colour the whole answer purple.
+- Apply the AI theme only to the first trigger and the final submit button.
+- One nudge at a time.
+- Mark AI-made content with an AI chip, and high-risk output with a confidence chip.
+- Offer review or undo before AI changes data.
+
+**7. Snippet:** none possible because no component exists. Compose it from tokens with `role="log"`.
+
+**8. Mismatches**
+- No code implementation at all.
+- The library's AI-button icon layer name (`ai-constellation`) doesn't match the star it shows.
+- AI and user bubbles lose their edges on white or #f1f3f8 hosts.
+- Missing assets: loader, rating, sources, disclaimer.
+
+## Feedback overview: which component to pick (`feedback/feedback-overview.md`)
+
+| Need | Use | Interrupts? | Goes away |
+| --- | --- | --- | --- |
+| Whole app or account (maintenance, outage, licence) | Announcement banner, above the global header | No | When closed (info) or when solved (warning) |
+| Page or section status, validation summary | Banner (page / content level) | No | When closed (info, warning) or when fixed (error) |
+| Just-did-it confirmation, background task finished | Toast, top centre | No | Auto after a few seconds, or when closed |
+| Decision before an action | Alert dialog | Yes, modal | When the user chooses |
+| One object among many | Status chip | No | When the status changes |
+| Empty container | Empty state | No | When content arrives |
+| One input wrong | Field message | No | When fixed |
+| Running task | Progress bar (spinner if the length is unknown) | No | When the task ends |
+| AI feature suggestion | AI nudge | No | When closed or used |
+
+**Quick rules**
+- If users must decide, use an alert dialog; never use one for information only.
+- For form errors, show field messages plus a summary banner.
+- If users need to re-read the message, use a banner (it doesn't time out).
+- If the action worked, use a toast, or nothing if the result is visible.
+
+**Success is grey in Radiance 4.** Open question: `messaging/success/fill-primary` #ebfff6 and `label-accent` #158450 are still green, while `label-primary` is grey #303540.
+
+**Writing**
+- Say "Problem", not "Error". Say "Unable to", not "Failed to". Say "Incorrect", not "Invalid". Say "Stop", not "Abort". Say "Serious", not "Fatal".
+- Be specific: name the objects and values.
+- Confirmations are questions in the title.
+- Button names say what they do.
+
+**Accessibility**
+- Never rely on colour alone; every theme has its own icon.
+- `role="alert"` for errors, `role="status"` for the rest.
+- Don't move focus to a message unless users must act on it.
+
+---
+
+# Part B: Page templates and patterns
+
+## About templates (`page-templates/about-templates.md`)
+
+- **What:** three full-page templates replace V3's four: workspace, guided task, editable details.
+- **App shell** (1440×1024 baseline):
+  - Optional announcement banner.
+  - 48px global header: app name on the left, Illumina logo in the centre, workgroup selector, app switcher, search, notifications, help and avatar on the right.
+  - Local nav: 80px collapsed, 220px expanded. First-level items have icons; selected items have a 4px `border/accent-selected` bar.
+- **Locked page grammar order:** announcement banner, global header, breadcrumb, page header (heading, actions, instructions), banner, summary, tabs, content. Never reorder these or add elements outside them.
+- **Rules**
+  - Use templates for sovereign views; transient views (sidecar, popover) don't use one.
+  - Choose a template by purpose, not looks.
+  - The content slot belongs to the product team.
+  - Content goes in `main`, with sections.
+  - Support 25–400% zoom and degrade gracefully to a 360px viewport.
+
+## Workspace (`page-templates/workspace.md`)
+
+- **What:** every sovereign view: a collection (formerly Inventory), one object (Object details), a multi-facet container (Object explorer), or an overview (Overview).
+- **Layout**
+  - Shell with collapsed local nav.
+  - Page area padded 20px on top, right and bottom, with 16px between blocks.
+  - Optional breadcrumb (data 14; links `label/accent`), 12px above the heading.
+  - Display-title heading 32 with page actions on the same 44px row (medium buttons, at most 2).
+  - Subheading body 16 tertiary, 8px below.
+  - Then the page-level banner, summary sheet, sheet-level tabs with counters, toolbar (view actions left, transactional right), and content (data grid, cards, label-value pairs, charts).
+- **Rules**
+  - One data array per section.
+  - Bulk actions go through the selection toolbar.
+  - Tabs when columns or actions differ; filters when only the rows change.
+  - The bottom sheet fills the remaining height.
+  - Object pages: breadcrumb is the name or ID, the heading is generic ("Sample details"), the summary repeats the ID.
+  - Show an empty state per section instead of disabling tabs.
+  - Overviews fit one viewport, with no toolbar.
+  - No Refresh button.
+  - Small buttons in sheets; medium inputs (small only in toolbars).
+  - "--" for a value that may come later, blank for one that never applies, never "N/A".
+
+## Guided task (`page-templates/guided-task.md`)
+
+- **What:** create, configure or edit a complex object in steps (plan run, create analysis). Replaces the V3 wizard.
+- **Host:** a sidecar is preferred; a full page only if the flow needs its own sidecars. Never a modal.
+- **Layout**
+  - Centered display-title task name, with 80px top padding (40px in "all steps at once") and 40px sides.
+  - Optional subheading Inter 20 tertiary, 8px below.
+  - Progress stepper 20px below: labeled steps at least 160px wide with a 4px track and 12px gaps, or 8px dots with a 24px active pill.
+  - Optional context carry-over sheet.
+  - Step sheets keylined to `keyline/lg` 1160px, centred, 20px apart.
+  - Sticky footer: Cancel leading; Save draft / Back / Next / final "verb + object" trailing.
+- **Styles:** all steps at once (default; few steps, compact data), step-by-step short (indicator dots), step-by-step long (labeled stepper).
+- **Rules**
+  - Keep Next enabled and flag missing data at the field.
+  - The last step is a review.
+  - On success, return to the origin and show a toast.
+  - Cancel with entered data asks for confirmation in an alert dialog.
+  - No sub-steps.
+  - One high-emphasis button.
+  - Move focus to the new step's heading; `aria-current="step"`.
+  - Open question: the step-count threshold (around 3) for each style.
+
+## Editable details (`page-templates/editable-details.md`)
+
+- **What:** edit one existing object's many fields on a dedicated page (Edit sample) when the form is too long for a sidecar.
+- **Layout**
+  - No local nav; 20px page padding.
+  - Heading "Edit <object>" (display title) on a 44px row, optional subheading.
+  - Optional page banner.
+  - Read-only summary sheet identifying the object.
+  - Form in sheets (side labels, medium inputs).
+  - Sticky footer on the page background, 8px under the content: Cancel leading; optional "Save draft" or "Save and edit next", then "Save <object>" (the only high-emphasis button) trailing.
+  - Blocks 16px apart.
+- **Rules**
+  - Open from an "Edit" page action; save or cancel returns to the details page.
+  - Confirm discarding changes with an alert dialog.
+  - Warn on out-of-range values without blocking the save.
+  - Show locked fields as read-only, never hidden.
+  - Keep required fields to a minimum.
+  - One `h1`, plus an `h2` per sheet.
+
+## Drag and drop (`patterns/drag-and-drop.md`)
+
+- **What:** reorder cards, rows or columns, or move items between dual lists. Always a second path, never the only one.
+- **Structure**
+  - Grabber: `line/reorder-horizontal` 16px in `label/tertiary` (turns `label/primary` on hover), first in the row or card.
+  - The dragged item lifts (proposed: surface-3 elevation).
+  - Drop line (proposed: 2px `border/focus`).
+  - Dashed `border/secondary` placeholder at the original spot.
+- **Rules**
+  - Only the grabber starts a drag.
+  - Esc cancels.
+  - Keyboard: Space grabs or drops, arrows move, Enter drops, Esc cancels; announce every step in a live region.
+  - Always offer "Move to top / up / down / to bottom" in the action menu.
+  - No drag on lists that are already sorted.
+  - AG Grid lacks keyboard moves, so provide a menu or a "Choose columns" sidecar.
+
+## Dual list (`patterns/dual-list.md`)
+
+- **What:** build an ordered selection from a long list (more than about 15 items), e.g. choose table columns. Opens in a sidecar.
+- **Structure**
+  - Source and destination lists side by side, each with a title (title 4 emphasis plus a count in data `label/tertiary`) and an optional medium search field.
+  - List boxes: 1px `border/tertiary`, 12px radius, `fill/primary`, checkbox rows; selected rows tinted `fill/accent-selected-alpha`.
+  - Between the lists: small medium-emphasis icon buttons, 8px apart: Move all, Move, Remove, Remove all (double and single chevrons).
+  - Optional reorder buttons (arrow up/down, plus to top / to bottom).
+  - Sidecar footer: Cancel + Apply.
+- **Rules**
+  - Move and Remove are required.
+  - Buttons enable based on the selection; reorder keeps the items selected.
+  - Moved items go to the bottom.
+  - Categories make the destination non-reorderable, with an indeterminate parent checkbox.
+  - Nothing is saved until the primary action.
+  - Use `role="listbox"` with multiselect; announce moves.
+  - Fewer than 15 items: use checkboxes or a select. A one-time search for a few items: use a combobox.
+
+## Empty state (`patterns/empty-state.md`)
+
+- **What:** an empty page or section: no content yet, no results, a failed load, nothing needing attention, or first use.
+- **Component:** `empty state`.
+  - `level`: page level (on the page background, vertically centred, replaces the lone sheet) or sheet level (inside a sheet with 1px `border/tertiary`, 12px radius, 20px padding).
+  - Illustration slot 80×80 (a 56px grey circle with a 20px info icon).
+  - Optional title (title 4 emphasis).
+  - Centred body 16 text.
+  - Medium-emphasis actions: medium size at page level, small at sheet level, 20px below the text; parts 8px apart.
+- **Rules**
+  - Show only after loading finishes.
+  - Keep search, filters and headers visible for no-results states; offer "Clear filters".
+  - Text pattern "<Items> didn't load. <Why>. <Next step>."
+  - Single values: "--" if a value may come later, blank if never, never "N/A". Give "--" an accessible name.
+  - Announce via `aria-live`.
+  - The illustration is decorative.
+
+## EULA (`patterns/eula.md`)
+
+- **What:** users accept or decline terms before using the app.
+- **Variants**
+  - Full page: long terms, on a scrolling sheet, buttons always visible.
+  - Modal: brief terms, using the modal with its close button hidden.
+  - Modal with checkboxes: specific conditions must be agreed.
+- **Structure**
+  - Global header with only the app name and logo.
+  - Heading "End-user license agreement" (or the document name).
+  - Terms, then "I decline" (medium emphasis) and "I accept" (high emphasis, last), right-aligned in modals.
+- **Rules**
+  - "I decline" returns to the previous page.
+  - "I accept" is disabled until the required checkboxes are ticked (open question; this conflicts with the form rule).
+  - The scrolling terms are focusable (`tabindex=0`).
+  - Focus is trapped in the modal variants.
+  - Open question: whether modals are still allowed here.
+
+## Form (`patterns/form.md`)
+
+- **What:** enter or edit object data.
+- **Container by task size:** sidecar (short), guided task (complex), editable details (whole object), popover (a few filter inputs). Never a modal.
+- **Structure**
+  - Label: data emphasis 14 `label/primary`, with an asterisk in `label/tertiary` on required fields.
+  - Medium input.
+  - Hint: data 14 tertiary. The error replaces the hint (`messaging/error/label-accent-strong` with the solid error icon; label and border turn red).
+  - Fields 16px apart; sections are sheets 20px apart.
+  - Labels on top by default (always in sidecars). Side labels go on `keylines/form label` sm 160 / md 200 / lg 320, with a 16px gap to the input.
+  - Single column by default.
+- **Rules**
+  - One high-emphasis primary action, last on the trailing side; Cancel is low paired.
+  - Keep the primary action enabled; disable only while saving.
+  - Validate on submit.
+  - Multiple errors: content-level banner (sidecar) or page-level banner (page), with focus moved to it.
+  - After saving, show a toast only if the result isn't visible.
+  - About 3 field widths per form.
+
+## Inline alert (`patterns/inline-alert.md`)
+
+- **What:** a message about one section, such as a test result or a section problem. There is no separate component: use `banner` with level content-level (no container or padding) at the top of the section.
+- **Structure:** 20px theme icon, title 4 emphasis, body 16, up to 2 small low-emphasis actions, 24px close button (info and warning only); 16px and 8px gaps.
+- **Rules**
+  - One per section, summarizing.
+  - Mark affected rows with status chips; with icon-only chips, add a tooltip.
+  - Pushes content down.
+  - Errors stay until fixed.
+  - Actions act on the section ("Show samples", "Test again").
+  - No success theme (use a toast).
+  - `role="alert"` for errors, `status` for the rest; on close, move focus to the next logical element.
+
+## Instructions (`patterns/instructions.md`)
+
+- **What:** contextual guidance for rare tasks or how the system works. Not boilerplate, and not explanations of standard UI.
+- **Structure**
+  - Page instructions: under the page heading, body 16 `header and copy/tertiary`.
+  - Section instructions: the sheet subheading (body tertiary).
+  - Field instructions: hint text (Inter 14 tertiary).
+  - Optional in-text link (`type=in running text`, underlined, external indicator).
+- **Rules**
+  - Place them in the most contextual spot.
+  - Active, direct, matter-of-fact voice; keep "that", "who" and "the".
+  - Never "please".
+  - Unique link text, never "Learn more" or "Click here".
+  - Tie field instructions with `aria-describedby`.
+
+## List detail (`patterns/list-detail.md`)
+
+- **What:** work through a list item by item, like an inbox, with the details beside it.
+- **Structure**
+  - List sheet: single-select cards. Selected card: `border/accent-selected` + `fill/accent-selected-alpha`; hover: `border/accent-hover`.
+  - Detail sheet: 20px to the right, takes the remaining width; heading is the item name; small action buttons in the sheet header.
+  - The two sheets scroll independently.
+  - Screens at least 1024px wide.
+- **Rules**
+  - Default is nothing selected, with a sheet-level empty state ("No <item> selected…"); selecting the first item is optional.
+  - Unsaved edits when switching items: ask with an alert dialog.
+  - Occasional use: a sidecar instead.
+  - Never inside a sidecar.
+  - Use `listbox` / `aria-selected`; don't move focus when the details change.
+  - Open question: list sheet keyline (`keylines/sm` 400px?).
+
+## Settings (`patterns/settings.md`)
+
+- **What:** app parameters for a lab, edited occasionally (not first-time setup, which is a guided task).
+- **Structure**
+  - "Settings" is a first-level local-nav item with the `gear` icon; its pages are second-level items without icons. Selected item: 4px bar, `aria-current="page"`.
+  - Page heading matches the nav item.
+  - "Edit info" low-emphasis pencil button at top right, only for users who can edit.
+  - Sheets of horizontal medium label-value pairs (labels on the md 200px keyline, data emphasis 14; values body 16).
+- **Flow**
+  - Read-only view, then "Edit info" opens an editable details page ("Edit lab info", Cancel at bottom left, Save at bottom right).
+  - Unsaved changes: warning alert dialog.
+  - After saving, return to the read-only view with no toast.
+  - Adding a list item: sidecar (Cancel + "Add …" trailing), then a success toast.
+- **Rules**
+  - Hide pages the user can't access; never disable them.
+  - Most-used pages first.
+  - Call it "Settings", never "preferences".
+
+## Sign in (`patterns/sign-in.md`)
+
+- **What:** a consistent, distraction-free sign-in and password recovery.
+- **Structure**
+  - Global header with only the app name and logo.
+  - Centred sheet on the page background (about 480px, unspecified).
+  - Product name in title case.
+  - "Sign in" heading (display title 32).
+  - User name and password fields with top labels; password has a show/hide control.
+  - One high-emphasis "Sign in" button.
+  - Stand-alone "Forgot password" link below.
+- **Rules**
+  - Validate on submit.
+  - Wrong credentials: content-level error banner above the fields; missing password: field error.
+  - Forgot password: cloud uses email + captcha + link; on-premises uses security questions.
+  - Show password rules as hints before typing.
+  - "Sign in" / "Sign out", never "Login".
+  - Use `autocomplete` username / current-password; allow paste.
+  - Move focus to the error after a failed attempt.
+
+## Timeout (`patterns/timeout.md`)
+
+- **What:** warn before sign-out for inactivity, and explain afterwards.
+- **Structure**
+  - Warning alert dialog (`theme=warning`): 680px, 24px radius, 20px padding, surface-4, scrim with blur.
+  - 160px light-blue illustration panel with a 56px orange badge.
+  - Title 2 "Your session is about to expire".
+  - Body with a live countdown and what happens to unsaved work.
+  - Centred "Sign out" and "Stay signed in" buttons; focus starts on "Stay signed in".
+- **Rules**
+  - Always on top of any other overlay.
+  - "Stay signed in" returns users to the page as they left it.
+  - On expiry, go to sign-in with a page-level info banner explaining the sign-out.
+  - Give at least 20 seconds to extend (WCAG 2.2.1).
+  - Warn about data loss.
+  - Use the longest session the app allows.
+  - Open question: can "Stay signed in" be high emphasis in a warning dialog?

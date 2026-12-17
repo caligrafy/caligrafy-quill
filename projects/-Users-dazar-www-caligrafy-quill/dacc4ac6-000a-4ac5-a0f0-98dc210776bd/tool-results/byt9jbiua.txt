@@ -1,0 +1,551 @@
+     1	# Lesson 09. A Vue app
+     2	
+     3	**In this lesson** you build **finder**, a small Vue app served by Caligrafy at http://localhost:8080/apps/finder. You
+     4	type a few words, the list of books changes as you type, and you open a book to read about it and its author. You
+     5	generate the **JS client** of Bookshelf, which holds one JavaScript function per capability, and the app calls
+     6	`list_books`, `search_books` and `get_book` through it. The server changes by one line of `web.php`, which declares the
+     7	address of the client apps, and no capability is written.
+     8	
+     9	**Before you start.** Lesson 08 is done (tag `lesson-08`), and `docker compose ps` shows the 3 containers running.
+    10	
+    11	**Time.** 40 minutes.
+    12	
+    13	---
+    14	
+    15	## New concepts
+    16	
+    17	**Vue.js.** Vue is a JavaScript library that keeps a part of the page in sync with your data. You write the HTML once
+    18	with a few special attributes, and when the data changes, Vue updates the page.
+    19	
+    20	| In the HTML | Meaning |
+    21	|---|---|
+    22	| `{{ book.title }}` | the value of `book.title`, as text (escaped, so it is safe) |
+    23	| `v-for="book in books" :key="book.id"` | repeat this element for each book. `:key` tells Vue which row is which |
+    24	| `v-if="selected"` / `v-else` | show this element only when `selected` has a value, or else show the next one |
+    25	| `v-model="query"` | the input and `query` always hold the same value |
+    26	| `@input="search"` | on every key typed, call the method `search` |
+    27	| `@click="open(book.id)"` | on a click, call `open` with the id |
+    28	| `@submit.prevent` | when the form is submitted, do not reload the page |
+    29	| `v-cloak` | hides the element until Vue is ready (no flash of `{{ }}`) |
+    30	
+    31	In the JavaScript, `Vue.createApp({ data(), mounted(), methods })` defines the app. `data()` returns the data,
+    32	`mounted()` runs once when the app appears, and `methods` are the functions the HTML calls. `app.mount('#app')`
+    33	attaches the app to `<div id="app">`.
+    34	
+    35	**A client app.** A client app is the simplest way to use Vue. A `<script>` tag loads Vue, with no build step and no
+    36	Node.js. In Caligrafy a client app is a folder `public/<name>/` with `index.php` (the HTML) and `scripts/main.js` (the
+    37	Vue code), and `php caligrafer.php app <name>` creates it. `web.php` shows every client app at `/apps/<folder>`. In
+    38	`index.php`, `loadEnvironment()` creates the object `env` (`env.home` is the address of the application,
+    39	`http://localhost:8080/`), and `loadVue({ scripts: ['main'] })` loads `scripts/main.js`. Lesson 10 builds the other kind
+    40	of Vue app, with Vite.
+    41	
+    42	**Why `app.js` and your scripts carry a version.** A browser keeps the scripts it downloaded (its **cache**), so a
+    43	visitor could go on running last week's code after you deploy a new version. A client app therefore adds a number to the
+    44	address of each script, `?v=<number>`. When the number changes, the browser sees a new address and downloads the file.
+    45	
+    46	| Where | What it versions | Where the number comes from |
+    47	|---|---|---|
+    48	| the `app.js` line of `index.php`, `APP_SERVICE_ROOT.'app.js?v='.@filemtime(PUBLIC_PATH.'js/services/app.js')` | `app.js` itself | the time the file `public/js/services/app.js` was last written |
+    49	| `loadVue({ scripts: ['main'] })` in `app.js` | your `scripts/main.js`, as `main.js?v=...` | `env.scripts_version`, the same time, which the view `Client/app` puts in `env` |
+    50	
+    51	The first line is what makes the second one work. `loadVue()` lives in `app.js`, so a browser holding an old `app.js`
+    52	would never add a version to your scripts. A deploy starts from a fresh copy of your repository (lesson 14), so the
+    53	time, and the number, change at each deploy. On your computer the number changes only when `app.js` does, so after you
+    54	edit `main.js`, reload with <kbd>Shift</kbd> pressed.
+    55	
+    56	**A page for every client app.** The framework's view `Client/app` shows the app `public/<appName>/<app>.php`. So a
+    57	client app is a `Route::page` like any other.
+    58	```php
+    59	Route::page('/apps/{appName}', 'Client/app', ['query' => ['app' => 'index']]);
+    60	```
+    61	`{appName}` is the folder. `'query' => ['app' => 'index']` is a query option with a **default**, so the view gets
+    62	`$app`, which is the value of `?app=` or else `index`. The template's `web.php` serves this address with a controller
+    63	line, `Route::get('/apps/{appName}', 'Caligrafy\\Controllers\\ClientController');`. That line works, and you replace it
+    64	so that the route says what the page receives, and nothing else of the address reaches it.
+    65	
+    66	**The JS client.** `php caligrafer.php client` reads your capabilities and writes `public/js/capabilities.js`, with one
+    67	function per capability, named in camelCase (`list_books` becomes `listBooks`). Each function posts to
+    68	`/capabilities/<name>` (the `Route::capabilities` of lesson 07) and returns the `data` of the answer. A refusal throws a
+    69	`CapabilityError` with `status`, `code`, `message` and `fields`. The file is generated, so run the command again after
+    70	you add or change a capability, and never edit the file.
+    71	
+    72	| Capability | Function | What it returns |
+    73	|---|---|---|
+    74	| `list_books` | `listBooks({ author_id, page })` | a page, with the books in `.data` and with `total`, `page`, `per_page`, `pages` |
+    75	| `search_books` | `searchBooks({ query })` | a list of books |
+    76	| `get_book` | `getBook({ id })` | one book, its author in `.author` (`book.author.name`) |
+    77	
+    78	**No key in the page.** In a page of the application, the client needs no token and no key. The browser sends the
+    79	**session cookie** with each call. The client also asks `GET /capabilities` once for the **CSRF token**, a random value
+    80	the server gives its own pages so that another site cannot send requests in your name, and it sends that token in the
+    81	header `X-CSRF-Token`. Lesson 11 builds sign-in on this session.
+    82	
+    83	**Dynamic import.** The client is an **ES module**, which is a file that `export`s functions. Vue as a library runs
+    84	`main.js` as a classic script, where `import ... from` is not allowed, but the function `import()` is allowed.
+    85	```js
+    86	this.api = await import(env.home + 'public/js/capabilities.js')
+    87	```
+    88	`this.api` then holds every function, such as `this.api.listBooks()` and `this.api.searchBooks({ query })`.
+    89	
+    90	---
+    91	
+    92	## Steps
+    93	
+    94	Run every command from the `bookshelf` folder.
+    95	
+    96	### Step 1. Generate the JS client
+    97	
+    98	```bash
+    99	docker compose exec dev-box php caligrafer.php client
+   100	```
+   101	Expected:
+   102	```text
+   103	 public/js/capabilities.js written: 24 capabilities, calls /capabilities (Route::capabilities('/capabilities') in web.php)
+   104	 import { createBook, CapabilityError } from './capabilities.js'
+   105	```
+   106	There are 24, your 7 and 17 of the framework. The framework's cover the accounts, the notifications and the queue, and
+   107	each gets a function, which a visitor cannot call. The second line shows how a module imports the client. Check one
+   108	function.
+   109	```bash
+   110	grep -n "export const searchBooks" public/js/capabilities.js
+   111	```
+   112	The expected answer is `175:export const searchBooks = (input = {}) => call('search_books', input)`. Above it, a
+   113	comment repeats the capability's description and the types of its inputs, which your editor shows as you type.
+   114	
+   115	### Step 2. Create the app
+   116	
+   117	```bash
+   118	docker compose exec dev-box php caligrafer.php app finder
+   119	```
+   120	Expected:
+   121	```text
+   122	 Project created in the public folder.
+   123	 Type cd public/finder to access it anytime
+   124	```
+   125	The command copied a template to `public/finder/`, made of `index.php` and `scripts/main.js`.
+   126	
+   127	In `application/config/routing/web.php`, replace the line of `// ROUTING TO JAVASCRIPT APPS` that names
+   128	`ClientController` with the `Route::page` of the concepts above. The file then reads as follows.
+   129	
+   130	**File `application/config/routing/web.php`** (`Route::page('/apps/{appName}', ...)` in place of the controller line):
+   131	
+   132	```php
+   133	<?php
+   134	/**
+   135	 * web.php
+   136	 * Web Routes are defined in this file
+   137	 * @author Dory A.Azar
+   138	 * @copyright 2019
+   139	 * @version 1.0
+   140	 *
+   141	*/
+   142	
+   143	use Caligrafy\Auth;
+   144	use Caligrafy\Route;
+   145	use Caligrafy\Errors;
+   146	use \Exception as Exception;
+   147	
+   148	try {
+   149	    
+   150	    // API ACCESS - add comments if you don't want to allow API access on routes
+   151	    Auth::activateAPI();
+   152	    
+   153	    
+   154	    // AUTHENTICATION - Remove comment if you have an authentication implemented
+   155	    // Auth::authentication('User', 'users');
+   156	    
+   157	    // ROUTE DEFINITION: get, post, put and delete
+   158	    Route::redirect('/', '/books');   // the home of Bookshelf is its catalog
+   159	    Route::redirect('/catalog', '/books', 301, ['keepQuery' => true]);   // the catalog's old address: the filter of its address goes along
+   160	    Route::get('/helloworld', function() { echo "Hello World"; });
+   161		
+   162	    // Auth Routes - Uncomment only if AUTHENTICATION activated above
+   163	    // Route::get('/home', 'Caligrafy\\Controllers\\AuthController@home');
+   164	    // Route::get('/login', 'Caligrafy\\Controllers\\AuthController');
+   165	    // Route::get('/logout', 'Caligrafy\\Controllers\\AuthController@logout');
+   166		// Route::get('/notAuthorized', 'Caligrafy\\Controllers\\AuthController@notAuthorized');
+   167	    // Route::get('/register', 'Caligrafy\\Controllers\\AuthController@registerForm');
+   168	    // Route::post('/login', 'Caligrafy\\Controllers\\AuthController@login');
+   169	    // Route::post('/register', 'Caligrafy\\Controllers\\AuthController@register');
+   170	
+   171	    // User Administration Routes - Uncomment only if AUTHENTICATION activated above
+   172		// Route::get('/admin', 'Caligrafy\\Controllers\\AdminController');
+   173		// Route::get('/users', 'Caligrafy\\Controllers\\AdminController');
+   174		// Route::get('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@editUserForm');
+   175		// Route::put('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@updateUser');
+   176		// Route::delete('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@deleteUser');
+   177	
+   178	    // GPT AI controller
+   179	    // Route::get('/ai', 'Caligrafy\\Controllers\\AIController');
+   180	    // Route::post('/ai', 'Caligrafy\\Controllers\\AIController@query');
+   181	
+   182	    // ROUTING TO JAVASCRIPT APPS
+   183	    // Make sure you create a JS app or a Vue app in Caligrafer first
+   184	    Route::page('/apps/{appName}', 'Client/app', ['query' => ['app' => 'index']]);   // public/<appName>/index.php, or ?app=<file>
+   185	
+   186	    
+   187	    // BOT PAGE ROUTES
+   188	    Route::get('/bot/{appName}', 'Caligrafy\\Controllers\\ClientController');  // A botSkillId needs to be provided in the URL. For Example: ?botSkillId=62196ce3-0b22-4aea-b2f2-d39730c03797
+   189	    
+   190	    // BOT DATA ROUTES
+   191	    // routes need to start with reserved path __bots__ 
+   192	    Route::post('/__bots__/{appName}/communicate', 'Caligrafy\\Controllers\\WatsonController@communicate');
+   193	    Route::post('/__bots__/{appName}/{appId}', 'Caligrafy\\Controllers\\WatsonController@connect');
+   194	    Route::delete('/__bots__/{appName}', 'Caligrafy\\Controllers\\WatsonController@end');   
+   195	
+   196	    /* ML Routes
+   197	     *
+   198	     * If you don't specify an up, it will go to the face, body detector.
+   199	     * Specify an app as a URI Parameter ?app=<name of app>
+   200	     * 
+   201	     * There are 3 possible apps: featureextractor, neuralnetwork and posedetector
+   202	    */
+   203	    Route::get('/ml/{appName}', 'Caligrafy\\Controllers\\ClientController'); 
+   204	    
+   205	
+   206	    // BUILD ONCE: every capability, for the JS client and AI agents
+   207	    Route::capabilities('/capabilities');   // the capabilities for the JS client of the Vue apps
+   208	    Route::mcp('/mcp');                     // the capabilities as tools for AI agents (personal access tokens)
+   209	    Route::notifications();                 // the pages notification emails link to (confirm, unsubscribe)
+   210	
+   211	    // BOOKSHELF PAGES: rendered on the server with the data of the capabilities; each form calls one capability
+   212	    Route::page('/books', 'Bookshelf/books', ['query' => ['author_id'], 'data' => ['books' => 'list_books', 'authors' => 'list_authors']]);
+   213	    Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);
+   214	    Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book', 'authors' => 'list_authors'], 'notFound' => 'Bookshelf/notfound']);
+   215	    Route::form('/books/{id}', 'update_book', ['method' => 'PUT', 'success' => '/books/{id}', 'flash' => 'Saved']);
+   216	    Route::form('/books/{id}', 'delete_book', ['method' => 'DELETE', 'success' => '/books', 'flash' => 'Book deleted']);
+   217	    Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv']);   // the same capability, as a file
+   218	
+   219	    // BOOKSHELF API: the same capabilities, for other applications (JSON)
+   220	    Route::capability('GET', '/api/books', 'list_books');
+   221	    Route::capability('GET', '/api/books/{id}', 'get_book');
+   222	    Route::capability('POST', '/api/books', 'create_book');
+   223	    Route::capability('PUT', '/api/books/{id}', 'update_book');
+   224	    Route::capability('DELETE', '/api/books/{id}', 'delete_book');
+   225	    Route::capability('GET', '/api/authors', 'list_authors');
+   226	
+   227	    // MUST NOT BE REMOVED - Routes need to be run after being defined 
+   228	    Route::run(); 
+   229	}
+   230	catch (Exception $e) {
+   231	    
+   232	    // Error handling: HTTP status code (404, 401, 403, 500...) with the error text, or a JSON error for API calls
+   233	    Errors::handle($e);
+   234	}
+   235	```
+   236	
+   237	Open http://localhost:8080/apps/finder. The template already uses the client and Caligrafy's look, and under the title
+   238	*My Vue app* it lists the capabilities you may call. You replace both files.
+   239	
+   240	### Step 3. The HTML
+   241	
+   242	**File `public/finder/index.php`** (the look of the pages, with the top bar, a title band, then the search and the rows beside the book):
+   243	
+   244	```php
+   245	<!DOCTYPE html>
+   246	<html lang="en">
+   247	    <head>
+   248	        <meta charset="UTF-8">
+   249	        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+   250	        <title>Bookshelf finder</title>
+   251	
+   252	        <!-- The same look as the Caligrafy pages: Bootstrap 5, the tokens, the structure (layout.css) and the look (look.css) -->
+   253	        <link rel="shortcut icon" href="<?php echo scripts('favicon'); ?>" type="image/x-icon" />
+   254	        <link rel="stylesheet" href="<?php echo scripts('bootstrap_css'); ?>" />
+   255	        <link rel="stylesheet" href="<?php echo session('public').'css/theme.css'; ?>">
+   256	        <link rel="stylesheet" href="<?php echo session('public').'css/tokens.css'; ?>">
+   257	        <link rel="stylesheet" href="<?php echo session('public').'css/layout.css'; ?>">
+   258	        <link rel="stylesheet" href="<?php echo session('public').'css/look.css'; ?>">
+   259	        <?php if (design_stylesheet()): ?><link rel="stylesheet" href="<?php echo design_stylesheet(); ?>"><?php endif; ?>
+   260	    </head>
+   261	
+   262	    <body class="cq-site">
+   263	        <!-- Vue controls everything inside #app -->
+   264	        <div id="app" v-cloak>
+   265	            <!-- the top bar of the Caligrafy pages -->
+   266	            <nav class="cq-nav" aria-label="Main">
+   267	                <a class="cq-nav-brand" href="<?php echo session('home'); ?>"><img class="cq-nav-mark" src="<?php echo session('public').'images/resources/caligrafy-mark.svg'; ?>" alt="" width="28" height="28"><span class="semibold">Cali</span>grafy</a>
+   268	            </nav>
+   269	
+   270	            <!-- the title band -->
+   271	            <section class="cq-hero cq-hero--page">
+   272	                <h1 class="cq-display">Find a book</h1>
+   273	                <p class="cq-lead">Type a few words of a title or a summary: the search_books capability answers as you type.</p>
+   274	            </section>
+   275	
+   276	            <!-- side by side from tablets up: the search and the books found, the book opened (get_book) -->
+   277	            <div class="cq-split">
+   278	                <section class="cq-split-main">
+   279	                    <form @submit.prevent>
+   280	                        <div class="cq-field">
+   281	                            <label for="query">Search</label>
+   282	                            <input id="query" class="form-control" type="search" v-model="query" @input="search" placeholder="magic, time, cities..." autocomplete="off">
+   283	                        </div>
+   284	                    </form>
+   285	                    <p class="cq-field-error" role="alert">{{ error }}</p>
+   286	
+   287	                    <ul class="cq-rows">
+   288	                        <li class="cq-row" v-for="book in books" :key="book.id">
+   289	                            <div class="cq-row-main">
+   290	                                <p class="cq-row-title">{{ book.title }}</p>
+   291	                                <p class="cq-row-meta">{{ book.author.name }}, {{ book.published_year }}</p>
+   292	                            </div>
+   293	                            <div class="cq-row-actions">
+   294	                                <button type="button" class="btn btn-secondary" @click="open(book.id)">Open</button>
+   295	                            </div>
+   296	                        </li>
+   297	                    </ul>
+   298	                    <p class="cq-empty-state" v-if="loaded && !books.length && !error">{{ query ? 'No book matches "' + query + '".' : 'No book yet.' }}</p>
+   299	                    <p class="cq-auth-note" v-if="loaded">{{ books.length }} book(s)</p>
+   300	                </section>
+   301	
+   302	                <aside class="cq-split-detail" aria-live="polite">
+   303	                    <template v-if="selected">
+   304	                        <h2 class="cq-heading">{{ selected.title }}</h2>
+   305	                        <p class="cq-lead">by {{ selected.author.name }}, {{ selected.published_year }}</p>
+   306	                        <p class="cq-lead">{{ selected.summary || 'No summary yet.' }}</p>
+   307	                        <p class="cq-row-meta">{{ selected.author.bio }}</p>
+   308	                    </template>
+   309	                    <p class="cq-empty-state" v-else>Open a book to read about it.</p>
+   310	                </aside>
+   311	            </div>
+   312	        </div>
+   313	
+   314	        <!-- Vue 3 (pinned by Caligrafy), then app.js, which defines loadEnvironment() and loadVue() -->
+   315	        <script src="<?php echo scripts('vue'); ?>"></script>
+   316	        <script src="<?php echo APP_SERVICE_ROOT.'app.js?v='.@filemtime(PUBLIC_PATH.'js/services/app.js'); ?>"></script>
+   317	        <!-- $env holds what the server gives the app: env.home is the address of the application -->
+   318	        <script>loadEnvironment(`<?php echo $env; ?>`);</script>
+   319	        <!-- loads scripts/main.js of this folder -->
+   320	        <script>loadVue({ scripts: ['main'] });</script>
+   321	    </body>
+   322	</html>
+   323	```
+   324	
+   325	Here is what to notice:
+   326	- `nav.cq-nav` is the same top bar as the Pug pages. It stays put while the list grows and shrinks as you type, because
+   327	  `layout.css` reserves the room of the scrollbar.
+   328	- The `app.js` line and `loadVue(...)` near the end come from the template, so keep them as they are. They are the two
+   329	  versions of the concepts above.
+   330	- The `<link>` tags load the same CSS as the Pug pages. These are `theme.css`, `tokens.css` (the design tokens, which
+   331	  are colors, spacing and fonts as CSS variables), `layout.css` (the page components, such as `cq-nav`, `cq-hero`,
+   332	  `cq-rows` and `cq-split`) and `look.css`. The app looks like the catalog.
+   333	- `.cq-split` puts `.cq-split-main` (search and rows) and `.cq-split-detail` (the book opened) side by side from
+   334	  tablets up, and one under the other on phones.
+   335	- Each row shows `book.author.name`, because `list_books` and `search_books` give each book its author. The panel shows
+   336	  `selected.author.bio`, from `get_book`.
+   337	
+   338	### Step 4. The Vue code
+   339	
+   340	**File `public/finder/scripts/main.js`** (loads the client, then calls three capabilities):
+   341	
+   342	```js
+   343	// The finder: a Vue app on the same capabilities as the pages, REST and AI agents
+   344	const app = Vue.createApp({
+   345	  data () {
+   346	    return {
+   347	      query: '',
+   348	      books: [],
+   349	      selected: null,   // the book of get_book, with its author
+   350	      error: '',
+   351	      timer: null,
+   352	      loaded: false     // true once the first list has arrived
+   353	    }
+   354	  },
+   355	  async mounted () {
+   356	    // the generated JS client: one function per capability (php caligrafer.php client)
+   357	    this.api = await import(env.home + 'public/js/capabilities.js')
+   358	    await this.run(async () => { this.books = (await this.api.listBooks()).data })
+   359	    this.loaded = true
+   360	  },
+   361	  methods: {
+   362	    // called on every key: wait until the typing pauses, then ask search_books
+   363	    search () {
+   364	      clearTimeout(this.timer)
+   365	      this.timer = setTimeout(() => this.run(async () => {
+   366	        this.books = this.query.trim().length < 2
+   367	          ? (await this.api.listBooks()).data
+   368	          : await this.api.searchBooks({ query: this.query })
+   369	      }), 250)
+   370	    },
+   371	    open (id) {
+   372	      this.run(async () => { this.selected = await this.api.getBook({ id }) })
+   373	    },
+   374	    // every call: clear the error, run it, show its message if it is refused
+   375	    async run (action) {
+   376	      this.error = ''
+   377	      try {
+   378	        await action()
+   379	      } catch (e) {
+   380	        this.error = e.name === 'CapabilityError' ? Object.values(e.fields).join(' ') || e.message : 'Something went wrong. Try again.'
+   381	      }
+   382	    }
+   383	  }
+   384	})
+   385	
+   386	app.mount('#app')
+   387	```
+   388	
+   389	Here is what to notice:
+   390	- `mounted()` loads the client, then shows the first page of `listBooks()`, whose books are in `.data`.
+   391	  `searchBooks()` returns a plain list, so it needs no `.data`.
+   392	- `loaded` turns true once the first list has arrived. Until then the page shows no count and no "no book" message,
+   393	  because nothing has been searched yet.
+   394	- `search()` waits until the typing pauses for 250 ms before it calls the server, so there is one call per pause, not
+   395	  per key. Under 2 characters it lists the books instead of calling `search_books`, whose rule asks for 2 or more.
+   396	- `run()` wraps every call. A refusal is a `CapabilityError` with the messages of the capability's rules, the same ones
+   397	  that the REST API and the agent got.
+   398	
+   399	### Step 5. Try it
+   400	
+   401	Open http://localhost:8080/apps/finder (reload it if it was open).
+   402	1. Under **Find a book**, the rows list every book with its author and year. The note under them says `8 book(s)` if
+   403	   you followed every lesson. The grey panel says `Open a book to read about it.`
+   404	2. Type `time` and pause. Only **Kindred** stays, with `1 book(s)`.
+   405	3. Click **Open**. The panel shows *Kindred*, `by Octavia E. Butler, 1979`, the summary, and then the author's bio.
+   406	4. Type `zzzz`, and the page shows `No book matches "zzzz".` and `0 book(s)`. Delete the letters down to `a`, and every
+   407	   book is back.
+   408	5. Make the window narrow (or use the browser's device toolbar at 375 px). The page has one column, the panel comes
+   409	   after the list, and there is no horizontal scroll.
+   410	
+   411	Now see what the app sends. Open the developer tools (<kbd>F12</kbd>), go to the **Network** tab, reload and type
+   412	`magic`. In order, you see `GET capabilities.js` (the client), `GET capabilities` once (the CSRF token),
+   413	`POST list_books`, and then `POST search_books`. Click one, and you see an `X-CSRF-Token` header and no
+   414	`Authorization` header. The first lines of the list show `app.js?v=...` and `main.js?v=...`. From the terminal, print
+   415	the number the page uses.
+   416	```bash
+   417	curl -s http://localhost:8080/apps/finder | grep -oE 'app\.js\?v=[0-9]+|"scripts_version":[0-9]+'
+   418	```
+   419	The expected answer is the same number twice (yours differs).
+   420	```text
+   421	app.js?v=1794163411
+   422	"scripts_version":1794163411
+   423	```
+   424	
+   425	Check what changed on the server.
+   426	```bash
+   427	git status --short
+   428	```
+   429	Expected:
+   430	```text
+   431	 M application/config/routing/web.php
+   432	?? public/finder/
+   433	?? public/js/capabilities.js
+   434	```
+   435	The one line of `web.php` is the only change in `application/`.
+   436	
+   437	> **If it doesn't work**
+   438	>
+   439	> | What you see | Cause | Fix |
+   440	> |---|---|---|
+   441	> | The page shows `{{ book.title }}` or stays empty | Vue did not start because of an error in `main.js` | The Console (<kbd>F12</kbd>) names the file and the line. Compare with step 4 |
+   442	> | The Console shows `Failed to fetch dynamically imported module` and a 404 for `capabilities.js` | Step 1 was skipped | Run the `client` command of step 1 |
+   443	> | The Console shows `this.api.searchBooks is not a function` | The client was generated before `search_books` existed | Run the `client` command again |
+   444	> | `Something went wrong. Try again.` under the search field | The server did not answer JSON (containers stopped, a PHP error) | Run `docker compose ps`, then call `search_books` with the curl command of lesson 08 and read the answer |
+   445	> | The rows show `, 1979` with no name | `main.js` or `index.php` reads `book.author_name` or an older shape | Each book has `author` with `name`, so use `book.author.name` |
+   446	> | Changes to `main.js` do not show | The browser kept the old file, because the version only changes with `app.js` and at each deploy | Reload with <kbd>Shift</kbd> pressed, or tick *Disable cache* in the Network tab |
+   447	> | After a deploy, some visitors still run the old `main.js` | The `app.js` line of `index.php` has no `?v=` | Compare with step 3 |
+   448	> | `This client app does not exist. ...` on `/apps/finder` | The folder `public/finder` is missing, or `?app=` names a file that is not in it | Run step 2, and open the address without `?app=` |
+   449	> | `The project could not be created` | The name is reserved (`app`, `bot`, `css`, `js`, `ml`...) | Choose another name |
+   450	> | `public/finder already exists: nothing was created` | You ran `app finder` a second time | There is nothing to do, because your files are untouched. To start over, delete `public/finder` first |
+   451	
+   452	---
+   453	
+   454	## Check
+   455	
+   456	- [ ] `web.php`, `public/finder/index.php` and `public/finder/scripts/main.js` are identical to the File blocks.
+   457	- [ ] `public/js/capabilities.js` was written by the `client` command (24 capabilities) and not edited.
+   458	- [ ] `git status --short` shows the two new paths and `web.php`, with no other change in `application/`.
+   459	- [ ] There is no `apiKey`, no `axios` and no `Authorization` in `public/finder/`.
+   460	- [ ] `index.php` loads `app.js?v=...`, and the Network tab shows `main.js?v=...` with the same number.
+   461	- [ ] `time` finds Kindred, Open shows the author's bio, and at 375 px the page is one column.
+   462	
+   463	## With Claude
+   464	
+   465	In the `bookshelf` folder, start `claude` and type this command.
+   466	```text
+   467	/caligrafy-quill:new-app app finder
+   468	```
+   469	Then type this request.
+   470	```text
+   471	Turn public/finder into a Vue 3 app (Vue as a library) that finds books with the Bookshelf capabilities. First run
+   472	php caligrafer.php client. No axios, no API key: in mounted() load the client with
+   473	this.api = await import(env.home + 'public/js/capabilities.js'), then show (await this.api.listBooks()).data
+   474	(list_books returns a page). A search field calls searchBooks({ query }) 250 ms after the typing pauses (listBooks()
+   475	under 2 characters). Each row shows the title and "<book.author.name>, <year>" and has an Open button that calls
+   476	getBook({ id }) and shows, in a panel beside the list, the title, "by <author>, <year>", the summary (or "No summary
+   477	yet.") and the author's bio. Show a CapabilityError's field messages (or its message) in p.cq-field-error. Use
+   478	Caligrafy's look like the template: body.cq-site, nav.cq-nav, section.cq-hero.cq-hero--page "Find a book", then
+   479	.cq-split with section.cq-split-main (the search .cq-field, ul.cq-rows, p.cq-empty-state "No book matches "<query>"." and p.cq-auth-note "N book(s)", both shown only once the first list has arrived)
+   480	and aside.cq-split-detail. Keep the script lines of the template as they are: app.js with its ?v= and loadVue. In web.php replace the Route::get('/apps/{appName}', ...ClientController) line with
+   481	Route::page('/apps/{appName}', 'Client/app', ['query' => ['app' => 'index']]); add no other route or server code.
+   482	```
+   483	
+   484	**Check** these points before you accept:
+   485	- [ ] Claude ran `php caligrafer.php client` and did not edit `public/js/capabilities.js` by hand.
+   486	- [ ] The app calls only `listBooks`, `searchBooks` and `getBook`, through `import(env.home + 'public/js/capabilities.js')`.
+   487	- [ ] `git status --short` shows only `public/finder/`, `public/js/capabilities.js` and `web.php`, and `git diff
+   488	      application` is that one line.
+   489	- [ ] There is no `apiKey`, `axios` or `Authorization` header, and no `cq-card`.
+   490	- [ ] `index.php` still has `app.js?v=` and `loadVue({ scripts: ['main'] })`.
+   491	- [ ] Step 5 works.
+   492	
+   493	If Claude writes `import { searchBooks } from ...` at the top of `main.js`, the app does not start, because a classic
+   494	script cannot use `import ... from`. Ask for the dynamic `import()` instead. If it adds a route such as `/finder`, ask it
+   495	to remove it, because `/apps/finder` is enough.
+   496	
+   497	---
+   498	
+   499	## Checkpoint
+   500	
+   501	```bash
+   502	git add -A
+   503	git commit -m "Lesson 09: the finder Vue app"
+   504	git tag lesson-09
+   505	```
+   506	The reference project is [`checkpoints/lesson-09`](https://github.com/caligrafy/caligrafy-quill-course/tree/main/checkpoints/lesson-09).
+   507	To learn more, read [9.7.3 Requests](https://github.com/caligrafy/caligrafy-quill/wiki/9.7.3-Requests) (calling capabilities
+   508	from a Vue app).
+   509	
+   510	## Exercise
+   511	
+   512	Add a select **Author** under the search field. Choosing an author shows only that author's books (with `list_books`
+   513	and its `author_id`), and choosing "Every author" shows them all again. Write no server code.
+   514	
+   515	<details><summary>Show the solution</summary>
+   516	
+   517	In `public/finder/index.php`, add a field in the form, after the Search field.
+   518	```html
+   519	                        <div class="cq-field">
+   520	                            <label for="author">Author</label>
+   521	                            <select id="author" class="form-select" v-model="authorId" @change="filter">
+   522	                                <option value="">Every author</option>
+   523	                                <option v-for="author in authors" :key="author.id" :value="author.id">{{ author.name }}</option>
+   524	                            </select>
+   525	                        </div>
+   526	```
+   527	In `public/finder/scripts/main.js`, add `authors: []` and `authorId: ''` to `data()`, load the authors in `mounted()`,
+   528	and add the method `filter`.
+   529	```js
+   530	  async mounted () {
+   531	    this.api = await import(env.home + 'public/js/capabilities.js')
+   532	    this.run(async () => {
+   533	      this.authors = await this.api.listAuthors()
+   534	      this.books = (await this.api.listBooks()).data
+   535	    })
+   536	  },
+   537	```
+   538	```js
+   539	    filter () {
+   540	      this.query = ''
+   541	      this.run(async () => {
+   542	        this.books = (await this.api.listBooks(this.authorId ? { author_id: this.authorId } : {})).data
+   543	      })
+   544	    },
+   545	```
+   546	Choose Octavia E. Butler, and the note says `3 book(s)`. `list_authors` and `list_books` have existed since lesson 04,
+   547	so the server learns nothing new. To stay identical to the checkpoint, undo it with `git checkout public/finder`.
+   548	</details>
+   549	
+   550	---
+   551	**Previous.** [Lesson 08. AI agents](08-AI-Agents) · **Next.** [Lesson 10. Phones and tablets](10-Phones-and-Tablets)

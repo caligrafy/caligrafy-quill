@@ -1,0 +1,818 @@
+public/js/jolly/core.js
+public/js/jolly/globe.js
+public/js/jolly/home.js
+public/js/jolly/host.js
+public/js/jolly/icons.js
+public/js/jolly/play.js
+public/js/jolly/results.js
+public/js/jolly/stage.js
+public/js/jolly/tree.js
+public/js/jolly/treeshot.js
+
+public/js/jolly:
+core.js
+games
+globe.js
+home.js
+host.js
+icons.js
+play.js
+results.js
+stage.js
+tree.js
+treeshot.js
+vendor
+
+public/js/jolly/games:
+awards.js
+bingo.js
+booth.js
+draw.js
+jokes.js
+minds.js
+trivia.js
+truths.js
+
+public/js/jolly/vendor:
+RoomEnvironment.js
+three.module.js
+     759 public/js/jolly/core.js
+     161 public/js/jolly/globe.js
+     249 public/js/jolly/home.js
+     467 public/js/jolly/host.js
+     160 public/js/jolly/icons.js
+     305 public/js/jolly/play.js
+     218 public/js/jolly/results.js
+     256 public/js/jolly/stage.js
+     175 public/js/jolly/tree.js
+      67 public/js/jolly/treeshot.js
+     248 public/js/jolly/games/awards.js
+     467 public/js/jolly/games/bingo.js
+     947 public/js/jolly/games/booth.js
+     635 public/js/jolly/games/draw.js
+     251 public/js/jolly/games/jokes.js
+     210 public/js/jolly/games/minds.js
+     260 public/js/jolly/games/trivia.js
+     312 public/js/jolly/games/truths.js
+     148 public/js/jolly/vendor/RoomEnvironment.js
+   53044 public/js/jolly/vendor/three.module.js
+   59339 total
+// Holly Jolly Game Day: what every screen shares. The capabilities client, the sync loop, sound, the painted scenes and
+// the snow, the ornament avatars, the celebrations, the countdown rings and the game catalog.
+import { call, configure, CapabilityError } from '../capabilities.js'
+import { icon, badge, medal } from './icons.js'
+export { icon, badge, medal }
+
+configure({ baseUrl: new URL('../../../', import.meta.url).pathname.replace(/\/$/, '') })
+export { CapabilityError }
+export const HOME = new URL('../../../', import.meta.url).pathname
+export const asset = path => HOME + 'public/jolly/' + path
+
+// ---- DOM --------------------------------------------------------------------------------------------------------------
+export const $ = (sel, root = document) => root.querySelector(sel)
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)]
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+export function h (html) { const t = document.createElement('template'); t.innerHTML = String(html).trim(); return t.content.firstElementChild }
+export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+export const rand = list => list[Math.floor(Math.random() * list.length)]
+export function store (key, value) {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem(key) || 'null')
+    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value))
+  } catch (e) { return null }
+}
+export function codeFromPath () {
+  const parts = location.pathname.split('/').filter(Boolean)
+  return (parts[parts.length - 1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+}
+export function link (page, code) { return HOME + page + (code ? '/' + code : '') }
+export function plural (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')) }
+export function announce (text) {
+  let live = $('#live')
+  if (!live) { live = h('<div id="live" class="sr-only" aria-live="polite"></div>'); document.body.appendChild(live) }
+  live.textContent = ''
+  requestAnimationFrame(() => { live.textContent = text })
+}
+
+// ---- preferences: sound -----------------------------------------------------------------------------------------------
+export const prefs = {
+  get muted () { return store('jolly:muted') === true },
+  set muted (v) { store('jolly:muted', !!v); Sound.setMuted(!!v); document.documentElement.classList.toggle('is-muted', !!v) },
+  // the game day always plays with full motion
+  get calm () { return false }
+}
+store('jolly:calm', null)   // forget a choice made when there was a motion switch
+export const calm = () => prefs.calm
+
+// ---- the server's clock: every answer carries it, the timers count with it --------------------------------------------
+let offset = 0
+export const serverNow = () => Date.now() + offset
+export function secondsLeft (deadline) { return Math.max(0, Math.ceil((deadline - serverNow()) / 1000)) }
+
+// ---- calls ------------------------------------------------------------------------------------------------------------
+// The game's two busiest calls carry their own proof (the player's token or the host key), never the browser's session:
+// sent without the cookie, they skip the session and the CSRF token (less work for each of 80 phones' looks). Every
+// other call goes through the session as before.
+const SESSIONLESS = new Set(['event_pulse', 'game_action'])
+const ROOT = new URL('../../../', import.meta.url).pathname.replace(/\/$/, '')
+export async function api (name, input = {}) {
+  if (!SESSIONLESS.has(name)) return call(name, input)
+  const response = await fetch(ROOT + '/capabilities/' + name, {
+    method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+  })
+  const text = await response.text()
+  let json = null
+  try { json = text ? JSON.parse(text) : null } catch (e) { json = null }
+  if (!response.ok) throw new CapabilityError(response.status, json && json.error)
+  if (json === null) throw new CapabilityError(response.status, { code: 'not_json', message: 'The answer is not JSON: ' + text.replace(/<[^>]*>/g, '').trim().slice(0, 200) })
+  return json.data
+}
+
+/**
+ * The sync loop: asks event_pulse what changed since the versions this screen has, about once a second (faster in a
+ * game room, slower in a hidden tab), and hands every answer to onPulse. poke() asks again at once (after a move).
+ * A failed look backs off and shows a "Reconnecting" chip; the screen keeps its state and catches up when it returns.
+ */
+export class Sync {
+  constructor (input, onPulse, { onError } = {}) {
+    this.input = input           // { code, token } or { code, key, view }
+    this.onPulse = onPulse
+    this.onError = onError
+    this.v = 0; this.rv = 0; this.fid = 0; this.turn = 0; this.sid = 0; this.q = 0; this.view = input.view || ''; this.watch = 0
+    this.fast = false
+    this.fails = 0
+    // a player's phone reads the event's status file and asks event_pulse only when it needs to (peek); the main
+    // screen and the host's ask every 850 ms (380 ms when fast)
+    this.adaptive = !!input.token
+    this.stream = false          // the drawing room: strokes come only with event_pulse
+    this.force = true            // the next look asks event_pulse whatever the status file says
+    this.lastPulse = 0
+    this.beaconOff = 0           // no status file yet (a game day from before it existed): direct looks until then
+    this.stopped = false
+    this.inFlight = false
+    this.again = false
+    this.timer = null
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poke() })
+    addEventListener('online', () => this.poke())
+  }
+  start () { this.tick(); return this }
+  stop () { this.stopped = true; clearTimeout(this.timer); clearTimeout(this.spread) }
+  poke () { this.force = true; this.tick() }
+  /** forget the versions: the next look brings everything (after a reconnection, a new room) */
+  reset () { this.v = 0; this.rv = 0; this.sid = 0 }
+  async tick () {
+    clearTimeout(this.timer)
+    if (this.stopped) return
+    if (this.inFlight) { this.again = true; return }
+    this.inFlight = true
+    if (this.adaptive && !this.force && this.synced && !this.fails) {
+      const go = await this.peek().catch(() => true)
+      if (!go) {
+        this.inFlight = false
+        if (this.again) { this.again = false; return this.tick() }
+        if (!this.stopped) this.timer = setTimeout(() => this.tick(), pace({ hidden: document.hidden, phone: true }))
+        return
+      }
+    }
+    this.force = false
+    this.lastPulse = Date.now()
+    const sent = Date.now()
+    try {
+      const input = { ...this.input, v: this.v, rv: this.rv, fid: this.fid }
+      if (this.turn) { input.turn = this.turn; input.sid = this.sid }
+      if (this.q) input.q = this.q
+      if (this.view) input.view = this.view
+      if (this.watch) input.watch = this.watch
+      const d = await timed(api('event_pulse', input), 9000)
+      // what the status file is compared with: the event's status, game, phase and deadline as this screen has them
+      if (d.event) this.mark = [d.event.status, d.event.stage.game, d.event.stage.phase, d.event.stage.deadline].join('|')
+      const got = Date.now()
+      // the server's clock, from the middle of the round trip, smoothed
+      const sample = d.now - (sent + got) / 2
+      offset = this.fails || !this.synced ? sample : offset * 0.8 + sample * 0.2
+      this.synced = true
+      if (this.fails) connection(true)
+      this.fails = 0
+      this.v = d.v
+      this.fid = d.fid
+      if (d.rv !== undefined) this.rv = d.rv
+      if (d.strokes && d.strokes.length) this.sid = d.strokes[d.strokes.length - 1].id
+      await this.onPulse(d)
+    } catch (e) {
+      this.fails++
+      if (e instanceof CapabilityError && (e.status === 403 || e.status === 404 || e.status === 401)) {
+        this.inFlight = false
+        if (this.onError) this.onError(e)
+        return
+      }
+      if (this.fails >= 2) connection(false)
+    }
+    this.inFlight = false
+    if (this.again) { this.again = false; return this.tick() }
+    const base = pace({ fast: this.fast, hidden: document.hidden, phone: this.adaptive })
+    this.timer = setTimeout(() => this.tick(), base * Math.min(1 + this.fails, 6))
+  }
+
+  /**
+   * A phone's look at the event's status file (public/uploads/jolly/live/<CODE>.json, written by the server after each
+   * change: a static file, almost free for the server). True when it should ask event_pulse now: the phase, game,
+   * status or timer changed (the 80 phones spread over 1.5 s), the event changed and its last ask is 6 s old (other
+   * players' answers, counts), or 12 s went by (it stays online, its toasts come). The drawing room asks every 2.5 s
+   * for its strokes, which replay at the speed they were drawn.
+   */
+  async peek () {
+    const now = Date.now(); const since = now - this.lastPulse
+    if (since < 700) return false
+    if (this.stream) return since >= 2500
+    if (now < this.beaconOff) return since >= 2400
+    const r = await timed(fetch(`${ROOT}/public/uploads/jolly/live/${encodeURIComponent(String(this.input.code).toUpperCase())}.json?t=${now}`,
+      { cache: 'no-store', credentials: 'omit' }), 5000)
+    if (!r.ok) { this.beaconOff = now + 30000; return since >= 2400 }
+    const b = await r.json()
+    if ([b.s, b.g, b.p, b.d].join('|') !== this.mark) {
+      if (!this.spread) {
+        this.spread = setTimeout(() => { this.spread = null; this.force = true; this.tick() }, Math.random() * 1500)
+      }
+      return false
+    }
+    return (b.v !== this.v && since >= 6000) || since >= 12000
+  }
+}
+/**
+ * How long a screen waits before its next look, in ms. A phone looks at the status file about every second (see
+ * Sync.peek: event_pulse only when needed, so 80 phones fit in a quarter of a CPU); the main screen and the host's ask
+ * event_pulse every 850 ms (380 ms when fast: they show the drawing live and run the timers' steps). A hidden tab: 4 s.
+ * tests/load/simulate.mjs paces its bots the same way.
+ */
+export function pace ({ fast = false, hidden = false, phone = false } = {}) {
+  if (hidden) return 4000
+  if (phone) return Math.round(1000 * (0.9 + Math.random() * 0.2))
+  return fast ? 380 : 850
+}
+export function timed (promise, ms) {
+  let t
+  return Promise.race([promise, new Promise((resolve, reject) => { t = setTimeout(() => reject(new Error('timeout')), ms) })]).finally(() => clearTimeout(t))
+}
+function connection (ok) {
+  let chip = $('#conn')
+  if (!chip) { chip = h('<div id="conn" class="conn" role="status"><span class="conn-dot"></span><span>Reconnecting…</span></div>'); document.body.appendChild(chip) }
+  chip.classList.toggle('show', !ok)
+}
+
+/** An error as one friendly line */
+export function message (e) {
+  if (e instanceof CapabilityError) {
+    const f = Object.values(e.fields || {})
+    return f.length ? f[0] : e.message
+  }
+  return 'The North Pole is not answering: check your connection'
+}
+
+// ---- sound: synthesized with Web Audio, nothing to download ----------------------------------------------------------
+export const Sound = {
+  ctx: null, master: null, musicGain: null, muted: store('jolly:muted') === true, music: null,
+  unlock () {
+    if (!this.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext
+      if (!C) return
+      this.ctx = new C()
+      const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4; comp.connect(this.ctx.destination)
+      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.7; this.master.connect(comp)
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.1; this.musicGain.connect(this.master)
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume()
+  },
+  setMuted (m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05) },
+  tone (freq, dur, { type = 'sine', vol = 0.25, at = 0, attack = 0.005, slide = 0, dest = null } = {}) {
+    if (!this.ctx || freq > 18000) return
+    const t = this.ctx.currentTime + at
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain()
+    o.type = type; o.frequency.setValueAtTime(freq, t)
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(g); g.connect(dest || this.master); o.start(t); o.stop(t + dur + 0.05)
+  },
+  noise (dur, { vol = 0.2, at = 0, type = 'lowpass', freq = 1200, q = 1, sweep = 0 } = {}) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime + at
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur))
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate); const d = buf.getChannelData(0)
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+    const s = this.ctx.createBufferSource(); s.buffer = buf
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q
+    if (sweep) f.frequency.exponentialRampToValueAtTime(freq * sweep, t + dur)
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t)
+  },
+  bell (freq, at = 0, vol = 0.18, dest = null) {
+    [[1, 1, 1.6], [2.76, 0.45, 0.9], [5.4, 0.22, 0.5], [8.9, 0.1, 0.3]].forEach(([m, v, d]) => this.tone(freq * m, d, { vol: vol * v, at, dest }))
+  },
+  play (name, opt = {}) {
+    if (!this.ctx || this.muted) return
+    const p = opt.pitch || 1
+    switch (name) {
+      case 'pop': this.tone(520 * p, 0.12, { type: 'triangle', vol: 0.22, slide: 2.2 }); break
+      case 'tap': this.tone(900 * p, 0.05, { type: 'triangle', vol: 0.12, slide: 1.4 }); break
+      case 'tick': this.tone(1800, 0.03, { type: 'square', vol: 0.04 }); break
+      case 'tock': this.tone(1200, 0.05, { type: 'square', vol: 0.06 }); this.tone(600, 0.08, { vol: 0.08, at: 0.01 }); break
+      case 'snap': this.noise(0.05, { vol: 0.35 * (opt.volume ?? 1), type: 'highpass', freq: 2500 }); this.noise(0.09, { vol: 0.25 * (opt.volume ?? 1), at: 0.07, type: 'bandpass', freq: 1400, q: 2 }); break
+      case 'stamp': this.noise(0.09, { vol: 0.35, freq: 600 * p }); this.tone(140 * p, 0.14, { vol: 0.4, slide: 0.5 }); this.bell(1046 * p, 0.03, 0.06); break
+      case 'unstamp': this.tone(300, 0.1, { type: 'triangle', vol: 0.12, slide: 0.6 }); break
+      case 'whoosh': this.noise(0.45, { vol: 0.22, type: 'bandpass', freq: 400, q: 0.8, sweep: 6 }); break
+      case 'card': this.noise(0.07, { vol: 0.3, type: 'highpass', freq: 2500 }); this.tone(220, 0.06, { vol: 0.1, slide: 0.7 }); break
+      case 'deal': for (let i = 0; i < 7; i++) this.noise(0.05, { vol: 0.22, at: i * 0.07, type: 'highpass', freq: 2600 }); break
+      case 'sparkle': [0, 1, 2, 3, 4, 5].forEach(i => this.bell(1318 * Math.pow(1.12, i), i * 0.05, 0.05)); break
+      case 'jingle': for (let i = 0; i < 9; i++) this.bell(2200 + Math.random() * 900, i * 0.045 + Math.random() * 0.02, 0.04); break
+      case 'reveal': this.bell(784, 0, 0.16); this.bell(1175, 0.09, 0.14); this.bell(1568, 0.18, 0.12); break
+      case 'correct': this.bell(1046, 0, 0.18); this.bell(1318, 0.08, 0.16); this.bell(1568, 0.16, 0.15); this.play('sparkle'); break
+      case 'wrong': this.tone(180, 0.35, { type: 'sawtooth', vol: 0.12, slide: 0.6 }); this.tone(120, 0.3, { type: 'square', vol: 0.06, at: 0.05 }); break
+      case 'strike': this.tone(110, 0.5, { type: 'sawtooth', vol: 0.18 }); this.tone(116, 0.5, { type: 'sawtooth', vol: 0.18 }); this.noise(0.3, { vol: 0.2, freq: 300 }); break
+      case 'buzz': this.tone(440, 0.25, { type: 'square', vol: 0.12 }); this.tone(660, 0.25, { type: 'square', vol: 0.08, at: 0.02 }); break
+      case 'ding': this.bell(1568, 0, 0.2); this.bell(2093, 0.05, 0.12); break
+      case 'boardflip': this.noise(0.12, { vol: 0.3, type: 'bandpass', freq: 1400, q: 2 }); this.bell(988, 0.06, 0.18); this.bell(1318, 0.14, 0.16); break
+      case 'countdown': this.tone(880, 0.12, { type: 'triangle', vol: 0.15 }); break
+      case 'go': this.tone(1320, 0.4, { type: 'triangle', vol: 0.18 }); this.play('jingle'); break
+      case 'lock': this.noise(0.05, { vol: 0.3, type: 'highpass', freq: 3000 }); this.tone(300, 0.12, { type: 'square', vol: 0.08, slide: 1.6 }); break
+      case 'fanfare': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => this.bell(f, i * 0.11, 0.17)); this.noise(1.2, { vol: 0.06, at: 0.7, type: 'highpass', freq: 5000 }); break
+      case 'drumroll': for (let i = 0; i < 26; i++) this.noise(0.06, { vol: 0.05 + i * 0.006, at: i * 0.06, type: 'bandpass', freq: 220, q: 1.2 }); break
+      case 'join': this.play('jingle'); this.play('whoosh'); break
+      case 'error': this.tone(220, 0.15, { type: 'square', vol: 0.07 }); this.tone(180, 0.2, { type: 'square', vol: 0.07, at: 0.12 }); break
+    }
+  },
+  // A music box playing Jingle Bells (public domain, 1857), quietly under everything
+  startMusic () {
+    if (!this.ctx || this.music) return
+    const N = { C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99 }
+    const tune = 'E5 1,E5 1,E5 2,E5 1,E5 1,E5 2,E5 1,G5 1,C5 1.5,D5 .5,E5 4,F5 1,F5 1,F5 1.5,F5 .5,F5 1,E5 1,E5 1,E5 .5,E5 .5,E5 1,D5 1,D5 1,E5 1,D5 2,G5 2'
+      .split(',').map(s => { const [n, d] = s.split(' '); return [N[n], parseFloat(d)] })
+    const beat = 0.3
+    let i = 0; let next = this.ctx.currentTime + 0.1
+    this.music = setInterval(() => {
+      while (next < this.ctx.currentTime + 0.6) {
+        const [f, d] = tune[i % tune.length]
+        this.bell(f, next - this.ctx.currentTime, 0.45, this.musicGain)
+        if (i % 4 === 0) this.bell(f / 2, next - this.ctx.currentTime, 0.22, this.musicGain)
+        next += d * beat; i++
+        if (i % tune.length === 0) next += beat * 6
+      }
+    }, 150)
+  },
+  stopMusic () { clearInterval(this.music); this.music = null }
+}
+addEventListener('pointerdown', () => Sound.unlock(), { capture: true })
+addEventListener('keydown', () => Sound.unlock(), { capture: true })
+export function haptic (pattern) { try { if (navigator.vibrate && !calm() && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(pattern) } catch (e) {} }
+
+// ---- the painted scenes ----------------------------------------------------------------------------------------------
+// Each game has its painting and a color grade over it; the lights of the painting twinkle, warm bokeh drifts, and
+// snow falls in three depths in front of everything.
+export const SCENES = {
+  lounge: { art: 'lounge.jpg', tint: 'rgba(8,24,52,.35)', pos: '60% 50%' },
+  lodge: { art: 'lodge.jpg', tint: 'rgba(40,14,4,.30)', pos: '50% 50%' },
+  window: { art: 'window.jpg', tint: 'rgba(6,20,48,.40)', pos: '50% 60%' },
+  trivia: { art: 'lounge.jpg', tint: 'rgba(30,8,60,.50)', pos: '30% 40%' },
+  truths: { art: 'lodge.jpg', tint: 'rgba(6,36,22,.45)', pos: '20% 60%' },
+  draw: { art: 'window.jpg', tint: 'rgba(12,30,70,.45)', pos: '50% 55%' },
+  minds: { art: 'lodge.jpg', tint: 'rgba(60,8,12,.48)', pos: '80% 50%' },
+  jokes: { art: 'lodge.jpg', tint: 'rgba(40,10,60,.50)', pos: '50% 40%' },
+  booth: { art: 'window.jpg', tint: 'rgba(4,40,44,.42)', pos: '50% 40%' },
+  awards: { art: 'lounge.jpg', tint: 'rgba(40,26,0,.35)', pos: '80% 30%' }
+}
+let sceneEl = null
+export function scene (name = 'lounge', { snowDensity = 1 } = {}) {
+  if (!sceneEl) {
+    sceneEl = h('<div id="scene" aria-hidden="true"><div class="grade"></div><div class="vignette"></div></div>')
+    document.body.prepend(sceneEl)
+    const bokeh = h('<div id="bokeh" aria-hidden="true"></div>')
+    const warm = ['255,196,92', '255,140,60', '255,230,160', '255,110,90', '160,210,255']
+    const R = (a, b) => a + Math.random() * (b - a)
+    bokeh.innerHTML = Array.from({ length: 12 }, (_, i) => {
+      const sz = R(60, 220)
+      return `<i style="left:${R(0, 100)}%;top:${R(5, 95)}%;width:${sz}px;height:${sz}px;--c:${warm[i % warm.length]};--d:${R(16, 34).toFixed(1)}s;--x:${R(-70, 70).toFixed(0)}px;--y:${R(-60, 50).toFixed(0)}px;animation-delay:-${R(0, 20).toFixed(1)}s"></i>`
+    }).join('')
+    sceneEl.after(bokeh)
+    const canvas = h('<canvas id="snow" aria-hidden="true"></canvas>')
+    bokeh.after(canvas)
+    snow(canvas, snowDensity)
+  }
+  const s = SCENES[name] || SCENES.lounge
+  let layer = sceneEl.querySelector(`.art[data-scene="${name}"]`)
+  if (!layer) {
+    layer = h(`<div class="art" data-scene="${name}" style="background-image:url('${asset('art/' + s.art)}');background-position:${s.pos}"><div class="tint" style="background:${s.tint}"></div></div>`)
+    sceneEl.insertBefore(layer, $('.grade', sceneEl))
+  }
+  requestAnimationFrame(() => $$('.art', sceneEl).forEach(x => x.classList.toggle('on', x === layer)))
+  document.body.dataset.scene = name
+  return layer
+}
+
+/** Snow: three depths, one pre-drawn soft flake, one canvas, asleep while the page is hidden */
+export function snow (canvas, density = 1) {
+  const ctx = canvas.getContext('2d')
+  const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64
+  const sc = sprite.getContext('2d'); const gr = sc.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)')
+  sc.fillStyle = gr; sc.fillRect(0, 0, 64, 64)
+  let w, hgt, flakes
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+  const resize = () => {
+    w = canvas.width = innerWidth * dpr; hgt = canvas.height = innerHeight * dpr
+    canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px'
+    const n = Math.round(Math.min(150, (innerWidth * innerHeight) / 10000) * density * (calm() ? 0.25 : 1))
+    flakes = Array.from({ length: n }, () => {
+      const z = Math.random()
+      return { x: Math.random() * w, y: Math.random() * hgt, z, r: (1.4 + z * z * 5) * dpr, s: (0.25 + z * 1.1) * dpr, p: Math.random() * 6.28, a: 0.3 + z * 0.6 }
+    }).sort((a, b) => a.z - b.z)
+  }
+  resize(); addEventListener('resize', resize)
+  let last = performance.now()
+  const frame = now => {
+    const dt = Math.min(50, now - last) / 16.7; last = now
+    const wind = Math.sin(now / 5000) * 0.5 + Math.sin(now / 1700) * 0.15
+    ctx.clearRect(0, 0, w, hgt)
+    const slow = calm() ? 0.3 : 1
+    for (const f of flakes) {
+      f.y += f.s * dt * slow; f.p += 0.012 * dt; f.x += (Math.sin(f.p) * 0.35 + wind * (0.3 + f.z)) * dt * dpr * slow
+      if (f.y > hgt + 20) { f.y = -20; f.x = Math.random() * w }
+      if (f.x > w + 20) f.x = -20; else if (f.x < -20) f.x = w + 20
+      ctx.globalAlpha = f.a; ctx.drawImage(sprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2)
+    }
+    ctx.globalAlpha = 1
+    if (!document.hidden) requestAnimationFrame(frame)
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); requestAnimationFrame(frame) } })
+  requestAnimationFrame(frame)
+}
+
+// ---- ornament avatars: a bauble in an ugly-sweater knit, a topper and a face that blinks ------------------------------
+export const SWEATERS = { red: ['#d7263d', '#ffffff'], green: ['#1f8a4c', '#fdf3d8'], navy: ['#233a7a', '#ffffff'], plum: ['#7b3f8f', '#ffd166'], gold: ['#e0a526', '#8a1c2b'], teal: ['#138a8a', '#ffffff'], white: ['#eef3f8', '#d7263d'] }
+export const KNITS = ['snowflakes', 'stripes', 'reindeer', 'zigzag', 'dots', 'trees']
+export const TOPPERS = { santa: 'Santa hat', antlers: 'Antlers', elf: 'Elf hat', bow: 'Bow', crown: 'Crown', earmuffs: 'Earmuffs', none: 'Nothing' }
+const knit = (name, ink) => {
+  const s = `stroke="${ink}" stroke-width="1.6" fill="none" stroke-linecap="round"`
+  switch (name) {
+    case 'stripes': return `<rect width="16" height="4" fill="${ink}"/><rect y="9" width="16" height="2" fill="${ink}"/>`
+    case 'zigzag': return `<polyline points="0,10 4,5 8,10 12,5 16,10" ${s}/>`
+    case 'dots': return `<circle cx="4" cy="4" r="1.8" fill="${ink}"/><circle cx="12" cy="12" r="1.8" fill="${ink}"/>`
+    case 'trees': return `<path d="M8 2 L13 11 H3 Z" fill="${ink}"/><rect x="7" y="11" width="2" height="3" fill="${ink}"/>`
+    case 'reindeer': return `<path d="M5 13 V7 M5 9 L2 6 M5 9 L8 6 M11 13 V7 M11 9 L8 6 M11 9 L14 6" ${s}/>`
+    default: return `<path d="M8 3 V13 M3.5 5.5 L12.5 10.5 M12.5 5.5 L3.5 10.5" ${s}/>`
+  }
+}
+const TOPPER_SVG = {
+  santa: '<path d="M18 32 Q34 -22 90 4 Q78 14 82 34 Z" fill="#d7263d"/><path d="M30 28 Q44 -6 80 8" stroke="#fff" stroke-opacity=".25" stroke-width="5" fill="none"/><circle cx="91" cy="5" r="7.5" fill="#fff"/><rect x="12" y="25" width="76" height="13" rx="6.5" fill="#fff"/>',
+  antlers: '<g stroke="#8b5a2b" stroke-width="5" stroke-linecap="round" fill="none"><path d="M36 26 Q28 6 18 -8 M27 10 L13 6 M23 1 L28 -12"/><path d="M64 26 Q72 6 82 -8 M73 10 L87 6 M77 1 L72 -12"/></g>',
+  elf: '<path d="M24 32 L58 -20 L76 32 Z" fill="#1f8a4c"/><rect x="20" y="24" width="60" height="10" rx="5" fill="#f4b400"/><circle cx="58" cy="-20" r="6" fill="#f4b400"/>',
+  bow: '<path d="M50 20 L22 4 L24 34 Z M50 20 L78 4 L76 34 Z" fill="#d7263d"/><circle cx="50" cy="20" r="7" fill="#a4161a"/>',
+  crown: '<path d="M24 32 L24 4 L37 18 L50 -2 L63 18 L76 4 L76 32 Z" fill="#f4b400" stroke="#c98a00" stroke-width="2"/><circle cx="50" cy="20" r="4" fill="#4cc9f0"/><circle cx="34" cy="24" r="3" fill="#e63946"/><circle cx="66" cy="24" r="3" fill="#e63946"/>',
+  earmuffs: '<path d="M14 58 Q14 6 50 6 Q86 6 86 58" stroke="#5c5c7a" stroke-width="6" fill="none"/><circle cx="12" cy="60" r="12" fill="#ff8fab"/><circle cx="88" cy="60" r="12" fill="#ff8fab"/>',
+  none: ''
+}
+function ensureKnit (id, pat, ink) {
+  let defs = document.getElementById('jolly-defs')
+  if (!defs) {
+    defs = h('<svg id="jolly-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="bauble-shine" cx=".32" cy=".28" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></radialGradient></defs></svg>')
+    document.body.appendChild(defs)
+  }
+  if (!defs.querySelector('#' + id)) defs.firstElementChild.insertAdjacentHTML('beforeend', `<pattern id="${id}" width="16" height="16" patternUnits="userSpaceOnUse">${knit(pat, ink)}</pattern>`)
+}
+/** An avatar of {s: sweater, k: knit, t: topper} as SVG markup */
+export function avatar (a = {}, size = 48, cls = '') {
+  a = a || {}
+  const [body, ink] = SWEATERS[a.s] || SWEATERS.red
+  const pat = KNITS.includes(a.k) ? a.k : 'snowflakes'
+  const id = `k-${a.s || 'red'}-${pat}`
+  ensureKnit(id, pat, ink)
+  return `<svg class="avatar ${cls}" viewBox="-12 -26 124 140" width="${size}" height="${Math.round(size * 140 / 124)}" aria-hidden="true">` +
+    '<circle cx="50" cy="12" r="5" fill="none" stroke="#c9a227" stroke-width="2.5"/><rect x="40" y="15" width="20" height="11" rx="2" fill="#c9a227"/>' +
+    `<circle cx="50" cy="64" r="40" fill="${body}"/><circle cx="50" cy="64" r="40" fill="url(#${id})" opacity=".5"/><circle cx="50" cy="64" r="40" fill="url(#bauble-shine)"/>` +
+    '<g class="eyes"><ellipse cx="38" cy="64" rx="4.2" ry="5.2" fill="#1d1d2b"/><ellipse cx="62" cy="64" rx="4.2" ry="5.2" fill="#1d1d2b"/><circle cx="39.5" cy="62" r="1.5" fill="#fff"/><circle cx="63.5" cy="62" r="1.5" fill="#fff"/></g>' +
+    '<circle cx="29" cy="74" r="5" fill="#ff8fab" opacity=".55"/><circle cx="71" cy="74" r="5" fill="#ff8fab" opacity=".55"/><path class="smile" d="M41 75 Q50 84 59 75" stroke="#1d1d2b" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    (TOPPER_SVG[a.t] ?? TOPPER_SVG.santa) + '</svg>'
+}
+/** The avatar as a standalone SVG document (its knit inside), to draw on a canvas */
+/** A file of public/uploads (an elfie, a collage) */
+export const upload = path => path ? HOME + 'public/uploads/' + String(path).replace(/^\/+/, '') : ''
+
+/**
+ * A player's picture: their elfie in a gold-capped bauble when they took one, otherwise their sweater ornament.
+ * Takes a roster entry ({n, a, ph}) or a ceremony entry ({name, avatar, photo}).
+ */
+export function face (p, size = 48, cls = '') {
+  p = p || {}
+  const ph = p.ph ?? p.photo
+  if (!ph) return avatar(p.a ?? p.avatar, size, cls)
+  return `<span class="face ${cls}" style="--sz:${size}px" aria-hidden="true"><span class="face-cap"></span><img src="${esc(upload(ph))}" alt="" loading="lazy" decoding="async"></span>`
+}
+
+export function avatarDocument (a = {}, size = 400) {
+  const [, ink] = SWEATERS[a.s] || SWEATERS.red
+  const pat = KNITS.includes(a.k) ? a.k : 'snowflakes'
+  const id = `k-${a.s || 'red'}-${pat}`
+  return avatar(a, size).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
+    .replace('aria-hidden="true">', `aria-hidden="true"><defs><pattern id="${id}" width="16" height="16" patternUnits="userSpaceOnUse">${knit(pat, ink)}</pattern><radialGradient id="bauble-shine" cx=".32" cy=".28" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></radialGradient></defs>`)
+}
+
+// ---- the event's people --------------------------------------------------------------------------------------------
+export function playerOf (event, id) { return (event && event.players.find(p => p.id === id)) || null }
+export function who (event, id, size = 28) {
+  const p = playerOf(event, id)
+  if (!p) return ''
+  return `<span class="who">${avatar(p.a, size)}<span>${esc(p.n)}</span></span>`
+}
+/** Rankings with ties: [{...item, rank}] (equal scores share a rank) */
+/**
+ * Puts html in an element only when it differs from what it holds: a view that repaints on every pulse then rebuilds
+ * nothing (no restarted animation, no reloaded picture, no flicker) unless something changed. Returns true if it did.
+ */
+export function put (el, html) {
+  if (!el || el._html === html) return false
+  el._html = html; el.innerHTML = html
+  return true
+}
+
+export function ranked (list, score = x => x.s) {
+  // ties in a fixed order (who joined first), whatever order the list came in
+  const sorted = [...list].sort((a, b) => ((score(b) ?? 0) - (score(a) ?? 0)) || ((a.id || 0) - (b.id || 0)))
+  let rank = 0; let prev = null
+  return sorted.map((x, i) => { const v = score(x) ?? 0; if (v !== prev) { rank = i + 1; prev = v } return { ...x, rank, tie: false } })
+    .map((x, i, all) => ({ ...x, tie: all.filter(y => y.rank === x.rank).length > 1 }))
+}
+
+// ---- celebrations ------------------------------------------------------------------------------------------------------
+function fxLayer () {
+  let el = $('#fx')
+  if (!el) { el = h('<div id="fx" class="fx-layer" aria-hidden="true"></div>'); document.body.appendChild(el) }
+  return el
+}
+export const PALETTE = ['#e23b4a', '#f2c14e', '#2fbf71', '#8fd3ff', '#ffffff', '#ff7aa8']
+export function burst (x, y, colors = PALETTE, amount = 70) {
+  if (!window.confetti) return
+  window.confetti({ particleCount: calm() ? 16 : amount, spread: 75, startVelocity: 36, origin: { x: x / innerWidth, y: y / innerHeight }, colors, scalar: 0.9, ticks: 160, disableForReducedMotion: false })
+}
+export function confettiRain (ms = 2500, colors = PALETTE) {
+  if (!window.confetti) return
+  if (calm()) { burst(innerWidth / 2, innerHeight / 3, colors, 40); return }
+  const end = Date.now() + ms
+  const frame = () => {
+    window.confetti({ particleCount: 6, angle: 60, spread: 55, origin: { x: 0, y: 0.7 }, colors })
+    window.confetti({ particleCount: 6, angle: 120, spread: 55, origin: { x: 1, y: 0.7 }, colors })
+    if (Date.now() < end) requestAnimationFrame(frame)
+  }
+  frame()
+}
+export function fireworks (ms = 3500, colors = PALETTE) {
+  if (!window.confetti || calm()) { burst(innerWidth / 2, innerHeight / 2, colors); return }
+  const end = Date.now() + ms
+  const shot = () => {
+    window.confetti({ particleCount: 90, startVelocity: 40, spread: 360, ticks: 90, gravity: 0.9, origin: { x: Math.random() * 0.8 + 0.1, y: Math.random() * 0.35 + 0.1 }, colors, shapes: ['circle', 'star'], scalar: 1.1 })
+    if (Date.now() < end) setTimeout(shot, 260 + Math.random() * 260)
+  }
+  shot()
+}
+export function floatEmoji (emoji, x, y, { size = 42, rise = 220, dur = 2200 } = {}) {
+  if (calm()) dur = 1200
+  const el = h(`<div class="float-emoji" style="left:${x}px;top:${y}px;font-size:${size}px">${esc(emoji)}</div>`)
+  fxLayer().appendChild(el)
+  const drift = (Math.random() - 0.5) * 120
+  el.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-80%) scale(1.15)', opacity: 1, offset: 0.15 },
+    { transform: `translate(calc(-50% + ${drift}px), calc(-50% - ${rise}px)) scale(.9) rotate(${drift / 4}deg)`, opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => el.remove()
+}
+/** A big moment across the screen: "BINGO!", "Round 2", "Locked in!" */
+export function callout (text, { sub = '', kind = '', ms = 2200 } = {}) {
+  const el = h(`<div class="callout ${kind}" role="status"><div class="callout-text">${esc(text)}</div>${sub ? `<div class="callout-sub">${esc(sub)}</div>` : ''}</div>`)
+  fxLayer().appendChild(el)
+  announce(text + (sub ? '. ' + sub : ''))
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500) }, ms)
+}
+export function toast (html, { ms = 3400, kind = '' } = {}) {
+  let wrap = $('#toasts')
+  if (!wrap) { wrap = h('<div id="toasts" class="toasts" role="status" aria-live="polite"></div>'); document.body.appendChild(wrap) }
+  const el = h(`<div class="toast ${kind}">${html}</div>`)
+  wrap.appendChild(el)
+  while (wrap.children.length > 3) wrap.firstElementChild.remove()
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400) }, ms)
+}
+export function shake (el = document.body, strength = 1) {
+  if (calm()) return
+  el.animate([0, -8, 7, -5, 4, -2, 0].map(x => ({ transform: `translateX(${x * strength}px)` })), { duration: 420, easing: 'ease-out' })
+}
+export function flash (color = 'rgba(255,255,255,.4)') {
+  if (calm()) return
+  const el = h(`<div class="flash" style="background:${color}"></div>`)
+  fxLayer().appendChild(el)
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-out' }).onfinish = () => el.remove()
+}
+export function centerOf (el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
+/** Counts a number up in an element */
+export function countUp (el, to, ms = 900) {
+  const from = Number(el.dataset.value || el.textContent.replace(/[^0-9-]/g, '') || 0)
+  el.dataset.value = to
+  if (from === to || calm()) { el.textContent = to; return }
+  const t0 = performance.now()
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms)
+    el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)))
+    if (k < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+// ---- countdown rings -------------------------------------------------------------------------------------------------
+/** A ring that empties until a deadline; it ticks in the last five seconds. Returns the element. */
+export function ring (size = 64) {
+  const el = h(`<div class="ring" style="--size:${size}px" role="timer" aria-live="off"><svg viewBox="0 0 100 100"><circle class="ring-track" cx="50" cy="50" r="44"/><circle class="ring-fill" cx="50" cy="50" r="44" pathLength="100"/></svg><span class="ring-num"></span></div>`)
+  let deadline = 0; let total = 1; let last = -1; let raf = null
+  const fill = $('.ring-fill', el); const num = $('.ring-num', el)
+  const draw = () => {
+    const left = Math.max(0, deadline - serverNow())
+    const k = deadline ? Math.min(1, left / total) : 0
+    fill.style.strokeDashoffset = String(100 - k * 100)
+    const s = Math.ceil(left / 1000)
+    if (s !== last || !deadline) {
+      last = s
+      num.textContent = deadline ? s : ''
+      el.classList.toggle('urgent', deadline > 0 && s <= 5 && s > 0)
+      if (deadline > 0 && s <= 5 && s > 0 && el.isConnected && el.dataset.tick !== 'off') Sound.play(s <= 3 ? 'tock' : 'tick')
+    }
+    raf = deadline && left > 0 && el.isConnected ? requestAnimationFrame(draw) : null
+  }
+  el.set = (d, totalMs) => {
+    // the same deadline again: only restart the countdown if it stopped (set before the ring was on the page)
+    if ((d || 0) === deadline) { if (!raf && deadline && el.isConnected) draw(); return }
+    deadline = d || 0; total = Math.max(1000, totalMs || (deadline - serverNow()))
+    if (raf) cancelAnimationFrame(raf)
+    draw()
+  }
+  el.paused = on => el.classList.toggle('is-paused', !!on)
+  return el
+}
+/** A mm:ss clock until a deadline, in an element */
+export function clock (el, deadline) {
+  clearInterval(el._clock)
+  const draw = () => {
+    const s = secondsLeft(deadline)
+    el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+    if (!s || !el.isConnected) clearInterval(el._clock)
+  }
+  draw()
+  el._clock = setInterval(draw, 500)
+}
+
+// ---- the games -------------------------------------------------------------------------------------------------------
+export const GAMES = {
+  bingo: {
+    name: 'Holiday Bingo', icon: 'bingo', scene: 'lounge', mode: 'Whole group', minutes: 10, accent: '#d8a22a',
+    tagline: 'Dab your card, shout BINGO!',
+    how: ['Everyone gets their own 5×5 card of holiday and office classics, with a free star in the middle.',
+      'The host draws squares one by one: tap the matching squares on your card.',
+      'Complete the round\'s pattern (line, four corners, blackout…) and hit BINGO! Everyone who gets it on the same call wins.',
+      'False alarms freeze your button for a few seconds: dab carefully!'],
+    points: p => `${p.bingo} points per bingo`
+  },
+  trivia: {
+    name: 'Christmas Trivia Showdown', icon: 'trivia', scene: 'trivia', mode: 'Everyone for themselves', minutes: 12, accent: '#3d8fc4',
+    tagline: 'Pick fast, pick right.',
+    how: ['One question at a time for everyone: movies, music, traditions, food and a Design Team bonus round.',
+      'Tap your answer before the clock runs out. You can change it until time is up.',
+      'Right answers score, and the faster you answered, the bigger your speed bonus.'],
+    points: p => `${p.trivia} points per right answer, up to ${p.trivia_speed} speed bonus`
+  },
+  truths: {
+    name: 'Two Truths & a Tinsel', icon: 'truths', scene: 'truths', mode: 'Everyone', minutes: 15, accent: '#1f8a4c',
+    tagline: 'Spot the lie, fool the room.',
+    how: ['Everyone writes two true holiday facts about themselves and one lie (the tinsel).',
+      'One by one, a player\'s three statements go up on the big screen, shuffled.',
+      'Everyone else votes for the one they think is the lie.',
+      'Spot the lie to score, and score for every person your lie fools.'],
+    points: p => `${p.truths_spot} points per lie spotted, ${p.truths_fool} per person your lie fools`
+  },
+  draw: {
+    name: 'Holiday Pictionary', icon: 'draw', scene: 'draw', mode: 'Everyone', minutes: 10, accent: '#d6457a',
+    tagline: 'Sketch fast, guess faster.',
+    how: ['Three rounds. Each round, one player picked at random draws a secret holiday prompt for everyone.',
+      'Everyone else types guesses as fast as they like: close guesses get a hint.',
+      'Each right guess scores, and the artist scores for every player who gets it. No letters or numbers in your drawing!'],
+    points: p => `${p.draw} points per drawing guessed, ${p.draw_artist} for the artist per right guess`
+  },
+  minds: {
+    name: 'Great Minds', icon: 'minds', scene: 'minds', mode: 'Everyone', minutes: 10, accent: '#c0283a',
+    tagline: 'Think like the crowd.',
+    how: ['A holiday prompt goes up: name a reindeer, the worst gift, a cookie flavor…',
+      'Everyone answers in secret before the clock runs out.',
+      'You score for every other player who gave the same answer, and the most popular answer earns a bonus.'],
+    points: p => `${p.minds_match} points per player who matched you, ${p.minds_top} for the most popular answer`
+  },
+  jokes: {
+    name: 'Deck the Jokes', icon: 'jokes', scene: 'jokes', mode: 'Everyone for themselves', minutes: 10, accent: '#7b3f8f',
+    tagline: 'Pull the cracker, land the punchline.',
+    how: ['A holiday setup goes up: "The real reason Rudolph\'s nose is red is…"',
+      'Everyone writes their punchline in secret before the clock runs out.',
+      'Then you get a handful of everyone else\'s punchlines, unsigned: tap the funniest.',
+      'Every vote your joke gets scores, and the room\'s favorite takes a bonus.'],
+    points: p => `${p.jokes_vote} points per vote your joke gets, ${p.jokes_top} for the round\'s favorite`
+  },
+  booth: {
+    name: 'The Elfie Booth', icon: 'booth', scene: 'booth', mode: 'Between games', minutes: 4, accent: '#138a8a',
+    tagline: 'Snap your elfie for the team collage.',
+    how: ['Your phone camera turns you into an elf, Santa, a reindeer or a snow day: pick your look.',
+      'Take on the booth\'s challenge (surprised by Santa, grumpy elf…): the booth reads your expression.',
+      'Snap it! Everyone\'s elfies land on the big screen, then in the memory collage.',
+      'Give hearts to your favorite elfies, then watch the team memory collage come together.'],
+    points: p => `${p.booth_snap} points for your elfie, ${p.booth_face} for nailing the challenge, ${p.booth_heart} per heart`
+  },
+  awards: {
+    name: 'Awards Ceremony', icon: 'awards', scene: 'awards', mode: 'Everyone', minutes: 8, accent: '#b9851c',
+    tagline: 'Champions, legends and elves.',
+    how: ['Five categories, each with its top five: best elfie, funniest jokes, fastest fingers and more.',
+      'Then the top three of the day, one present at a time.',
+      'Download your certificate at the end!'],
+    points: () => 'Glory'
+  }
+}
+/** A game's glass ornament */
+export function gameBadge (game, size = 64, cls = '') {
+  const g = GAMES[game] || { icon: game, accent: '#b9851c' }
+  return badge(g.icon, { size, accent: g.accent, cls })
+}
+
+// ---- shared pieces of every screen ----------------------------------------------------------------------------------
+export const REACTIONS = ['🎉', '😂', '❤️', '🔥', '👏', '😱', '🎄', '⛄', '🎅', '❄️', '🍪', '🙌']
+
+/** The sound switch */
+export function settingsButtons () {
+  const el = h(`<div class="prefs">
+    <button type="button" class="icon-btn" data-pref="sound" aria-pressed="${!prefs.muted}" title="Sound effects"></button></div>`)
+  const paint = () => {
+    const s = $('[data-pref=sound]', el)
+    s.innerHTML = icon(prefs.muted ? 'mute' : 'sound', { size: 22 }); s.setAttribute('aria-label', prefs.muted ? 'Sound effects off: turn on' : 'Sound effects on: turn off'); s.setAttribute('aria-pressed', String(!prefs.muted))
+  }
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-pref]')
+    if (!b) return
+    if (b.dataset.pref === 'sound') { prefs.muted = !prefs.muted; Sound.unlock(); Sound.play('pop') }
+    paint()
+  })
+  paint()
+  return el
+}
+
+/** The logo: Holly Jolly in a script, GAME DAY in block letters */
+export function logo (cls = '') {
+  return `<div class="logo ${cls}" aria-label="Holly Jolly Game Day"><span class="logo-holly">Holly Jolly</span><span class="logo-game">GAME&nbsp;DAY</span></div>`
+}
+
+/** Announcements this viewer should see: to everyone or their room */
+export function announcementsFor (event, me) {
+  return [...(event.announce || []), ...((me && me.announce) || [])]
+    .filter(a => a.target === 'all' || (me && me.room_id && a.target === 'room:' + me.room_id))
+}
+const seenAnnouncements = new Set(store('jolly:seen-ann') || [])
+/** Shows announcements not seen yet as a banner that slides in (captioned, and kept in the live region) */
+export function showAnnouncements (list) {
+  for (const a of list) {
+    if (seenAnnouncements.has(a.id)) continue
+    seenAnnouncements.add(a.id)
+    store('jolly:seen-ann', [...seenAnnouncements].slice(-40))
+    if (serverNow() - a.at > 120000) continue
+    const el = h(`<div class="banner" role="alert"><span class="banner-icon" aria-hidden="true">${icon('megaphone', { size: 26 })}</span><div><b>${a.by === 'moderator' ? 'Moderator' : 'Host'}</b><p>${esc(a.text)}</p></div><button type="button" class="banner-close" aria-label="Dismiss">×</button></div>`)
+    document.body.appendChild(el)
+    Sound.play('ding')
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400) }
+    $('.banner-close', el).onclick = close
+    setTimeout(close, 12000)
+  }
+}
+
+/** The pause curtain: every screen shows it while the host has paused the event */
+export function pauseCurtain (paused) {
+  let el = $('#pause')
+  if (paused && !el) {
+    el = h(`<div id="pause" class="pause" role="alertdialog" aria-label="Game paused"><div class="pause-card"><div class="pause-icon" aria-hidden="true">${icon('cocoa', { size: 64 })}</div><h2>Hot cocoa break</h2><p>The host paused the game. Timers are frozen: nothing is lost.</p></div></div>`)
+    document.body.appendChild(el)
+    Sound.play('whoosh')
+  } else if (!paused && el) {
+    el.classList.add('out'); setTimeout(() => el.remove(), 400)
+    Sound.play('go')
+  }
+}
+
+/** A leaderboard of players */
+export function playerBoard (event, { highlight = null, limit = 10, compact = false } = {}) {
+  if (event.players.some(p => p.s === null)) return `<div class="sealed">${icon('lock', { size: 20 })} Standings sealed until the big reveal</div>`
+  const list = ranked(event.players)
+  const mine = list.find(p => p.id === highlight)
+  const top = list.slice(0, limit)
+  const max = Math.max(1, ...list.map(p => p.s || 0))
+  const row = p => `<li class="board-row ${p.id === highlight ? 'is-me' : ''} ${p.rank <= 3 ? 'top' + p.rank : ''}">
+    <span class="board-rank">${medal(p.rank, 24)}${p.tie ? '<small title="Tied">=</small>' : ''}</span>
+    <span class="board-name">${face(p, 26)}<span class="nm">${esc(p.n)}</span></span>${compact ? '' : `<span class="board-bar"><i style="width:${Math.round((p.s || 0) / max * 100)}%"></i></span>`}<b class="board-score">${p.s}</b></li>`
+  return `<ol class="board ${compact ? 'board--compact' : ''}">${top.map(row).join('')}${mine && !top.includes(mine) ? '<li class="board-gap">⋯</li>' + row(mine) : ''}</ol>`
+}
+
+/** A QR code as SVG (the join link on the big screen) */
+export function qr (text, size = 180) {
+  if (!window.qrcode) return ''
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make()
+  return q.createSvgTag({ cellSize: Math.max(2, Math.floor(size / q.getModuleCount())), margin: 2, scalable: true })
+}

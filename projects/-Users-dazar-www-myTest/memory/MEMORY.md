@@ -1,0 +1,1 @@
+- [No git in myTest](no-git-in-mytest.md) — project must never be committed; git removed on purpose

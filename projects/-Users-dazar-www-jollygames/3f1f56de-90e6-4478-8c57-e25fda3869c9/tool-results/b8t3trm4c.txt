@@ -1,0 +1,673 @@
+<?php
+
+use Caligrafy\Database;
+use Caligrafy\ServiceError;
+
+/**
+ * Jolly: the event engine of Holly Jolly Game Day, shared by every capability of application/services/Jolly.
+ *
+ * One event row holds the whole-group state (the stage: which game, its phase and data) and a public snapshot of it,
+ * rebuilt at every change with a new version: 70 screens ask "anything after version N?" and an unchanged event
+ * answers from one indexed read. The Pictionary drawing room lives in jg_rooms with versions of their
+ * own, so the drawing room never waits on the event's lock. Every change locks the row it changes
+ * (SELECT ... FOR UPDATE inside a transaction): the server alone owns turns, timers and scores.
+ *
+ * Timers are lazy: a deadline is stored with the state (tick_at) and the first screen to ask after it passes runs the
+ * step (closing a question, ending a drawing round), under the lock, after checking it is still due.
+ */
+class Jolly
+{
+    const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const GAMES = array('bingo', 'trivia', 'truths', 'draw', 'minds');
+    const ONLINE_MS = 30000;
+    const SEEN_EVERY_MS = 8000;
+
+    // ---- time, codes, keys -------------------------------------------------------------------------------------------
+
+    public static function now()
+    {
+        return (int) round(microtime(true) * 1000);
+    }
+
+    public static function newCode()
+    {
+        for ($try = 0; $try < 40; $try++) {
+            $code = '';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= self::CODE_LETTERS[random_int(0, strlen(self::CODE_LETTERS) - 1)];
+            }
+            if (!Database::table('jg_events')->where('code', $code)->exists()) {
+                return $code;
+            }
+        }
+        throw ServiceError::conflict('No free event code: try again');
+    }
+
+    /** A secret for a device: the plain key goes to it once, only its hash is kept */
+    public static function newKey()
+    {
+        $plain = bin2hex(random_bytes(16));
+        return array($plain, hash('sha256', $plain));
+    }
+
+    public static function hashKey($plain)
+    {
+        return hash('sha256', (string) $plain);
+    }
+
+    // ---- settings ----------------------------------------------------------------------------------------------------
+
+    public static function defaults()
+    {
+        return array(
+            'capacity' => 80, 'registration' => true, 'late_join' => true,
+            'sequence' => self::GAMES,
+            'minutes' => array('bingo' => 10, 'trivia' => 12, 'truths' => 15, 'draw' => 10, 'minds' => 10),
+            'points' => array('trivia' => 10, 'trivia_speed' => 5, 'bingo' => 25, 'draw' => 10, 'draw_artist' => 5,
+                'truths_spot' => 10, 'truths_fool' => 3, 'minds_match' => 2, 'minds_top' => 10),
+            'bingo' => array('patterns' => array('line', 'corners', 'blackout'), 'auto_call' => 7, 'grace' => 5),
+            'trivia' => array('count' => 12, 'seconds' => 20, 'auto' => true, 'exclude' => array()),
+            'truths' => array('write_seconds' => 120, 'vote_seconds' => 20, 'rounds' => 8),
+            'draw' => array('rounds' => 3, 'seconds' => 75, 'difficulty' => 'mixed'),
+            'minds' => array('rounds' => 5, 'seconds' => 30),
+            'mods_can_score' => true
+        );
+    }
+
+    /** The host's settings over the defaults, kept to known keys and sane ranges */
+    public static function cleanSettings(array $in, array $base)
+    {
+        $s = $base;
+        foreach (array('registration', 'late_join', 'mods_can_score') as $k) {
+            if (array_key_exists($k, $in)) {
+                $s[$k] = (bool) $in[$k];
+            }
+        }
+        if (isset($in['capacity'])) {
+            $s['capacity'] = max(2, min(200, (int) $in['capacity']));
+        }
+        if (isset($in['sequence']) && is_array($in['sequence'])) {
+            $seq = array_values(array_unique(array_filter($in['sequence'], function ($g) { return in_array($g, self::GAMES, true); })));
+            $s['sequence'] = $seq ?: self::GAMES;
+        }
+        foreach (array('minutes', 'points') as $group) {
+            if (isset($in[$group]) && is_array($in[$group])) {
+                foreach ($s[$group] as $k => $v) {
+                    if (isset($in[$group][$k]) && is_numeric($in[$group][$k])) {
+                        $s[$group][$k] = max(0, min($group === 'minutes' ? 60 : 500, (int) $in[$group][$k]));
+                    }
+                }
+            }
+        }
+        if (isset($in['bingo']) && is_array($in['bingo'])) {
+            $b = $in['bingo'];
+            if (isset($b['patterns']) && is_array($b['patterns'])) {
+                $p = array_values(array_filter($b['patterns'], function ($x) { return isset(JollyBingo::PATTERNS[$x]); }));
+                $s['bingo']['patterns'] = array_slice($p ?: $s['bingo']['patterns'], 0, 6);
+            }
+            if (isset($b['auto_call'])) {
+                $s['bingo']['auto_call'] = (int) $b['auto_call'] === 0 ? 0 : max(3, min(30, (int) $b['auto_call']));
+            }
+            if (isset($b['grace'])) {
+                $s['bingo']['grace'] = max(0, min(15, (int) $b['grace']));
+            }
+        }
+        if (isset($in['trivia']) && is_array($in['trivia'])) {
+            $t = $in['trivia'];
+            if (isset($t['count'])) { $s['trivia']['count'] = max(1, min(count(JollyContent::TRIVIA), (int) $t['count'])); }
+            if (isset($t['seconds'])) { $s['trivia']['seconds'] = max(8, min(90, (int) $t['seconds'])); }
+            if (array_key_exists('auto', $t)) { $s['trivia']['auto'] = (bool) $t['auto']; }
+            if (isset($t['exclude']) && is_array($t['exclude'])) {
+                $s['trivia']['exclude'] = array_values(array_unique(array_filter(array_map('intval', $t['exclude']), function ($i) {
+                    return $i >= 0 && $i < count(JollyContent::TRIVIA);
+                })));
+            }
+        }
+        if (isset($in['truths']) && is_array($in['truths'])) {
+            $t = $in['truths'];
+            if (isset($t['write_seconds'])) { $s['truths']['write_seconds'] = max(30, min(600, (int) $t['write_seconds'])); }
+            if (isset($t['vote_seconds'])) { $s['truths']['vote_seconds'] = max(8, min(90, (int) $t['vote_seconds'])); }
+            if (isset($t['rounds'])) { $s['truths']['rounds'] = max(1, min(30, (int) $t['rounds'])); }
+        }
+        if (isset($in['draw']) && is_array($in['draw'])) {
+            $d = $in['draw'];
+            if (isset($d['rounds'])) { $s['draw']['rounds'] = max(1, min(10, (int) $d['rounds'])); }
+            if (isset($d['seconds'])) { $s['draw']['seconds'] = max(20, min(150, (int) $d['seconds'])); }
+            if (isset($d['difficulty']) && in_array($d['difficulty'], array('easy', 'medium', 'hard', 'mixed'), true)) {
+                $s['draw']['difficulty'] = $d['difficulty'];
+            }
+        }
+        if (isset($in['minds']) && is_array($in['minds'])) {
+            $m = $in['minds'];
+            if (isset($m['rounds'])) { $s['minds']['rounds'] = max(1, min(12, (int) $m['rounds'])); }
+            if (isset($m['seconds'])) { $s['minds']['seconds'] = max(10, min(90, (int) $m['seconds'])); }
+        }
+        return $s;
+    }
+
+    // ---- events ------------------------------------------------------------------------------------------------------
+
+    /** An event by its code, JSON columns decoded. $lock reads it FOR UPDATE (inside a transaction). */
+    public static function event($code, $lock = false)
+    {
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
+        $rows = Database::execute('SELECT * FROM jg_events WHERE code = ?' . ($lock ? ' FOR UPDATE' : ''), array($code));
+        if (!$rows) {
+            throw ServiceError::notFound('There is no game day with the code ' . $code . ': check the code with your host');
+        }
+        return self::decode($rows[0]);
+    }
+
+    public static function eventById($id, $lock = false)
+    {
+        $rows = Database::execute('SELECT * FROM jg_events WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''), array((int) $id));
+        if (!$rows) {
+            throw ServiceError::notFound('This game day is gone');
+        }
+        return self::decode($rows[0]);
+    }
+
+    private static function decode(array $row)
+    {
+        $row['id'] = (int) $row['id'];
+        $row['version'] = (int) $row['version'];
+        $row['tick_at'] = (int) $row['tick_at'];
+        $row['starts_at'] = (int) $row['starts_at'];
+        $raw = json_decode((string) $row['settings'], true) ?: array();
+        $row['settings'] = array_replace_recursive(self::defaults(), $raw);
+        // lists are replaced, never merged item by item
+        if (isset($raw['sequence'])) { $row['settings']['sequence'] = $raw['sequence']; }
+        if (isset($raw['bingo']['patterns'])) { $row['settings']['bingo']['patterns'] = $raw['bingo']['patterns']; }
+        if (isset($raw['trivia']['exclude'])) { $row['settings']['trivia']['exclude'] = $raw['trivia']['exclude']; }
+        $row['stage'] = json_decode((string) $row['stage'], true) ?: self::lobbyStage();
+        unset($row['snapshot']);
+        return $row;
+    }
+
+    public static function lobbyStage(array $keep = array())
+    {
+        return array_merge(array('game' => 'lobby', 'phase' => 'waiting', 'data' => array(), 'deadline' => 0,
+            'paused_at' => 0, 'done' => array(), 'results' => array(), 'announce' => array(), 'reveal_final' => false), $keep);
+    }
+
+    /** Runs $work on the locked event and publishes the result as a new version */
+    public static function mutate($code, callable $work)
+    {
+        return Database::transaction(function () use ($code, $work) {
+            $ev = self::event($code, true);
+            $result = $work($ev);
+            self::publish($ev);
+            return $result;
+        });
+    }
+
+    /**
+     * Saves the event with a new version and rebuilds its public snapshot: what every screen sees. Its deadline (the
+     * earliest step a timer must run) becomes tick_at.
+     */
+    public static function publish(array &$ev)
+    {
+        $ev['version']++;
+        $ev['tick_at'] = ($ev['status'] === 'paused') ? 0 : (int) ($ev['stage']['deadline'] ?? 0);
+        $snapshot = self::snapshot($ev);
+        Database::table('jg_events')->where('id', $ev['id'])->update(array(
+            'status' => $ev['status'], 'title' => $ev['title'], 'settings' => json_encode($ev['settings']),
+            'stage' => json_encode($ev['stage']), 'snapshot' => json_encode($snapshot), 'version' => $ev['version'],
+            'tick_at' => $ev['tick_at'], 'starts_at' => (int) $ev['starts_at']
+        ));
+        return $snapshot;
+    }
+
+    /** The public picture of the event: never a secret (no keys, no answers before their time, no hands) */
+    public static function snapshot(array $ev)
+    {
+        $now = self::now();
+        // the ceremony keeps the standings sealed until the host reveals them
+        $sealed = $ev['stage']['game'] === 'awards' && empty($ev['stage']['reveal_final']);
+        $roster = array();
+        foreach (self::players($ev['id']) as $p) {
+            $roster[] = array('id' => (int) $p['id'], 'n' => $p['name'], 'a' => json_decode((string) $p['avatar'], true) ?: (object) array(),
+                's' => $sealed ? null : (int) $p['score'], 'on' => ($now - (int) $p['seen']) < self::ONLINE_MS);
+        }
+        $stage = $ev['stage'];
+        $s = $ev['settings'];
+        $public = array('game' => $stage['game'], 'phase' => $stage['phase'], 'deadline' => (int) $stage['deadline'],
+            'paused_at' => (int) $stage['paused_at'], 'done' => $stage['done'], 'results' => $stage['results'],
+            'reveal_final' => !empty($stage['reveal_final']));
+        $engine = self::engine($stage['game']);
+        if ($engine) {
+            $public['view'] = $engine::publicView($ev);
+        }
+        return array(
+            'code' => $ev['code'], 'title' => $ev['title'], 'status' => $ev['status'], 'version' => $ev['version'],
+            'starts_at' => (int) $ev['starts_at'],
+            'settings' => array('registration' => $s['registration'], 'late_join' => $s['late_join'], 'capacity' => $s['capacity'],
+                'sequence' => $s['sequence'], 'minutes' => $s['minutes'], 'points' => $s['points']),
+            'players' => $roster, 'stage' => $public,
+            // room announcements reach their people through their own pulse, not the public snapshot
+            'announce' => array_values(array_slice(array_filter($stage['announce'] ?? array(), function ($a) { return $a['target'] === 'all'; }), -6))
+        );
+    }
+
+    /** The class that runs a game, or null for the lobby */
+    public static function engine($game)
+    {
+        $map = array('bingo' => 'JollyBingo', 'trivia' => 'JollyTrivia', 'truths' => 'JollyTruths', 'draw' => 'JollyDraw',
+            'minds' => 'JollyMinds', 'awards' => 'JollyAwards');
+        return $map[$game] ?? null;
+    }
+
+    // ---- people ------------------------------------------------------------------------------------------------------
+
+    public static function players($eventId)
+    {
+        return Database::execute('SELECT id, name, avatar, room_id, score, stats, seen FROM jg_players WHERE event_id = ? AND removed = 0 ORDER BY id',
+            array((int) $eventId));
+    }
+
+    /** The player of a device token, in this event; forbidden otherwise */
+    public static function player(array $ev, $token)
+    {
+        $rows = Database::execute('SELECT * FROM jg_players WHERE token = ? AND event_id = ?', array(self::hashKey($token), $ev['id']));
+        if (!$rows) {
+            throw ServiceError::forbidden('This device has not joined this game day: join again');
+        }
+        $p = $rows[0];
+        if ((int) $p['removed'] === 1) {
+            throw ServiceError::forbidden('The host removed this player from the game day');
+        }
+        return self::decodePlayer($p);
+    }
+
+    public static function decodePlayer(array $p)
+    {
+        $p['id'] = (int) $p['id'];
+        $p['room_id'] = $p['room_id'] ? (int) $p['room_id'] : null;
+        $p['score'] = (int) $p['score'];
+        $p['stats'] = json_decode((string) ($p['stats'] ?? ''), true) ?: array();
+        $p['avatar'] = is_array($p['avatar'] ?? null) ? $p['avatar'] : (json_decode((string) ($p['avatar'] ?? ''), true) ?: array());
+        unset($p['token']);
+        return $p;
+    }
+
+    /** The host or a moderator of this event, from the key of their dashboard: 'host' or 'moderator' */
+    public static function role(array $ev, $key)
+    {
+        $hash = self::hashKey($key);
+        if (is_string($key) && $key !== '' && hash_equals($ev['host_key'], $hash)) {
+            return 'host';
+        }
+        if (is_string($key) && $key !== '' && hash_equals($ev['mod_key'], $hash)) {
+            return 'moderator';
+        }
+        throw ServiceError::forbidden('Only the host and moderators of this game day can do this');
+    }
+
+    public static function stat($playerId, $key, $by = 1)
+    {
+        $rows = Database::execute('SELECT stats FROM jg_players WHERE id = ?', array((int) $playerId));
+        if (!$rows) {
+            return;
+        }
+        $stats = json_decode((string) $rows[0]['stats'], true) ?: array();
+        $stats[$key] = ($stats[$key] ?? 0) + $by;
+        Database::table('jg_players')->where('id', (int) $playerId)->update(array('stats' => json_encode($stats)));
+    }
+
+    // ---- scoring -----------------------------------------------------------------------------------------------------
+
+    /**
+     * Records points in the ledger and adds them to the player. A key makes it happen once: the same award asked twice
+     * (two screens, a retry) is ignored. Returns whether it was recorded. ($teamId is kept for callers and ignored:
+     * every game is individual.)
+     */
+    public static function award($eventId, $playerId, $teamId, $points, $game, $reason, $key = null, $source = 'system')
+    {
+        $points = (int) $points;
+        if ($points === 0 && $source === 'system') {
+            return false;
+        }
+        if ($key !== null) {
+            $dupe = Database::execute('SELECT id FROM jg_ledger WHERE event_id = ? AND ukey = ?', array((int) $eventId, $key));
+            if ($dupe) {
+                return false;
+            }
+        }
+        Database::table('jg_ledger')->insert(array('event_id' => (int) $eventId, 'player_id' => $playerId ? (int) $playerId : null,
+            'team_id' => null, 'game' => $game, 'points' => $points,
+            'reason' => mb_substr($reason, 0, 160), 'source' => $source, 'ukey' => $key));
+        if ($playerId) {
+            Database::execute('UPDATE jg_players SET score = score + ? WHERE id = ?', array($points, (int) $playerId));
+        }
+        return true;
+    }
+
+    /** Points per game for each player, from the ledger: the results tables and the awards read it */
+    public static function totals($eventId)
+    {
+        return Database::execute('SELECT player_id, game, SUM(points) AS points FROM jg_ledger WHERE event_id = ? GROUP BY player_id, game',
+            array((int) $eventId));
+    }
+
+    // ---- the feed: short-lived moments every screen animates (reactions, wins, joins) -----------------------------------
+
+    public static function feed($eventId, $kind, array $payload = array())
+    {
+        Database::table('jg_feed')->insert(array('event_id' => (int) $eventId, 'kind' => $kind, 'payload' => json_encode($payload), 'at' => self::now()));
+    }
+
+    // ---- rooms -------------------------------------------------------------------------------------------------------
+
+    public static function room($id, $lock = false)
+    {
+        $rows = Database::execute('SELECT * FROM jg_rooms WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''), array((int) $id));
+        if (!$rows) {
+            throw ServiceError::notFound('This game room is closed');
+        }
+        $r = $rows[0];
+        $r['id'] = (int) $r['id'];
+        $r['event_id'] = (int) $r['event_id'];
+        $r['version'] = (int) $r['version'];
+        $r['tick_at'] = (int) $r['tick_at'];
+        $r['state'] = json_decode((string) $r['state'], true) ?: array();
+        unset($r['summary']);
+        return $r;
+    }
+
+    /** Saves a room with a new version and its public summary */
+    public static function saveRoom(array &$room)
+    {
+        $engine = self::engine($room['kind']);
+        $room['version']++;
+        $summary = $engine::roomSummary($room);
+        Database::table('jg_rooms')->where('id', $room['id'])->update(array('status' => $room['status'], 'state' => json_encode($room['state']),
+            'summary' => json_encode($summary), 'version' => $room['version'], 'tick_at' => (int) $room['tick_at']));
+        return $summary;
+    }
+
+    public static function createRoom($eventId, $kind, $label, array $state, $tickAt = 0)
+    {
+        $id = (int) Database::table('jg_rooms')->insert(array('event_id' => (int) $eventId, 'kind' => $kind, 'label' => $label,
+            'status' => 'playing', 'state' => json_encode($state), 'summary' => '{}', 'version' => 1, 'tick_at' => (int) $tickAt));
+        $room = self::room($id, true);
+        self::saveRoom($room);
+        return $room;
+    }
+
+    /** Closes every room of a kind and sends their players back to the lobby */
+    public static function closeRooms(array $ev, $kind = null)
+    {
+        $q = Database::table('jg_rooms')->where('event_id', $ev['id']);
+        if ($kind) {
+            $q->where('kind', $kind);
+        }
+        $q->update(array('status' => 'closed', 'tick_at' => 0));
+        Database::execute('UPDATE jg_rooms SET version = version + 1 WHERE event_id = ?', array($ev['id']));
+        Database::table('jg_players')->where('event_id', $ev['id'])->update(array('room_id' => null));
+    }
+
+    public static function roomSummaries($eventId, $kind = null)
+    {
+        $rows = Database::execute('SELECT id, kind, label, status, summary, version FROM jg_rooms WHERE event_id = ? AND status <> ?' .
+            ($kind ? ' AND kind = ?' : '') . ' ORDER BY id', $kind ? array((int) $eventId, 'closed', $kind) : array((int) $eventId, 'closed'));
+        $out = array();
+        foreach ($rows as $r) {
+            $out[] = array('id' => (int) $r['id'], 'kind' => $r['kind'], 'label' => $r['label'], 'status' => $r['status'],
+                'version' => (int) $r['version'], 'summary' => json_decode((string) $r['summary'], true) ?: array());
+        }
+        return $out;
+    }
+
+    // ---- pause -------------------------------------------------------------------------------------------------------
+
+    /** Freezes every timer of the event and its rooms */
+    public static function pause(array &$ev)
+    {
+        if ($ev['status'] === 'paused') {
+            return;
+        }
+        $ev['stage']['resume_status'] = $ev['status'];
+        $ev['status'] = 'paused';
+        $ev['stage']['paused_at'] = self::now();
+    }
+
+    /** Starts the timers again where they stopped: every deadline moves by the length of the pause */
+    public static function resume(array &$ev)
+    {
+        if ($ev['status'] !== 'paused') {
+            return;
+        }
+        $shift = max(0, self::now() - (int) $ev['stage']['paused_at']);
+        $ev['status'] = $ev['stage']['resume_status'] ?? 'live';
+        $ev['stage']['paused_at'] = 0;
+        self::shiftDeadlines($ev['stage'], $shift);
+        foreach (Database::execute('SELECT id FROM jg_rooms WHERE event_id = ? AND status = ? FOR UPDATE', array($ev['id'], 'playing')) as $r) {
+            $room = self::room($r['id'], true);
+            self::shiftDeadlines($room['state'], $shift);
+            if ($room['tick_at'] > 0) {
+                $room['tick_at'] += $shift;
+            }
+            self::saveRoom($room);
+        }
+    }
+
+    /** Moves every deadline-like timestamp of a state by $shift ms */
+    public static function shiftDeadlines(array &$state, $shift)
+    {
+        foreach ($state as $k => &$v) {
+            if (is_array($v)) {
+                self::shiftDeadlines($v, $shift);
+            } elseif (in_array($k, array('deadline', 'turn_deadline', 'next_call', 'grace_until', 'opened_at', 'started_at', 'turn_started', 'ends_at', 'reveal_until'), true) && is_int($v) && $v > 0) {
+                $v += $shift;
+            }
+        }
+    }
+
+    public static function requireLive(array $ev)
+    {
+        if ($ev['status'] === 'paused') {
+            throw ServiceError::conflict('The host paused the game: hold on a moment');
+        }
+        if ($ev['status'] === 'ended') {
+            throw ServiceError::conflict('This game day has ended');
+        }
+    }
+
+    // ---- text ----------------------------------------------------------------------------------------------------------
+
+    /** Clean visible text: no control or invisible characters, single spaces */
+    public static function clean($text, $max = 120)
+    {
+        $t = preg_replace('/[\p{C}]+/u', '', (string) $text);
+        $t = $t === null ? '' : trim(preg_replace('/\s+/u', ' ', $t));
+        return mb_substr($t, 0, $max);
+    }
+
+    /** A guess as it is compared: lower case, letters and digits, singular */
+    public static function norm($text)
+    {
+        $t = mb_strtolower(self::clean($text, 80));
+        $t = str_replace(array('&', "'", '’'), array('and', '', ''), $t);
+        $t = preg_replace('/[^a-z0-9 ]+/u', ' ', $t);
+        $t = trim(preg_replace('/\s+/', ' ', $t));
+        $t = preg_replace('/^(a|an|the|my|some) /', '', $t);
+        $words = array_map(function ($w) {
+            if (strlen($w) > 3 && substr($w, -3) === 'ies') { return substr($w, 0, -3) . 'y'; }
+            if (strlen($w) > 3 && substr($w, -1) === 's' && substr($w, -2) !== 'ss') { return substr($w, 0, -1); }
+            return $w;
+        }, explode(' ', $t));
+        return implode(' ', $words);
+    }
+
+    /** exact, close (a letter or two away) or no, between a guess and the accepted answers */
+    public static function match($guess, array $answers)
+    {
+        $g = self::norm($guess);
+        if ($g === '') {
+            return 'no';
+        }
+        $close = false;
+        foreach ($answers as $a) {
+            $n = self::norm($a);
+            if ($n === '') {
+                continue;
+            }
+            if ($g === $n || str_replace(' ', '', $g) === str_replace(' ', '', $n)) {
+                return 'exact';
+            }
+            $len = max(strlen($g), strlen($n));
+            $d = levenshtein($g, $n);
+            if (($len >= 5 && $d <= 1) || ($len >= 9 && $d <= 2)) {
+                return 'exact';   // a typo still counts
+            }
+            if (($len >= 4 && $d <= 3) || ($len >= 5 && (strpos($n, $g) !== false || strpos($g, $n) !== false))) {
+                $close = true;
+            }
+        }
+        return $close ? 'close' : 'no';
+    }
+
+    /** A seeded shuffle: the same seed always deals the same order (bingo cards are rebuilt from it, never stored) */
+    public static function seededShuffle(array $items, $seed)
+    {
+        $state = crc32((string) $seed) ?: 1;
+        for ($i = count($items) - 1; $i > 0; $i--) {
+            $state = ($state * 1103515245 + 12345) & 0x7fffffff;
+            $j = $state % ($i + 1);
+            $t = $items[$i];
+            $items[$i] = $items[$j];
+            $items[$j] = $t;
+        }
+        return $items;
+    }
+
+    public static function shuffle(array $items)
+    {
+        for ($i = count($items) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            $t = $items[$i];
+            $items[$i] = $items[$j];
+            $items[$j] = $t;
+        }
+        return $items;
+    }
+}
+-- Holly Jolly Game Day: events, teams, players, game rooms, inputs, drawing strokes, the score ledger and the feed.
+-- Safe to run again: it never drops anything.
+
+CREATE TABLE IF NOT EXISTS `jg_events` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `code` CHAR(6) NOT NULL,
+  `title` VARCHAR(120) NOT NULL,
+  `host_key` CHAR(64) NOT NULL,
+  `mod_key` CHAR(64) NOT NULL,
+  `status` VARCHAR(12) NOT NULL DEFAULT 'lobby',
+  `settings` MEDIUMTEXT NULL,
+  `stage` MEDIUMTEXT NULL,
+  `snapshot` MEDIUMTEXT NULL,
+  `version` INT UNSIGNED NOT NULL DEFAULT 0,
+  `tick_at` BIGINT NOT NULL DEFAULT 0,
+  `starts_at` BIGINT NOT NULL DEFAULT 0,
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jg_events_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_teams` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `idx` TINYINT UNSIGNED NOT NULL,
+  `name` VARCHAR(40) NOT NULL,
+  `score` INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jg_teams_event_idx` (`event_id`, `idx`),
+  CONSTRAINT `fk_jg_teams_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_players` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `token` CHAR(64) NOT NULL,
+  `name` VARCHAR(24) NOT NULL,
+  `avatar` VARCHAR(160) NULL,
+  `team_id` INT UNSIGNED NULL,
+  `room_id` INT UNSIGNED NULL,
+  `score` INT NOT NULL DEFAULT 0,
+  `stats` TEXT NULL,
+  `seen` BIGINT NOT NULL DEFAULT 0,
+  `removed` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jg_players_token` (`token`),
+  KEY `ix_jg_players_event` (`event_id`, `removed`),
+  CONSTRAINT `fk_jg_players_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_rooms` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `kind` VARCHAR(10) NOT NULL,
+  `label` VARCHAR(40) NOT NULL,
+  `status` VARCHAR(10) NOT NULL DEFAULT 'playing',
+  `state` MEDIUMTEXT NULL,
+  `summary` MEDIUMTEXT NULL,
+  `version` INT UNSIGNED NOT NULL DEFAULT 1,
+  `tick_at` BIGINT NOT NULL DEFAULT 0,
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `ix_jg_rooms_event` (`event_id`, `kind`),
+  CONSTRAINT `fk_jg_rooms_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_strokes` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `room_id` INT UNSIGNED NOT NULL,
+  `turn` INT NOT NULL,
+  `data` MEDIUMTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_jg_strokes_room` (`room_id`, `id`),
+  CONSTRAINT `fk_jg_strokes_room_id` FOREIGN KEY (`room_id`) REFERENCES `jg_rooms` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_inputs` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `rkey` VARCHAR(40) NOT NULL,
+  `player_id` INT UNSIGNED NOT NULL,
+  `team_id` INT UNSIGNED NULL,
+  `val` VARCHAR(120) NOT NULL,
+  `at` BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jg_inputs_once` (`event_id`, `rkey`, `player_id`),
+  KEY `ix_jg_inputs_round` (`event_id`, `rkey`, `team_id`),
+  CONSTRAINT `fk_jg_inputs_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_ledger` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `player_id` INT UNSIGNED NULL,
+  `team_id` INT UNSIGNED NULL,
+  `game` VARCHAR(12) NOT NULL,
+  `points` INT NOT NULL,
+  `reason` VARCHAR(160) NOT NULL,
+  `source` VARCHAR(16) NOT NULL DEFAULT 'system',
+  `ukey` VARCHAR(80) NULL,
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jg_ledger_once` (`event_id`, `ukey`),
+  KEY `ix_jg_ledger_event` (`event_id`, `id`),
+  CONSTRAINT `fk_jg_ledger_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `jg_feed` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` INT UNSIGNED NOT NULL,
+  `kind` VARCHAR(16) NOT NULL,
+  `payload` TEXT NULL,
+  `at` BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `ix_jg_feed_event` (`event_id`, `id`),
+  CONSTRAINT `fk_jg_feed_event_id` FOREIGN KEY (`event_id`) REFERENCES `jg_events` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

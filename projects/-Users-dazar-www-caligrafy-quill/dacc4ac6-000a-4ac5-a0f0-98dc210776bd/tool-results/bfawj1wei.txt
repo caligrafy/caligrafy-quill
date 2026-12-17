@@ -1,0 +1,703 @@
+     1	# Lesson 10. Phones and tablets
+     2	
+     3	**In this lesson** Bookshelf reaches phones and tablets in two ways. First the catalog becomes an app that people can
+     4	**install to the home screen**, which takes a name in the web app manifest and one option on its `Route::page`. Then you
+     5	build **bookshelf-spa**, a Vue single page application made with Vite (a list, a form and a screen per book), which
+     6	calls the capabilities through its own generated client. Both use the design tokens and the page components of the Pug
+     7	pages, so the three experiences look alike. No capability, controller or rule is written.
+     8	
+     9	**Before you start.** Lesson 09 is done (tag `lesson-09`), and `docker compose ps` shows the 3 containers running.
+    10	Node.js is installed on your computer, so `node --version` prints `v20.19` or newer (or `v22.12` or newer). Chrome or
+    11	Edge makes the install part easier to try.
+    12	
+    13	**Time.** 60 to 75 minutes.
+    14	
+    15	---
+    16	
+    17	## New concepts
+    18	
+    19	**Design tokens and page components.** Every experience of a Caligrafy app shares two stylesheets of `public/css/`.
+    20	- `tokens.css` holds the **design tokens**, CSS variables such as `--cq-color-ink`, `--cq-space-4` (24px) or
+    21	  `--cq-touch-target` (44px). On a touch screen (`pointer: coarse`) buttons and fields are at least 44px high. When the
+    22	  app is installed to the home screen (`display-mode: standalone`), the page keeps clear of the notch and the rounded
+    23	  corners.
+    24	- `layout.css` holds the **page components**, classes you already used, such as `cq-nav` (top bar), `cq-hero` (title
+    25	  band), `cq-band`, `cq-rows`, `cq-form-grid`, `cq-field`, and `cq-split` (one column on phones, two from 768px up).
+    26	
+    27	The Pug layout links them, the finder of lesson 09 links them, and the SPA imports them, so there is one look
+    28	everywhere.
+    29	
+    30	**Install to home screen.** A browser can install a web application, which then opens from its own icon, full screen,
+    31	without the address bar. The browser needs a **web app manifest**, `public/manifest.webmanifest`, which is a small JSON
+    32	file with the name, colors and icons. The Caligrafy layout already links it. Installing needs HTTPS, or `localhost` on
+    33	your own computer. A page offers the install when its view gets `install` set to true. The layout then adds an
+    34	**Install** button on Chrome, Edge and Android (when the browser says the app can be installed), or a short hint on
+    35	iPhone and iPad (Share, then Add to Home Screen).
+    36	
+    37	**`with`.** `Route::page` gives a view the data of capabilities (`data`) and also fixed values (`with`).
+    38	`'with' => ['install' => true]` sets `$install` in the view.
+    39	
+    40	**Single page application (SPA).** The browser loads one HTML page and one JavaScript program. After that, a link does
+    41	not ask the server for a new page. Instead, JavaScript changes the screen and calls the capabilities for the data. On a
+    42	phone it feels like an app.
+    43	
+    44	| Word | What it is |
+    45	|---|---|
+    46	| Node.js, npm | JavaScript outside the browser, and its package installer. `npm install` downloads the libraries listed in `package.json` into `node_modules/` |
+    47	| Vite | the tool that runs and builds the SPA. `npm run dev` serves it on http://localhost:5173 and reloads the browser when you save a file |
+    48	| `.vue` file | one piece of the screen in one file, with `<template>` (the HTML, with the Vue syntax of lesson 09) and `<script>` (its data and methods) |
+    49	| Vue Router | maps an address to a screen. `#/` shows `BooksPage`, and `#/books/3` shows `BookPage` with `id` = `3`. `<router-link>` changes the screen without reloading, and `<router-view>` is where the screen appears |
+    50	| hash history | addresses after a `#` (`index.html#/books/3`). The part after `#` never goes to the server, so the app works from any folder with no server setting |
+    51	| proxy | in development the SPA runs on port 5173 and Caligrafy on 8080. Vite **forwards** every call to `/capabilities` to `http://localhost:8080`, so the browser talks to one site, with its cookies |
+    52	| build | `npm run build` turns the app into a few plain files in `dist/` that Caligrafy serves. No Node.js is needed to use them |
+    53	
+    54	**The SPA's own client.** In a Vite app a normal `import { listBooks } from '../../capabilities.js'` works, so the SPA
+    55	gets its own copy of the client inside `src/`, written by
+    56	`php caligrafer.php client public/bookshelf-spa/src/capabilities.js`. Like the finder's client, it uses the session and
+    57	the CSRF token, never a key.
+    58	
+    59	---
+    60	
+    61	## Steps
+    62	
+    63	Run every command from the `bookshelf` folder, unless a step says otherwise.
+    64	
+    65	### Part 1. Install the web app
+    66	
+    67	### Step 1. Name the app
+    68	
+    69	Write the manifest. Only the first three values change from the file quickstart copied. `name` is shown when the app
+    70	starts, and `short_name` is shown under its icon on a phone.
+    71	
+    72	**File `public/manifest.webmanifest`**:
+    73	
+    74	```json
+    75	{
+    76	    "name": "Bookshelf",
+    77	    "short_name": "Bookshelf",
+    78	    "description": "The books we love",
+    79	    "id": "../",
+    80	    "start_url": "../",
+    81	    "scope": "../",
+    82	    "display": "standalone",
+    83	    "background_color": "#ffffff",
+    84	    "theme_color": "#ffffff",
+    85	    "icons": [
+    86	        { "src": "images/resources/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    87	        { "src": "images/resources/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    88	        { "src": "images/resources/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    89	        { "src": "images/resources/apple-touch-icon-180x180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+    90	    ]
+    91	}
+    92	```
+    93	
+    94	`id`, `start_url` and `scope` are `../`. Relative to the manifest, that is the root of the application, whatever its
+    95	address. The icons are Caligrafy's, so replace the files of `public/images/resources/` with your own when you have them.
+    96	
+    97	### Step 2. Offer the install on the catalog
+    98	
+    99	In `application/config/routing/web.php`, the first line of the `// BOOKSHELF PAGES` block gets `'with'`. The file then
+   100	reads as follows.
+   101	
+   102	**File `application/config/routing/web.php`** (`'with' => ['install' => true]` on the catalog):
+   103	
+   104	```php
+   105	<?php
+   106	/**
+   107	 * web.php
+   108	 * Web Routes are defined in this file
+   109	 * @author Dory A.Azar
+   110	 * @copyright 2019
+   111	 * @version 1.0
+   112	 *
+   113	*/
+   114	
+   115	use Caligrafy\Auth;
+   116	use Caligrafy\Route;
+   117	use Caligrafy\Errors;
+   118	use \Exception as Exception;
+   119	
+   120	try {
+   121	    
+   122	    // API ACCESS - add comments if you don't want to allow API access on routes
+   123	    Auth::activateAPI();
+   124	    
+   125	    
+   126	    // AUTHENTICATION - Remove comment if you have an authentication implemented
+   127	    // Auth::authentication('User', 'users');
+   128	    
+   129	    // ROUTE DEFINITION: get, post, put and delete
+   130	    Route::redirect('/', '/books');   // the home of Bookshelf is its catalog
+   131	    Route::redirect('/catalog', '/books', 301, ['keepQuery' => true]);   // the catalog's old address: the filter of its address goes along
+   132	    Route::get('/helloworld', function() { echo "Hello World"; });
+   133		
+   134	    // Auth Routes - Uncomment only if AUTHENTICATION activated above
+   135	    // Route::get('/home', 'Caligrafy\\Controllers\\AuthController@home');
+   136	    // Route::get('/login', 'Caligrafy\\Controllers\\AuthController');
+   137	    // Route::get('/logout', 'Caligrafy\\Controllers\\AuthController@logout');
+   138		// Route::get('/notAuthorized', 'Caligrafy\\Controllers\\AuthController@notAuthorized');
+   139	    // Route::get('/register', 'Caligrafy\\Controllers\\AuthController@registerForm');
+   140	    // Route::post('/login', 'Caligrafy\\Controllers\\AuthController@login');
+   141	    // Route::post('/register', 'Caligrafy\\Controllers\\AuthController@register');
+   142	
+   143	    // User Administration Routes - Uncomment only if AUTHENTICATION activated above
+   144		// Route::get('/admin', 'Caligrafy\\Controllers\\AdminController');
+   145		// Route::get('/users', 'Caligrafy\\Controllers\\AdminController');
+   146		// Route::get('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@editUserForm');
+   147		// Route::put('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@updateUser');
+   148		// Route::delete('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@deleteUser');
+   149	
+   150	    // GPT AI controller
+   151	    // Route::get('/ai', 'Caligrafy\\Controllers\\AIController');
+   152	    // Route::post('/ai', 'Caligrafy\\Controllers\\AIController@query');
+   153	
+   154	    // ROUTING TO JAVASCRIPT APPS
+   155	    // Make sure you create a JS app or a Vue app in Caligrafer first
+   156	    Route::page('/apps/{appName}', 'Client/app', ['query' => ['app' => 'index']]);   // public/<appName>/index.php, or ?app=<file>
+   157	
+   158	    
+   159	    // BOT PAGE ROUTES
+   160	    Route::get('/bot/{appName}', 'Caligrafy\\Controllers\\ClientController');  // A botSkillId needs to be provided in the URL. For Example: ?botSkillId=62196ce3-0b22-4aea-b2f2-d39730c03797
+   161	    
+   162	    // BOT DATA ROUTES
+   163	    // routes need to start with reserved path __bots__ 
+   164	    Route::post('/__bots__/{appName}/communicate', 'Caligrafy\\Controllers\\WatsonController@communicate');
+   165	    Route::post('/__bots__/{appName}/{appId}', 'Caligrafy\\Controllers\\WatsonController@connect');
+   166	    Route::delete('/__bots__/{appName}', 'Caligrafy\\Controllers\\WatsonController@end');   
+   167	
+   168	    /* ML Routes
+   169	     *
+   170	     * If you don't specify an up, it will go to the face, body detector.
+   171	     * Specify an app as a URI Parameter ?app=<name of app>
+   172	     * 
+   173	     * There are 3 possible apps: featureextractor, neuralnetwork and posedetector
+   174	    */
+   175	    Route::get('/ml/{appName}', 'Caligrafy\\Controllers\\ClientController'); 
+   176	    
+   177	
+   178	    // BUILD ONCE: every capability, for the JS client and AI agents
+   179	    Route::capabilities('/capabilities');   // the capabilities for the JS client of the Vue apps
+   180	    Route::mcp('/mcp');                     // the capabilities as tools for AI agents (personal access tokens)
+   181	    Route::notifications();                 // the pages notification emails link to (confirm, unsubscribe)
+   182	
+   183	    // BOOKSHELF PAGES: rendered on the server with the data of the capabilities; each form calls one capability
+   184	    Route::page('/books', 'Bookshelf/books', ['query' => ['author_id'], 'data' => ['books' => 'list_books', 'authors' => 'list_authors'], 'with' => ['install' => true]]);   // install: offer to add it to the home screen
+   185	    Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);
+   186	    Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book', 'authors' => 'list_authors'], 'notFound' => 'Bookshelf/notfound']);
+   187	    Route::form('/books/{id}', 'update_book', ['method' => 'PUT', 'success' => '/books/{id}', 'flash' => 'Saved']);
+   188	    Route::form('/books/{id}', 'delete_book', ['method' => 'DELETE', 'success' => '/books', 'flash' => 'Book deleted']);
+   189	    Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv']);   // the same capability, as a file
+   190	
+   191	    // BOOKSHELF API: the same capabilities, for other applications (JSON)
+   192	    Route::capability('GET', '/api/books', 'list_books');
+   193	    Route::capability('GET', '/api/books/{id}', 'get_book');
+   194	    Route::capability('POST', '/api/books', 'create_book');
+   195	    Route::capability('PUT', '/api/books/{id}', 'update_book');
+   196	    Route::capability('DELETE', '/api/books/{id}', 'delete_book');
+   197	    Route::capability('GET', '/api/authors', 'list_authors');
+   198	
+   199	    // MUST NOT BE REMOVED - Routes need to be run after being defined 
+   200	    Route::run(); 
+   201	}
+   202	catch (Exception $e) {
+   203	    
+   204	    // Error handling: HTTP status code (404, 401, 403, 500...) with the error text, or a JSON error for API calls
+   205	    Errors::handle($e);
+   206	}
+   207	```
+   208	
+   209	Check that the catalog now carries the install module.
+   210	```bash
+   211	curl -s http://localhost:8080/books | grep -o 'id="caligrafy-install"'
+   212	curl -s http://localhost:8080/books/3 | grep -c 'id="caligrafy-install"'
+   213	```
+   214	The expected answers are `id="caligrafy-install"`, then `0`, because only the catalog offers the install. The module
+   215	stays hidden until the browser says the app can be installed.
+   216	
+   217	### Step 3. Install it
+   218	
+   219	Open http://localhost:8080/books in Chrome or Edge on your computer. Install it with the **Install** button at the
+   220	bottom of the page, or with the install icon at the right of the address bar. Bookshelf opens in its own window,
+   221	without the address bar, and its icon is with your other apps. **Not now** hides the button in this browser for good.
+   222	
+   223	A phone on your Wi-Fi cannot install it from your computer, because it would open
+   224	`http://<your computer's address>:8080`, which is neither HTTPS nor `localhost`. Try it on a phone once Bookshelf is
+   225	online with HTTPS (lesson 14).
+   226	
+   227	### Part 2. The SPA
+   228	
+   229	### Step 4. Create the SPA
+   230	
+   231	```bash
+   232	docker compose exec dev-box php caligrafer.php create bookshelf-spa
+   233	```
+   234	Expected:
+   235	```text
+   236	 Project created in the public folder.
+   237	 Type cd public/bookshelf-spa to access it anytime
+   238	
+   239	
+   240	 VueJS project created, but its packages are NOT installed: npm is not available here (the Docker dev-box has no Node.js).
+   241	 Install them with Node.js 20.19+ or 22.12+ on your computer: cd public/bookshelf-spa && npm install
+   242	
+   243	 - To run the development server: cd public/bookshelf-spa && npm run dev
+   244	 - To build it for production: npm run build (in the same folder)
+   245	```
+   246	Install the packages with the Node.js of your computer.
+   247	```bash
+   248	cd public/bookshelf-spa
+   249	npm install
+   250	cd ../..
+   251	```
+   252	The expected output is `added 274 packages, and audited 275 packages` and `found 0 vulnerabilities` (the numbers can
+   253	vary), and you are back in `bookshelf`. Never run `npm audit fix --force`, because it replaces ESLint 10 with an old
+   254	major version.
+   255	
+   256	### Step 5. Set up Vite
+   257	
+   258	Every path of the File blocks of steps 5 and 6 is relative to `public/bookshelf-spa`.
+   259	
+   260	**File `vite.config.js`** (`base` for the build, `proxy` for development):
+   261	
+   262	```js
+   263	import { fileURLToPath, URL } from 'node:url'
+   264	
+   265	import { defineConfig } from 'vite'
+   266	import vue from '@vitejs/plugin-vue'
+   267	import vueDevTools from 'vite-plugin-vue-devtools'
+   268	
+   269	// https://vite.dev/config/
+   270	export default defineConfig({
+   271	  // relative paths in the built files: the app works from public/bookshelf-spa/dist/
+   272	  base: './',
+   273	  plugins: [
+   274	    vue(),
+   275	    vueDevTools(),
+   276	  ],
+   277	  resolve: {
+   278	    alias: {
+   279	      '@': fileURLToPath(new URL('./src', import.meta.url))
+   280	    },
+   281	  },
+   282	  server: {
+   283	    // npm run dev: the calls of the JS client (/capabilities) go to Caligrafy, so the browser sees one single site
+   284	    proxy: {
+   285	      '/capabilities': 'http://localhost:8080'
+   286	    }
+   287	  }
+   288	})
+   289	```
+   290	
+   291	**File `index.html`** (the one HTML page, where only the title changes):
+   292	
+   293	```html
+   294	<!DOCTYPE html>
+   295	<html lang="en">
+   296	  <head>
+   297	    <meta charset="UTF-8">
+   298	    <link rel="icon" href="/favicon.ico">
+   299	    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   300	
+   301	    <!-- Bootstrap 5 (same pinned version as scripts('bootstrap_css') / scripts('bootstrap_script') in Caligrafy) -->
+   302	    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css">
+   303	    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" defer></script>
+   304	
+   305	    <title>Bookshelf</title>
+   306	  </head>
+   307	  <body>
+   308	    <div id="app"></div>
+   309	    <script type="module" src="/src/main.js"></script>
+   310	  </body>
+   311	</html>
+   312	```
+   313	
+   314	Keep the template's `src/main.js`. It imports Caligrafy's CSS (`tokens.css`, `layout.css`, `look.css`) and adds
+   315	`cq-site` to the `<body>`, so the screens get the look of the pages. Keep `src/components/global/ShowNavigation.vue`
+   316	too, because it is the top bar. If you add links to it, Vue Router gives the link of the current screen the class
+   317	`router-link-active`. Style that class with a color or an underline, never a heavier `font-weight` (lesson 06).
+   318	(`main.js` also prepares axios, Pinia and `apiHeaders()` for calling JSON addresses with the session, but this SPA uses
+   319	the generated client instead.)
+   320	
+   321	### Step 6. The screens
+   322	
+   323	**File `src/App.vue`** (the frame of every screen, with the top bar, the screen and the footer):
+   324	
+   325	```html
+   326	<!-- The frame of every screen: the Caligrafy top bar, the page of the current address, then the footer
+   327	     (:key loads the page again when only the id changes, from #/books/1 to #/books/2) -->
+   328	<template>
+   329	  <show-navigation></show-navigation>
+   330	  <router-view :key="$route.fullPath"></router-view>
+   331	  <footer class="cq-footer">
+   332	    <p>Copyright &copy; {{ new Date().getFullYear() }}</p>
+   333	  </footer>
+   334	</template>
+   335	
+   336	<script>
+   337	import ShowNavigation from './components/global/ShowNavigation.vue'
+   338	
+   339	export default {
+   340	  name: 'App',
+   341	  components: { 'show-navigation': ShowNavigation }
+   342	}
+   343	</script>
+   344	```
+   345	
+   346	**File `src/router/index.js`** (two addresses, two screens):
+   347	
+   348	```js
+   349	import { createRouter, createWebHashHistory } from 'vue-router'
+   350	import BooksPage from '../components/pages/BooksPage.vue'
+   351	import BookPage from '../components/pages/BookPage.vue'
+   352	
+   353	// Hash addresses (#/books/3): they work in development and in the built app, from any folder
+   354	const router = createRouter({
+   355	  history: createWebHashHistory(),
+   356	  routes: [
+   357	    { path: '/', name: 'home', component: BooksPage },
+   358	    { path: '/books/:id', name: 'book', component: BookPage, props: true }
+   359	  ]
+   360	})
+   361	
+   362	export default router
+   363	```
+   364	
+   365	**File `src/components/pages/BooksPage.vue`** (a title band, then the rows with search beside the form):
+   366	
+   367	```html
+   368	<!-- The catalog: the list filtered as you type and the form, side by side from tablets up (one column on phones) -->
+   369	<template>
+   370	  <main>
+   371	    <section class="cq-hero cq-hero--page">
+   372	      <h1 class="cq-display">Bookshelf</h1>
+   373	      <p class="cq-lead">The same catalog as the web pages, the REST API and AI agents.</p>
+   374	    </section>
+   375	
+   376	    <!-- side by side from tablets up: the list, filtered as you type (search_books), and the form (create_book) -->
+   377	    <div class="cq-split">
+   378	      <section class="cq-split-main">
+   379	        <div class="cq-field">
+   380	          <label for="query">Search</label>
+   381	          <input id="query" class="form-control" type="search" v-model="query" @input="search" placeholder="magic, time..." autocomplete="off">
+   382	        </div>
+   383	        <ul class="cq-rows">
+   384	          <li class="cq-row" v-for="book in books" :key="book.id">
+   385	            <div class="cq-row-main">
+   386	              <p class="cq-row-title"><router-link :to="{ name: 'book', params: { id: book.id } }">{{ book.title }}</router-link></p>
+   387	              <p class="cq-row-meta">{{ book.author.name }}, {{ book.published_year }}</p>
+   388	            </div>
+   389	          </li>
+   390	        </ul>
+   391	        <p class="cq-empty-state" v-if="!books.length">No book here: add one.</p>
+   392	      </section>
+   393	
+   394	      <!-- the messages of the form come from the rules of create_book -->
+   395	      <aside class="cq-split-detail">
+   396	        <h2 class="cq-heading">Add a book</h2>
+   397	        <form @submit.prevent="add" novalidate>
+   398	          <div class="cq-form-grid">
+   399	            <div class="cq-field">
+   400	              <label for="title">* Title</label>
+   401	              <input id="title" class="form-control" type="text" v-model="form.title" maxlength="200">
+   402	            </div>
+   403	            <div class="cq-field">
+   404	              <label for="author_id">* Author</label>
+   405	              <select id="author_id" class="form-select" v-model="form.author_id">
+   406	                <option v-for="author in authors" :key="author.id" :value="author.id">{{ author.name }}</option>
+   407	              </select>
+   408	            </div>
+   409	            <div class="cq-field">
+   410	              <label for="published_year">* Year</label>
+   411	              <input id="published_year" class="form-control" type="number" v-model="form.published_year" placeholder="1969">
+   412	            </div>
+   413	          </div>
+   414	          <button class="btn btn-primary" type="submit">Add book</button>
+   415	          <p class="cq-field-error" role="alert">{{ error }}</p>
+   416	        </form>
+   417	      </aside>
+   418	    </div>
+   419	  </main>
+   420	</template>
+   421	
+   422	<script>
+   423	import { listBooks, searchBooks, listAuthors, createBook, CapabilityError } from '../../capabilities.js'
+   424	
+   425	export default {
+   426	  name: 'BooksPage',
+   427	  data () {
+   428	    return { books: [], authors: [], query: '', form: { title: '', author_id: '', published_year: '' }, error: '', timer: null }
+   429	  },
+   430	  async mounted () {
+   431	    this.authors = await listAuthors()
+   432	    this.form.author_id = this.authors.length ? this.authors[0].id : ''
+   433	    this.books = (await listBooks()).data
+   434	  },
+   435	  methods: {
+   436	    search () {
+   437	      clearTimeout(this.timer)
+   438	      this.timer = setTimeout(async () => {
+   439	        this.books = this.query.trim().length < 2 ? (await listBooks()).data : await searchBooks({ query: this.query })
+   440	      }, 250)
+   441	    },
+   442	    async add () {
+   443	      this.error = ''
+   444	      try {
+   445	        await createBook(this.form)
+   446	        this.form.title = ''
+   447	        this.form.published_year = ''
+   448	        this.books = (await listBooks()).data
+   449	      } catch (e) {
+   450	        this.error = e instanceof CapabilityError ? Object.values(e.fields).join(' ') || e.message : 'Something went wrong. Try again.'
+   451	      }
+   452	    }
+   453	  }
+   454	}
+   455	</script>
+   456	```
+   457	
+   458	**File `src/components/pages/BookPage.vue`** (one book and Delete, or a full-screen message when it is missing):
+   459	
+   460	```html
+   461	<!-- One book (get_book), and a Delete button (delete_book) -->
+   462	<template>
+   463	  <main v-if="book">
+   464	    <section class="cq-hero cq-hero--page">
+   465	      <h1 class="cq-display">{{ book.title }}</h1>
+   466	      <p class="cq-lead">by {{ book.author.name }}, {{ book.published_year }}</p>
+   467	    </section>
+   468	    <section class="cq-band cq-band--tight">
+   469	      <div class="cq-inner cq-inner--narrow">
+   470	        <p>{{ book.summary || 'No summary yet.' }}</p>
+   471	        <div class="cq-buttons">
+   472	          <button class="btn btn-secondary" type="button" @click="remove">Delete</button>
+   473	        </div>
+   474	        <p class="cq-auth-note"><router-link :to="{ name: 'home' }">All books</router-link></p>
+   475	      </div>
+   476	    </section>
+   477	  </main>
+   478	
+   479	  <main v-else>
+   480	    <section class="cq-hero">
+   481	      <h1 class="cq-display">{{ error ? 'Not found' : 'Loading...' }}</h1>
+   482	      <p class="cq-lead">{{ error }}</p>
+   483	      <div class="cq-cta"><router-link class="btn btn-primary" :to="{ name: 'home' }">All books</router-link></div>
+   484	    </section>
+   485	  </main>
+   486	</template>
+   487	
+   488	<script>
+   489	import { getBook, deleteBook } from '../../capabilities.js'
+   490	
+   491	export default {
+   492	  name: 'BookPage',
+   493	  props: ['id'],
+   494	  data () {
+   495	    return { book: null, error: '' }
+   496	  },
+   497	  async mounted () {
+   498	    try {
+   499	      this.book = await getBook({ id: this.id })   // the book, its author in book.author
+   500	    } catch (e) {
+   501	      this.error = e.message   // for example "There is no book #42"
+   502	    }
+   503	  },
+   504	  methods: {
+   505	    async remove () {
+   506	      if (!confirm('Delete "' + this.book.title + '"?')) return
+   507	      await deleteBook({ id: this.id })
+   508	      this.$router.push({ name: 'home' })
+   509	    }
+   510	  }
+   511	}
+   512	</script>
+   513	```
+   514	
+   515	Delete the template's welcome screen, which nothing uses any more.
+   516	```bash
+   517	rm public/bookshelf-spa/src/components/pages/HomePage.vue
+   518	```
+   519	
+   520	Here is what to notice:
+   521	- `import { listBooks, ... } from '../../capabilities.js'` works, because in a Vite app the normal `import` works.
+   522	- `(await listBooks()).data` is needed because `list_books` returns a page. `getBook()` returns the book with
+   523	  `book.author`.
+   524	- `props: true` in the router passes `id` from the address to `BookPage`.
+   525	- `:key="$route.fullPath"` in `App.vue` matters. Without it, going from `#/books/1` to `#/books/3` keeps showing book 1,
+   526	  because Vue reuses the screen and `mounted()` does not run again.
+   527	- The classes are those of the Pug pages, such as `cq-hero`, `cq-split` with `cq-split-main` and `cq-split-detail`,
+   528	  `cq-rows`, `cq-form-grid` and `cq-field-error`.
+   529	
+   530	### Step 7. Give the SPA its client
+   531	
+   532	```bash
+   533	docker compose exec dev-box php caligrafer.php client public/bookshelf-spa/src/capabilities.js
+   534	```
+   535	Expected:
+   536	```text
+   537	 public/bookshelf-spa/src/capabilities.js written: 24 capabilities, calls /capabilities (Route::capabilities('/capabilities') in web.php)
+   538	 import { createBook, CapabilityError } from './capabilities.js'
+   539	```
+   540	
+   541	### Step 8. Run it in development
+   542	
+   543	Open a second terminal in the `bookshelf` folder, because Vite keeps it busy while it runs.
+   544	```bash
+   545	cd public/bookshelf-spa
+   546	npm run dev
+   547	```
+   548	Expected (the time varies):
+   549	```text
+   550	  VITE v8.3.5  ready in 724 ms
+   551	
+   552	  ➜  Local:   http://localhost:5173/
+   553	```
+   554	Open http://localhost:5173/ and try these steps.
+   555	1. You see the top bar, the title **Bookshelf**, the search and the rows (title, then author and year), and the grey
+   556	   panel **Add a book** beside them.
+   557	2. Type `magic` in Search, and only *A Wizard of Earthsea* stays.
+   558	3. Type `Ghost` as the title, leave Year empty and click **Add book**. The page shows
+   559	   `The Published Year field is required`, the message of `create_book`.
+   560	4. Click *A Wizard of Earthsea*. The address becomes `#/books/1` and the screen shows `by Ursula K. Le Guin, 1968`.
+   561	   Change the address to `#/books/3`, and the screen shows Kindred.
+   562	5. Open http://localhost:5173/#/books/42. You see a full-screen **Not found**, `There is no book #42`, and **All books**.
+   563	6. At phone width (375 px in the device toolbar), the form comes after the list, with one field per line and no
+   564	   horizontal scroll.
+   565	
+   566	Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+   567	
+   568	### Step 9. Build it
+   569	
+   570	Still in `public/bookshelf-spa`, build the app.
+   571	```bash
+   572	npm run build
+   573	```
+   574	Expected (the names after `index-` vary, and the sizes by a few bytes):
+   575	```text
+   576	dist/index.html                   0.77 kB │ gzip:  0.42 kB
+   577	dist/assets/index-V7JhSuPx.css   64.82 kB │ gzip: 12.25 kB
+   578	dist/assets/index-C_ig7SGR.js   151.08 kB │ gzip: 57.17 kB
+   579	
+   580	✓ built in 111ms
+   581	```
+   582	These names change when the content changes, so a browser never keeps an old build, and the SPA needs no `?v=`
+   583	(lesson 09). Go back with `cd ../..`. Caligrafy serves the built app, so open
+   584	http://localhost:8080/public/bookshelf-spa/dist/index.html#/books/3. It shows Kindred, and no Node.js runs now. `dist/`
+   585	is committed, because the production image of lesson 14 runs no npm and serves these files. `node_modules/` is not
+   586	committed (the SPA's `.gitignore`). After a change to the SPA or to a capability, build again and commit `dist/`.
+   587	
+   588	You now have three experiences of one catalog, which are the pages, the finder and the SPA. They share the same
+   589	capabilities, the same messages and the same look.
+   590	
+   591	> **If it doesn't work**
+   592	>
+   593	> | What you see | Cause | Fix |
+   594	> |---|---|---|
+   595	> | No Install button and no install icon | Not Chrome or Edge, already installed, or **Not now** was clicked | Try Chrome. To see the button again, remove `caligrafy-install-dismissed` in the developer tools (Application, Local storage) |
+   596	> | `curl ... /books` prints nothing in step 2 | `'with' => ['install' => true]` is missing or on another route | Compare `web.php` with step 2 |
+   597	> | `npm: command not found` | Node.js is not installed, or the terminal was opened before | Install Node.js (lesson 00) and open a new terminal |
+   598	> | `Vite requires Node.js version 20.19+ or 22.12+` | Node.js is too old | Install the current LTS |
+   599	> | The SPA shows no books, and the Vite terminal shows `http proxy error` | Caligrafy is not on 8080 (containers stopped, or another port) | Run `docker compose ps`, or put your port in the `proxy` line of `vite.config.js` |
+   600	> | `Failed to resolve import "../../capabilities.js"` | Step 7 was skipped | Generate the SPA client, then reload |
+   601	> | `Failed to resolve import "../components/pages/HomePage.vue"` | `src/router/index.js` is still the template | Write the file of step 6 |
+   602	> | `#/books/1` then `#/books/3` still shows book 1 | `:key="$route.fullPath"` is missing in `App.vue` | Add it as in step 6 |
+   603	> | The built page is blank, with a 404 for `/assets/index-...js` | `base: './'` is missing | Add it to `vite.config.js` and build again |
+   604	> | The built page loads but shows no books | It was opened as a file (`file:///...`) | Open it through http://localhost:8080/public/bookshelf-spa/dist/index.html |
+   605	> | `EACCES` when you save a file (Linux, WSL) | The container created the files as root | In `bookshelf`, run `sudo chown -R "$USER": .` |
+   606	
+   607	---
+   608	
+   609	## Check
+   610	
+   611	- [ ] `public/manifest.webmanifest` and `web.php` are identical to the File blocks, and `git diff lesson-09 -- application`
+   612	      shows only the `'with'` of the catalog.
+   613	- [ ] `/books` has `id="caligrafy-install"`, and `/books/3` does not.
+   614	- [ ] The six files of steps 5 and 6 are identical to the File blocks, and `HomePage.vue` is deleted.
+   615	- [ ] `src/capabilities.js` was written by the `client` command.
+   616	- [ ] There is no `apiKey`, `VITE_API_KEY`, `axios` or `Authorization` in the files you wrote.
+   617	- [ ] Step 8 works (search, the 422 message, `#/books/42`, one column at 375 px), and the built app shows Kindred on 8080.
+   618	
+   619	## With Claude
+   620	
+   621	For part 1, start `claude` in the `bookshelf` folder and type this request.
+   622	```text
+   623	Make Bookshelf installable: in public/manifest.webmanifest set name and short_name to "Bookshelf" and description to
+   624	"The books we love" (change nothing else). In web.php add 'with' => ['install' => true] to the Route::page of /books,
+   625	with the comment "// install: offer to add it to the home screen". Change nothing else.
+   626	```
+   627	For part 2, type this command.
+   628	```text
+   629	/caligrafy-quill:new-app create bookshelf-spa
+   630	```
+   631	Then type this request.
+   632	```text
+   633	Turn public/bookshelf-spa into the Bookshelf SPA. Run npm install on my computer, not in Docker. Generate its client
+   634	with php caligrafer.php client public/bookshelf-spa/src/capabilities.js and import the functions from it (no axios,
+   635	no API key, no Pinia). vite.config.js: base './' and server.proxy { '/capabilities': 'http://localhost:8080' }.
+   636	index.html: title Bookshelf. Router: createWebHashHistory, '/' named home -> BooksPage, '/books/:id' named book ->
+   637	BookPage with props: true. App.vue: show-navigation (keep ShowNavigation.vue and main.js), then
+   638	<router-view :key="$route.fullPath">, then footer.cq-footer. BooksPage: section.cq-hero.cq-hero--page "Bookshelf",
+   639	then .cq-split: section.cq-split-main with a search .cq-field (searchBooks 250 ms after typing pauses,
+   640	(await listBooks()).data under 2 characters) and ul.cq-rows of router-links with "<book.author.name>, <year>"; and
+   641	aside.cq-split-detail "Add a book" with a .cq-form-grid form (title, an author select from listAuthors, year) that
+   642	calls createBook and shows a CapabilityError's field messages in p.cq-field-error. BookPage: getBook({ id }) (the book
+   643	with book.author), a title band (title, "by <author>, <year>"), the summary, Delete (confirm, deleteBook, back home);
+   644	a full-screen section.cq-hero "Not found" with the error message when getBook fails. No cq-card. Delete
+   645	src/components/pages/HomePage.vue. Do not change any server file.
+   646	```
+   647	If your project runs on another port than 8080, put that port in the proxy line of the prompt.
+   648	
+   649	**Check** these points before you accept:
+   650	- [ ] `git diff application` shows only the `'with'` line, with no new route, service or controller.
+   651	- [ ] `vite.config.js` has `base: './'` and the `/capabilities` proxy, the router uses `createWebHashHistory()`, and
+   652	      `App.vue` has `:key="$route.fullPath"`.
+   653	- [ ] The pages import from `../../capabilities.js`, generated by the `client` command.
+   654	- [ ] There is no `apiKey`, `VITE_API_KEY` or `Authorization` in the files Claude wrote, and `src/main.js` still
+   655	      imports `layout.css` and `look.css`.
+   656	- [ ] Steps 8 and 9 work.
+   657	
+   658	If Claude uses `createWebHistory()`, the addresses have no `#`, and the server must then answer `index.html` for every
+   659	address of the app, which this course does not set up. Ask for hash history instead. If it runs
+   660	`npm audit fix --force`, stop it.
+   661	
+   662	---
+   663	
+   664	## Checkpoint
+   665	
+   666	Run these commands from the `bookshelf` folder.
+   667	```bash
+   668	git add -A
+   669	git commit -m "Lesson 10: the Vite app for phones and tablets, install to home screen"
+   670	git tag lesson-10
+   671	```
+   672	The reference project is [`checkpoints/lesson-10`](https://github.com/caligrafy/caligrafy-quill-course/tree/main/checkpoints/lesson-10)
+   673	(it holds only the files you write or change, so the template files of the SPA are not repeated there). After copying
+   674	a checkpoint, run `npm install` in `public/bookshelf-spa` again.
+   675	To learn more, read [7. Views, install](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#install) and
+   676	[9.8.1 Setting up the Vue application](https://github.com/caligrafy/caligrafy-quill/wiki/9.8.1---Setting-up-the-Vue-application).
+   677	To go further, an app in the App Store and Google Play, signed in with the same accounts and reached by the same
+   678	notifications, is one command since Caligrafy Quill 2.27.0. Read
+   679	[Phone and tablet apps](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps) to see how.
+   680	
+   681	## Quiz
+   682	
+   683	1. Which two files give every experience the same look, and what does each hold?
+   684	2. Why can a phone on your Wi-Fi not install Bookshelf from `http://192.168.1.20:8080`?
+   685	3. Why does the SPA call `/capabilities` on port 5173 during development and still reach Caligrafy?
+   686	4. What would break without `:key="$route.fullPath"`?
+   687	5. The SPA has `src/capabilities.js` and the finder uses `public/js/capabilities.js`. After a change to a capability,
+   688	   what do you run?
+   689	
+   690	<details><summary>Answers</summary>
+   691	
+   692	1. `public/css/tokens.css`, the design tokens (colors, spacing, touch target, the safe areas when installed), and
+   693	   `public/css/layout.css`, the page components (`cq-nav`, `cq-hero`, `cq-rows`, `cq-split`...).
+   694	2. Installing needs HTTPS, or `localhost` on the same computer, and that address is neither.
+   695	3. The `proxy` of `vite.config.js` forwards `/capabilities` to `http://localhost:8080`, with the cookies.
+   696	4. Going from one book to another would keep showing the first, because Vue reuses the screen and `mounted()` does not
+   697	   run.
+   698	5. You run both clients, `php caligrafer.php client` and `php caligrafer.php client public/bookshelf-spa/src/capabilities.js`
+   699	   (then `npm run build` for the built SPA).
+   700	</details>
+   701	
+   702	---
+   703	**Previous.** [Lesson 09. A Vue app](09-A-Vue-App) · **Next.** [Lesson 11. People and permissions](11-People-and-Permissions)

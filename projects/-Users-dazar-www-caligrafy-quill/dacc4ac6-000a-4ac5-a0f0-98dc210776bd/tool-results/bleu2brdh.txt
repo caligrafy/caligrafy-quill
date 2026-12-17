@@ -1,0 +1,287 @@
+373: new Assistant($parameters = array())   // name, description, instructions, model, tools, metadata, file_paths, file_ids, vector_store_id
+374:                                        // no request unless files are given (upload + vector store)
+375: retrieve()                             // no-op (compatibility)
+376: start()                                // POST /v1/conversations -> thread_id = conv_...
+377: createMessage($content, $file_ids = [], $metadata = null, $role = "user")   // queued until run()
+378: run($additional_instructions = '', $instructions = null, $tools = [], $model = '', $metadata = null)
+379:                                        // POST /v1/responses {model, input, instructions, conversation, tools, metadata}; run_id = resp_..., status
+380: retrieveResponse($timeout = 120, $interval = 2)   // polls GET /v1/responses/{id} while queued/in_progress
+381: end()                                  // DELETE /v1/conversations/{id}
+382: text()                                 // text of the last answer (also ->response_text)
+383: listMessages()                         // GET /v1/conversations/{id}/items?order=asc
+384: uploadAssistantFiles($paths = [])      // POST /v1/files (purpose assistants) + vector store; returns ids
+385: deleteAssistantFile($file_id)          // DELETE vector store file + DELETE /v1/files/{id}
+386: delete()                               // DELETE /v1/vector_stores/{id}
+387: // props: name, description, instructions, tools, file_ids, file_paths, metadata, vector_store_id, thread_id, run_id, status,
+388: //        messages (['role', 'content' => [['type', 'text']]]), response_text, last_response, assistant_id (unused)
+389: ```
+390: Chainable: `retrieve, start, end, createMessage, run, retrieveResponse`. Tools: `file_search` gets `vector_store_ids` (skipped without a vector store), `code_interpreter` gets `container: {type: auto, file_ids}`, `retrie
+391: 
+392: ## Agent (`Caligrafy\Agent`, OpenAI-compatible providers: Groq by default, Together, Fireworks, OpenRouter, Ollama, custom)
+393: ```php
+394: new Agent($apiKey = "", $provider = "", $baseUrl = "")   // empty -> .env; throws Exception: unknown provider, missing key, custom without base
+395: configure($parameters = array())                          // merged into every delegate()/visualize() request (temperature, max_tokens...); returns $this
+396: delegate($model = "", $messages = array(), $response_format = array(), $stream = false, $tool_choice = "", $tools = array())
+397:    // $model empty -> model(); returns ['api_success' => bool, 'response' => content string | error message]
+398:    // non-Groq: stream true reads the SSE chunks and returns the joined text; HTTP errors -> "<Label> error <status>: <message>"
+399: visualize($file = "", $prompt = "Describe this image", $model = "")   // $model empty -> visionModel(); same return shape
+400:    // Groq: groq-php (file 4 MB max or URL). Others: local image file -> base64 data URL (20 MB max, mime image/*), or http(s) URL passed as is
+401: transcribe($file = "", $prompt = "", $model = GROQ_TRANSCRIPTION_MODEL, $language = "en", $response_format = "json")   // JSON string, Groq only
+402: translate($file = "", $prompt = "", $model = GROQ_TRANSCRIPTION_MODEL, $response_format = "json")                     // JSON string, Groq only
+403:    // other providers: throw Exception "...needs Groq..."; use new Agent(provider: 'groq')
+404: models()                // ['api_success' => true, 'response' => sorted ids] (GET {base}/models; Ollama: pulled models) | [false, error]
+405: provider(), model(), visionModel()
+406: static settings($get = null, $provider = "", $baseUrl = "")   // resolved provider/label/base/baseOverride/key/keyName/model/vision (doctor uses it)
+407: static modelIds($json)  // ids from {data:[{id}]}, a bare list (Together) or {models:[{name}]} (Ollama /api/tags); drops active:false
+408: const PROVIDERS         // label, base, key setting, default models, audio, keys/docs URLs per provider
+409: ```
+410: Resolution (`Agent::settings()`, reads `$_ENV`, then the constant, then `getenv()`): provider = argument, `AGENT_PROVIDER`, else `groq` (case-insensitive). Key = argument, provider key (`GROQ_API_KEY`, `TOGETHER_API_KEY`
+411: 
+412: | Provider | Default base | Text model | Vision model |
+413: | - | - | - | - |
+414: | `groq` (groq-php) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` (preview) |
+415: | `together` | `https://api.together.ai/v1` | `openai/gpt-oss-120b` | `Qwen/Qwen3.5-9B` |
+416: | `fireworks` | `https://api.fireworks.ai/inference/v1` | `accounts/fireworks/models/gpt-oss-120b` | `accounts/fireworks/models/glm-5p3-flash` |
+417: | `openrouter` | `https://openrouter.ai/api/v1` | `meta-llama/llama-3.3-70b-instruct` | `meta-llama/llama-4-maverick` |
+418: | `ollama` | `http://localhost:11434/v1` | `llama3.2` | `llama3.2-vision` |
+419: | `custom` | `AGENT_API_BASE` (required) | `AGENT_MODEL` (none: delegate error) | `AGENT_VISION_MODEL` |
+420: 
+421: Groq keeps groq-php (unchanged behavior, multipart audio); the others use a built-in cURL client (`POST /chat/completions`, `GET /models`, 120 s timeout, OpenRouter gets `HTTP-Referer: APP_URL` / `X-Title: APP_NAME`). Co
+422: 
+423: ## Watson (`Caligrafy\Watson`, watsonx Assistant v2, keys `WATSON_API_KEY`, `WATSON_URL`, `WATSON_ENVIRONMENT_ID`, `WATSON_API_VERSION`)
+424: ```php
+425: new Watson($watson_assistant_id, $environment_id = null)   // throws without WATSON_URL; opens a session or throws
+426: communicate($messageText, $skillVariables = null); getSessionId(); getContext(); getSkillVariables()
+427: getContextVariable($variable); getConversation(); getLastExchange(); getResponse(); getExchangeAt($turnCount); closeSession()
+428: ```
+429: URLs: `{WATSON_URL}/v2/assistants/{assistant_id}[/environments/{environment_id}]/sessions[/{session}/message]?version={WATSON_API_VERSION|2024-08-25}`, basic auth `apikey:{WATSON_API_KEY}`.
+430: 
+431: ## Build once: services and capabilities (Quill 2.1, `framework/core/{Service,ServiceError,Capability,Capabilities,Context,Tokens,Audit}.php`, `framework/interfaces/{Rest,Client}.php`, `framework/interfaces/Mcp/{Server,H
+432: - `abstract class Service`: `public $rules = []` (input => GUMP rules; only these keys reach `handle()`, `''` = no rule), `$filters`, `$descriptions`; `abstract handle(array $input, Context $context)` returns data (a `we
+433: - `#[Capability(name, description = '', scope = '', level = 0, readOnly = false, destructive = false, public = false, mcp = true, webOnly = false, async = false, cache = 0, human = false)]` on the class; `name` must matc
+434: - `ServiceError($kind, $message = '', array $fields = [])`, kinds `invalid` 422, `unauthenticated` 401, `forbidden` 403, `not_found` 404, `conflict` 409; factories `invalid($fields)`, `unauthenticated()`, `forbidden()`, 
+435: - `Capabilities::all()` (nothing to load without `application/services/`, shipped empty by the template since 2.1.1; else, with the class map (2.18.0), requires `framework/services/*/*.php` and only the files that mentio
+436: - `Context($channel = 'cli', $user = null, $token = null, $full = false)`, channels `web|rest|mcp|cli`; `cli()`, `local($channel)` (full, audited as cli), `system($type, $name)` (2.14.0: full, channel cli, audited as act
+437: - `Tokens` (table `caligrafy_tokens`): `create($name, $scopes, $userId = null, $expiresAt = null)` => `['id', 'token' => 'cq_<id>_<40 hex>']` (shown once, SHA-256 stored; `$expiresAt` a Unix time such as `time() + 86400 
+438: - `Audit::record(Context, $capability, $outcome, $detail = null)` (table `caligrafy_audit`; never throws, false without the table), `latest($limit = 50, $capability = null)`.
+439: - `Request`: `bearer()`, `isLegacyApiKey($key)`, `legacyKeysDisabled()` (`LEGACY_API_KEY` false/0/off/no), `$token`, `authorizeApiRequest($scope = '*')` (tokens need the scope; controller routes ask for `*`), `authorizeS
+440: - `Controller::call($name, $input = null)`: inputs default to `currentBind` + `parameters`, context `fromRequest(..., 'web')`.
+441: - `Route::capability($method, $route, $name)` (closure -> `Rest::respond($name)`), `Route::capabilities($prefix = '/capabilities')` (GET listing + POST `{prefix}/{__capability}`), `Route::mcp($route = '/mcp')` (POST `Mcp
+442: - `Rest::respond($name)`: context `rest`; CSRF check for session-authenticated writes (G54); input = `uriParameters` (minus `_token`, `_method`, `uri`) + route vars (minus `__*`); 201 for a non-read-only POST, else 200 `
+443: - `Mcp\Server(Context, $name = APP_NAME)`: `handleJson($json)`, `handle($message)` (null for notifications; arrays/batches -> -32600), `initialize` (negotiates `PROTOCOL_VERSIONS` = 2025-11-25, 2025-06-18, 2025-03-26, 20
+444: - `Client::generate($prefix = '/capabilities')`: ES module, `configure({baseUrl, token, prefix, credentials})`, `capabilities()`, `call(name, input)`, one `export const camelName` per capability with a JSDoc input type, 
+445: - `Database::execute()` connects on first use (G57). Framework tables: `framework/settings/platform.sql` (`php caligrafer.php platform install`, IF NOT EXISTS).
+446: - Design tokens: `public/css/tokens.json` = `public/css/tokens.css` (`--cq-<group>-<name>`; touch targets under `pointer: coarse`, safe areas in `display-mode: standalone`, `.cq-split`), linked by `layoutblocks.pug`, `fr
+447: 
+448: - **Default scope (2.26.0)**: `Capabilities::scopeOf($capability)` is the declared `scope`, else the capability's name for a write one (not `readOnly`, not `public`), else `''`; `call()`, `available()` and `describe()` u
+449: 
+450: ## <a name="declarative-routes"></a>Declarative routes (2.19.0, `framework/core/{Form,Flash,Uploads,AuthRoutes,Throttle,Webhook,Download,Action,Web}.php`): every request declared, no controller
+451: 
+452: ```php
+453: Route::form(string $route, string $capability, array $options = [])      // POST (or 'method' => 'PUT'|'DELETE'|[...]); GET stays Route::page
+454: Route::auth(array $options = [])                                          // /login, /logout, /register, /notAuthorized (+ passkeys)
+455: Route::webhook(string $route, string $capability, array $options)        // POST, no CSRF token, 'verify' required
+456: Route::download(string $route, string $capability, array $options = []) // GET, read-only capability -> CSV, JSON or ZIP (2.22.0) attachment
+457: Route::redirect(string $from, string $to, int $status = 302, array $options = [])  // GET, {name} of $to from the route variables; 2.20.0 'keepQuery' => true
+458: errors(?string $field = null)   old(string $field, $default = '')   flash(string $key, $value = null)   // view helpers (corehelpers.php)
+459: Route::routes()  Route::handler($method, $route)  Route::reset()  Route::isWebhook($uri)                // inspection, tests
+460: ```
+461: - **`Route::form`** (`Form::handle()` -> `Form::outcome($capability, $options, $input, Context, $json, $env)` -> `Form::perform()`): the CSRF `_token` is checked by `Request` as for every form (3000, 403). Input = `Rest:
+462: - **`Route::action($route, $capability, array $options = [])`** (2.21.0, `framework/core/{Action,Web}.php`): options `method` (`GET` default, `POST`, `PUT`, `DELETE` or a list; another -> `InvalidArgumentException`), `si
+463: - **How a session signed in** (2.21.3): `AuthRoutes::signIn($user, ?callable $authorize = null, $how = null)` records `$how` in `$_SESSION[AuthRoutes::SIGNED_IN_BY]` (null clears it); `AuthRoutes::rememberSignIn($how)` f
+464: - **Sign in with an email**: keep the `users` table: the `username` column holds the address, `varchar(254)`; `register_user`'s rule `required|valid_email|max_len,254` with `$filters` `trim|lower_case` (and `update_user`
+465: - **Client app scripts** (2.21.5, 2.21.6): `Client/app.pug` sets `env.scripts_version` (`filemtime` of `public/js/services/app.js`, new at each deploy) and `loadVue()` appends `?v=` to each script; the starter pages load
+466: - **Top bar** (2.21.4): `layout.css` sets `html { scrollbar-gutter: stable }`.
+467: - **Query string and route variables** (2.21.2): the route's own variables win in `Rest::input()`.
+468: - **`Route::bots()`** (2.21.0): `POST /__bots__/{appName}/communicate`, `POST /__bots__/{appName}/{appId}`, `DELETE /__bots__/{appName}` on `Caligrafy\Controllers\WatsonController`.
+469: - **2.20.0 options of `Route::form`** (`Form::outcome`, in this order inside its `try`, after the JSON CSRF check): `visitorsOnly` (a path: an authenticated `$context` is redirected there, JSON answers 403 `forbidden`, b
+470: - **2.20.0 options of `Route::page`** (`PageController::render`): `visitorsOnly` (a path; needs auth; signed-in people are redirected before `level`/`signedIn` are read), `comeBack` (with `signedIn` or `level`: a visitor
+471: - **`Route::redirect` `keepQuery`**: `Route::withQuery($target, $_GET)` (drops `uri`, keeps a `#fragment` last).
+472: - **`Route::auth` `?return=`** (2.20.0): `GET {prefix}/login?return=` keeps a value accepted by `AuthRoutes::safeReturn()` (starts with one `/`, no backslash, no whitespace) in `$_SESSION[AuthRoutes::RETURN_TO]`, cleared
+473: - **`Flash`** (`$_SESSION['__flash']` = `['errors', 'old', 'messages']`): `Route::run()` calls `Flash::age()` first (the previous request's data becomes this request's and leaves the session); `Flash::put($key, $value)`,
+474: - **File inputs** (`Uploads`): a rule containing `file` (or `required_file`), optional `extension,png;jpg` and `max_size,2mb` (`Uploads::bytes`: b/kb/mb/gb, decimals). `Service::validate()` strips `file|extension|max_siz
+475: - **`Route::auth`** (`AuthRoutes::register($options)`; options `prefix` (''), `home` ('/'), `logout` ('/'), `register` (true = `register_user`, false, or a capability name), `attempts` (5), `lock` (900 s), `views` (`['lo
+476: - **`Route::redirect($from, $to, $status = 302, $options = [])`**: a GET closure; status 301/302/303/307/308 else `InvalidArgumentException` (an empty `$to` too) when `web.php` runs; `{name}` placeholders filled from the
+477: - **`Throttle($max, $seconds, ?array $store)`**: `key($scope, $ip, $username)` (sha256 of ip|lower(username)), `locked`, `failures`, `fail` (keeps the count `$seconds` more), `clear`; store = `Cache` unless `Cache::store
+478: - <a name="human"></a>**`Caligrafy\Human`** (2.36.0, `framework/core/Human.php`): tells people from programs on the public forms that send email or create accounts. `Human::fields()` (what `human()` prints; it calls `Htt
+479: - **`Route::webhook`** (`Webhook::process($path, $capability, $options, $raw, $headers)` -> `[status, body]`): registration throws `InvalidArgumentException` without `verify`; `Request::checkCSRF()` skips POSTs to a decl
+480: - **`Route::download`** (`Download::handle`): `as` `csv` (default), `json` or `zip` (2.22.0) (checked at registration; for `zip` also `root`, `Download::root()`: a folder of the project, default `public/uploads`, `..`/ab
+481: 
+482: ## <a name="scheduler"></a>Scheduler (`Caligrafy\Scheduler`, 2.14.0, `framework/core/Scheduler.php`)
+483: - Declaration: `application/config/schedule.php` (`Scheduler::FILE`) returns a list of arrays; no file = no jobs. Fields (`Scheduler::FIELDS`): `name` (slug `/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/`, unique), `capabilit
+484: - `(new Scheduler($root))->jobs($checkCapabilities = true)`: validated, completed jobs (`cron` always set); throws `InvalidArgumentException` listing every problem, one per line. `Scheduler::validate(array $declared, ?ca
+485: - `Scheduler::listing($jobs)` = `{"version": 1, "jobs": [{"name", "cron", "timezone", "timeout", "command": ["php", "caligrafer.php", "schedule", "run", "<name>"]}]}`, enabled jobs only (`schedule list --json`; Caligrafy
+486: - `run($name, ?callable $say, $ifDue = false)`: with `$ifDue` (`schedule run <job> --if-due`) returns 0 without running or recording when `isDue()` is false now in the job's timezone (a host that fires every minute, for 
+487: - Table `caligrafy_job_runs` (`platform.sql`): `id`, `job`, `started_at`, `finished_at`, `outcome` (`ok|error|timeout|skipped`), `detail` (500 chars; the ServiceError message, or `stopped after N seconds`). Without the t
+488: - `Deployer::schedule()` (called first by `Deployer::run()`, so also without a database): prints ` caligrafy-schedule <Scheduler::listing() JSON>` on one line of the start-up log (empty jobs without a file), or ` caligra
+489: - `Context::system($type, $name)`: channel `cli`, full access, `actorType()` = `$type`, `actorId()` = `$name`, `userId()` null (G108).
+490: 
+491: ## <a name="notify"></a>Notify (`Caligrafy\Notify`, 2.15.0, `framework/core/Notify.php`, `framework/services/Notify/NotifyCapabilities.php`, `public/js/notify.js`)
+492: - `Notify::user($userId, array $message)`: `message()` checks it (`title` 1-80, `body` 1-300, `url` `https://...` or `/path`, `tag` `[A-Za-z0-9_.:-]{1,64}`, `urgency` low|normal|high; else `ServiceError::invalid($fields)
+493: - Phones (2.27.0): in `user()` the push channel also sends to each `caligrafy_push_devices` row of the user (`pushDevices()`); `result['push']` counts browsers and phones. `deviceConfigured('apns')` = `APNS_KEY` (the `.p
+494: - `subscribe($userId, ['endpoint', 'keys' => ['p256dh', 'auth']], $ua)` (endpoint https, or http://localhost|127.0.0.1 for tests; unique by SHA-256, re-owned by the last user), `unsubscribe($userId, $endpoint)` (only the
+495: - The inbox (2.32.0): `user()` reads `inbox` from the message before `message()` (`filter_var(..., FILTER_VALIDATE_BOOLEAN)`, default true) and, after the rate check, `keep()` inserts `user_id, title, body, url ('' when 
+496: - Tables (`platform.sql`, user ids as `VARCHAR(64)`, no foreign key): `caligrafy_push_subscriptions`, `caligrafy_notify_emails`, `caligrafy_notify_prefs`, `caligrafy_notifications`, `caligrafy_inbox` (2.32.0: `id`, `user
+497: - Capabilities (in every project, `Capabilities` also loads `framework/services/*/*.php`; classes `CaligrafyNotify*`; `#[Capability(..., mcp: false)]`: not listed or callable over MCP): `notify_status` (read), `notify_su
+498: - `Route::notifications()`: GET `/notify/confirm/{token}` (200 or 404 page), GET and POST `/notify/unsubscribe?u=&s=` (200 or 400 page); `Request::checkCSRF()` skips the CSRF token for the `notify/unsubscribe` uri only (
+499: - `public/sw.js`: `push` -> `showNotification(title, {body, icon, tag, renotify, data.url})`; `notificationclick` -> focus a tab of that url or `openWindow`. `notify.js` (classic script, `window.Notify`): base from its o
+500: - `Mail::sendMail($recipients, $content, $from, array $headers = [])`: extra headers (2.15.0). `php caligrafer.php notify keys [--subject] | test <id> | status <id>`; doctor `Notifications`: OK with the three keys, WARN 
+501: 
+502: ## <a name="mobile"></a>Phone and tablet apps (2.27.0, `framework/core/{Mobile,MobileApp}.php`, `framework/views/mobile/authorize.pug`, `framework/librairies/mobile/`)
+503: - `Route::mobile(array $options)`: `Mobile::register($options, Auth::active())`; without accounts (2.27.2+; before, a `LogicException`) it returns the checked options with `accounts => false` and declares no route: only 
+504:   - GET `{prefix}/authorize?scheme=&challenge=&method=S256&state=&device=` (or `redirect=http://localhost[:port]` instead of `scheme`, accepted only when the request's `HTTP_HOST` is localhost or 127.0.0.1: `developmentR
+505:   - POST `{prefix}/authorize`: `authorizeSessionRequest()` required (403 page otherwise: a JSON post skips the CSRF check but not this one), signed in (401 page), the same inputs; `decision=allow` -> 302 to `<scheme>://a
+506:   - POST `{prefix}/token` `{code, verifier}`: `exchange()`: code `[a-f0-9]{64}`, verifier `[A-Za-z0-9._~-]{43,128}` (else 422 `invalid`); the row is read then deleted (one use, `Database::$rowCount`), expired or `challen
+507:   - GET `{prefix}/session` (Bearer): `{data: {user, expires_at, scopes}}`, 401 without a working token or when its owner is gone.
+508:   - POST `{prefix}/signout` (Bearer): `Tokens::revoke()` + `Notify::forgetDevicesOfToken()`; always `{data: {signed_out: true}}`.
+509: - CORS: `Route::run()` calls `Mobile::cors()` first (nothing without Route::mobile). `allowedOrigin()`: `capacitor://localhost`, `ionic://localhost`, `https://localhost`, `http://localhost`, `http://localhost:<port>`, `h
+510: - `php caligrafer.php mobile <name> [--id] [--display] [--url]` (`MobileApp::create()`): the project's name for the defaults is `projectName()`: its folder, or in the Docker server (folder `html`) `DB_DATABASE` unless `c
+511: - `doctor` (Project): one `Phone app public/<name>` line per `public/*/capacitor.config.json`: WARN without an `appId`, without an uncommented `Route::mobile(` in web.php, when no quoted string of web.php is the appId, w
+512: - The template (Capacitor 8.6, Vue 3.5, Vue Router 5, Bootstrap 5.3 bundled): `src/mobile/session.js` (`restore()`: answers from the session kept on the phone and asks `/mobile/session` in the background, a 401 there sig
+513: 
+514: ## <a name="snap"></a>Snap Cards and the assistant (2.23.0, `framework/core/Snap/*` namespace `Caligrafy\Snap`, `framework/services/Snap/SnapCapabilities.php`, `framework/views/snap/*.pug`, `public/snap/*`)
+515: - `Route::snap(array $options = [])`: options `assistant` (default `/assistant`) and `cards` (default `/snap`), each trimmed to `/<path>`; sets `Snap\Cards::$path`. Declares GET `{cards}` (gallery, data `cards` = `snap_c
+516: - Tables (`platform.sql`, one person's rows by `user_id`): `caligrafy_snap_shortcuts`, `caligrafy_snap_tasks` (status queued|running|needs_input|done|failed, `card` of the result), `caligrafy_snap_settings` (noticing 0/1
+517: - Hints (`Snap\Hints`): `application/config/snap.php` returns `['about' => '...', 'cards' => [<capability> => [...]]]` (a file that returns the cards alone works too); `Hints::for($name)` (array, empty without hints), `H
+518: - `Snap\Cards`: `ask($name, Context, $values = [], $errors = [], $message = null, $asForm = false)` (Ask card: Form, or Choice when one pick is missing; refuses a capability the person may not use), `show($name, $result,
+519: - `Snap\Conversation`: `home(Context)` (`greeting`, `lines` (two at most), `message`, `insights`, `progress`, `suggestions`, `sections` each with `key`, `title`, `template` banner|offer|progress|object|update|shortcut, `
+520: - `Snap\Planner`: `on()` (`ANTHROPIC_API_KEY` set and `Anthropic\Client` exists, or `$transport`), `plan($text, Context, $instead = null, $files = [], $memory = '')` with `SNAP_MODEL` (default `MODEL` = `claude-opus-5-5`
+521: - `Snap\Tasks` (`async($name)`, `start`, `run($id)` as the owner (their permissions, web channel), `get`, `of`), `Snap\Offers` (noticing, patterns after `MIN_DAYS` 3 days, offers, routines, `runDue()`), `Snap\Shortcuts` 
+522: - Capabilities (in every project, classes `CaligrafySnap*`, all `mcp: false` and left out of the generated JS client): `snap_card`, `snap_catalog`, `snap_open` (public, read-only), `snap_run` and `snap_ask` (public, `web
+523: - Card views (2.25.0). `Snap\Views::card($name, $result, array $input, array $card = [])`: the HTML of `views/snap/<name>.pug` (or the view the hint `card` names; `'card' => false` none), rendered with `View::display` in
+524: - How a card looks without a card view (2.24.0; 2.25.0: only a page whose view marks it `data-snap`, or the one the hint `view` names). `Snap\Views::embed($name, array $inputs)`: the address of the `Route::page` that sho
+525: - `PageController::render()` with `?snap-embed`: buffers `view()` and echoes `Snap\Views::page($html)`: `public/snap/snap-embed.css` before `</head>`, `public/snap/snap-embed.js` before the last `</body>` (with `data-rea
+526: - `Snap\Designer` (no page): `rows($name, array $rows)` -> `[{title, subtitle?, meta[] (3 at most, formatted strings), badge {text, tone}|null}]`; `record($name, array $record)` -> blocks `hero` (title, eyebrow, subtitle
+527: - `.env`: `ANTHROPIC_API_KEY`, `SNAP_MODEL`, `SNAP_EFFORT`; `composer.json` requires `anthropic-ai/sdk` ^1.8 (2.23.0). Scheduled jobs: `queue_work` (tasks) and `array('name' => 'snap-routines', 'capability' => 'snap_rout
+528: 
+529: ## <a name="languages"></a>Languages (`Caligrafy\Lang`, 2.28.0, `framework/core/Lang.php`, helpers in `corehelpers.php`)
+530: - Settings: `APP_LOCALES` (comma list, lowercased, `_` -> `-`, deduplicated; empty -> `['en']`) = `Lang::locales()`; `APP_LOCALE` = `Lang::fallback()` when it is one of them, else its base language when that is one (`en_
+531: - Files `application/lang/<code>.json` (`Lang::file()`: `APP_PATH . 'lang'` or `Lang::$path`; only codes matching `^[a-z]{2,3}(-[a-z0-9]{2,8})?$`). `Lang::words($code)` reads once, flattens objects to dot keys (lists and
+532: - `Lang::locale()`: detected once per request (`Lang::reset()` forgets): web only (`PHP_SAPI !== 'cli'`, or `Lang::$cookie` set): `$_GET['lang']` in the locales -> `remember()` (cookie `lang`, a year, `/`, `Lax`, `secure
+533: - `Lang::get($key, $vars = [], $code = null)`: the locale's word, else the fallback's, else the key. With `$vars['count']` and a `|`: 2 forms one|other (count == 1), 3 forms zero|one|other. `{name}` replaced by scalar va
+534: - `Lang::dir($code = null)`: `rtl` for the base code in `Lang::RTL` (ar, arc, ckb, dv, fa, he, ku, ps, sd, ug, ur, yi). `Lang::url($code, $uri = REQUEST_URI)`: the path with `lang=<code>` added or replaced, the rest of t
+535: - `Lang::money($amount, $currency, $code)`, `number($value, $decimals, $code)`, `date($value, 'short|medium|long|full', $code, $timezone)`: `NumberFormatter`/`IntlDateFormatter` when `intl` is loaded, else `number_format
+536: - Helpers (each inside `if (!function_exists(...))`): `t($key, $vars)`, `locale()`, `locales()`, `lang_dir($code = null)`, `lang_url($code)`, `lang_json($prefix = null)` (`group()` or `all()`, `{}` when empty, `JSON_HEX_
+537: - `Validator::__construct(?string $lang = null)`: `Lang::validatorLanguage()` (the locale, then its base, when `vendor/wixel/gump/lang/<code>.php` exists, else `en`; GUMP has no `ar`); `GUMP::set_field_names(Lang::group(
+538: - Layouts `site.pug` and `layout.pug`: `html(lang=locale(), dir=lang_dir())`. `tokens.css`, `layout.css`, `look.css` use logical properties (no `margin-left`/`right`, `padding-left`/`right`, `text-align: left`).
+539: - `doctor` (Project, only when `APP_LOCALES` is set): WARN `APP_LOCALE=<x> is not in APP_LOCALES`; WARN a missing or invalid `application/lang/<code>.json`; WARN `<code> lacks N (keys...)` for the default's keys missing 
+540: 
+541: ## <a name="migrations"></a>Migrations (`Caligrafy\Migrations`, 2.18.0, `framework/core/Migrations.php`)
+542: - Files `application/migrations/<number>_<name>.sql` (`Migrations::PATTERN` `/^(\d{1,14})_([A-Za-z0-9_]+)\.sql$/`; another `.sql` name there -> `InvalidArgumentException`; two files with the same number (as an int: `5_a`
+543: - `status()` (creates the table first): `['name', 'path', 'state' => ran|pending|changed, 'ran_at']`; `changed` = recorded sha256 differs from the file's. `run(?callable $say)`: each pending file in order, `Migrations::s
+544: - `Migrations::statements($sql)`: splits on `;` outside `'...'`, `"..."` (backslash escapes, doubled quotes) and backticks, drops `-- ` (a space after), `#` and `/* */` comments and empty statements. No `DELIMITER`.
+545: - Table `caligrafy_migrations` (`name` PK, `sha256`, `ran_at`), in `platform.sql` and `Migrations::install()`. `Deployer::run()` runs `migrations()` after the `create_db.sql` scripts (only when `files()` is not empty): l
+546: 
+547: ## <a name="classmap"></a>ClassMap (`Caligrafy\ClassMap`, 2.18.0, `framework/core/ClassMap.php`)
+548: - `Framework::autoload()` and `Caligrafer::autoload()` require `ClassMap.php` and, unless `CLASS_MAP=false` (`ClassMap::enabled()`), call `ClassMap::register(Framework::mappedFolders(), Framework::unmappedFolders())`: ma
+549: - `ClassMap::declarations($source)` (token_get_all): top-level `class|interface|trait|enum` names with their namespace (braced namespaces too; `Foo::class`, `new class` ignored), and `eager` = anything else at the top le
+550: - Map file `<tmp>/caligrafy-classes-<md5(realpath ROOT) 12>-<euid>/map-<hash of folders>.php` (`var_export`, written to a temp file then renamed, 0600, `opcache_invalidate`); `ClassMap::VERSION` 2 (another version is reb
+551: - `load($class)`: in the map -> `require_once`; missing -> `refresh()`: once per request, and with `APP_ENV=production` only when the map file is older than 60 s (`PRODUCTION_CHECK`; a check that finds nothing touches it
+552: - `ClassMap::tempFolder($kind)`: `<tmp>/caligrafy-<kind>-<project>-<euid>`, 0700, null when it cannot be created or written, is a link, or another user owns it; kinds `views` (`View::cacheFolder()`), `classes`, `data` (t
+553: 
+554: ## <a name="container"></a>Container (`Caligrafy\Container`, 2.18.0, `framework/core/Container.php`)
+555: - Static: `bind($id, $factory = null)` (new each time; `$factory` callable `fn () => ...` or a class name; null = `$id`), `singleton($id, $factory = null)`, `instance($id, $object)`, `has($id)`, `get($id)` (instance, els
+556: - `Capabilities::call()` builds the service with `Container::make($class)` (constructor injection for capabilities).
+557: 
+558: ## <a name="cache"></a>Cache (`Caligrafy\Cache`, 2.18.0, `framework/core/Cache.php`)
+559: - `get($key, $default = null)`, `has`, `put($key, $value, $seconds = null)` (null = no expiry; <= 0 forgets; values JSON-encoded, `JSON_PRESERVE_ZERO_FRACTION`; not encodable -> `InvalidArgumentException`), `forever`, `r
+560: - `Cache::store()`: `CACHE_STORE` file|database|off (another value -> `InvalidArgumentException`); empty = `database` when `DB_ACTIVATE=true`, else `file`; `file` without a usable `tempFolder('data')` -> `off`. Database:
+561: - CLI `cache clear`: `flush()` (connects for the database store), and the files of this user's `views` and `classes` folders.
+562: 
+563: ## <a name="queue"></a>Queue (`Caligrafy\Queue`, 2.18.0, `framework/core/Queue.php`, `framework/services/Queue/QueueCapabilities.php`)
+564: - `Queue::push($capability, array $input = [], array $options = [])`: `Capabilities::get()` must find it (`InvalidArgumentException`); options `delay` (s), `attempts` (1-20, default 3), `timeout` (1-900, default 60), `qu
+565: - `Queue::work(['queue', 'seconds' => float|null, 'once', 'sleep' => 3, 'root' => '.', 'say' => callable])`: `release()` (running jobs whose `reserved_at + timeout + 60 s` passed -> pending, or failed with "its worker st
+566: - `Queue::execute($id)` (the child, `queue exec <id>`): `Capabilities::call($capability, $input, Context::system('queue', '<capability> #<id>'))`; prints `{"data"}` or the error JSON; exit 0, 1 (an exception or another S
+567: - `Scheduler::spawn(array $args, $root, $timeout)` (also the scheduler's child): `[exit code | null (stopped) | false (did not start), output]`, polled every 50 ms.
+568: - Capability `queue_work` (`CaligrafyQueueWork`, scope `caligrafy:queue`, `mcp: false`, rules `queue` alpha_dash, `seconds` 1-290): forbidden unless `actorType()` is `schedule` or `cli`; `Queue::work(seconds 50, sleep 2)
+569: - CLI `queue work [--queue] [--for s] [--once] [--sleep 3] | exec <id> | status | list [--status] [--limit] | failed | retry <id|all>`.
+570: 
+571: ## <a name="testing"></a>Testing (`Caligrafy\Testing\TestCase`, 2.18.0, `framework/testing/{bootstrap.php,TestCase.php}`)
+572: - `php caligrafer.php test [<filter>]`: `vendor/bin/phpunit --no-configuration --bootstrap framework/testing/bootstrap.php --colors=auto --display-warnings --fail-on-warning [--filter <filter>] tests` (no PHPUnit -> mess
+573: - bootstrap: chdir to the project, `vendor/autoload.php`, `.env` then `.env.testing` (Dotenv unsafe mutable, the second overrides), `DB_TEST_DATABASE` (non-empty) -> `DB_DATABASE`, `CALIGRAFY_TESTING=true`, `Caligrafer::
+574: - `TestCase` (extends PHPUnit's): setUp `Container::reset()`, `Container::boot()` (app bindings before any fake), `Cache::clearMemory()`, `Query::forgetShapes()` (2.19.0: no N+1 warning from queries of earlier tests), an
+575: - `Database::connection()` (2.18.0): the PDO, connecting on first use.
+576: 
+577: ## <a name="performance"></a>Performance, response cache, optional features and the async server (2.26.0)
+578: - **Production image** (`Dockerfile`, `docker/production/{start.sh,php.ini,cache.conf}`): `start.sh` writes `/etc/apache2/conf-enabled/zz-caligrafy-processes.conf` (prefork `StartServers` = `MaxRequestWorkers` = `PHP_PRO
+579: - `framework/preload.php`: `opcache_compile_file()` on `framework/core`, `core/Snap`, `core/Async`, `database`, `interfaces`, `interfaces/Mcp`, Composer's `ClassLoader`, phpdotenv (and result-type, phpoption), phug and G
+580: - `Database::persistent($adapter)`: `DB_PERSISTENT` (not `false`/`0`/`no`/`off`) for `mysql`/`pgsql` outside the CLI; `connect()` then opens `PDO::ATTR_PERSISTENT` and calls `reset()` (rolls back an open transaction) bef
+581: - `framework/settings/models.php` (required at the end of `coresettings.php`): the `GROQ_*`, `ASSISTANT_*`, `GPT*`, `OPENAI_DEFAULT_*`, prompt (`CONVERSE`...) and `TEXT`/`IMAGE`/`DEFAULT_*_PARAMETERS` constants, moved ou
+582: - `Caligrafy\HttpCache`: `MAX` = 86400; `publicFor($seconds)` (only when `shareable()`: GET or HEAD, no session cookie, no `HTTP_AUTHORIZATION`/`REDIRECT_HTTP_AUTHORIZATION`) sends `Cache-Control: public, max-age=N, s-ma
+583: - `Rest::answer($name, callable $context, callable $input, $method = 'POST', ?callable $csrf = null, ?Uploads $uploads = null)` => `['status', 'body']` (201 for a POST of a write); `respond()` prints it.
+584: - `Caligrafy\Features` and `php caligrafer.php add <feature>`: `payments` (stripe/stripe-php ^23.0), `ai` (lucianotonet/groq-php ^1.4), `push` (minishlink/web-push ^11.0, guzzlehttp/guzzle ^7.9), `passkeys` (lbuchs/webau
+585: - `Caligrafy\Async\Eligibility::reasons($name)` / `eligible($name)` / `sourceReasons($source)`: reads the class's own lines as tokens; refuses `webOnly`, a `file` rule, the superglobals (`$_SESSION`, `$_COOKIE`, `$_GET`,
+586: - `Caligrafy\Async\Kernel`: `boot($prefix = '/capabilities')` (config.php, `Container::boot()`, `Capabilities::all()`, `Container::keepInstances()`), `handles($method, $path, $cookies)` (the prefix with GET, or `{prefix}
+587: - `Caligrafy\Async\WorkermanServer::run($listen, $workers, $backend = null, $prefix)`: Workerman `Worker` (`reusePort`, user `www-data` when root, max package 64 MB), answers `Kernel::handles()` requests, passes the othe
+588: - `Container::forgetInstances()` (back to the instances kept by `keepInstances()`), `Container::keepInstances()`.
+589: 
+590: ## Errors (`Caligrafy\Errors::get($code)`, `Errors::set($message, $code)`)
+591: | Code | Meaning | Usual cause |
+592: | - | - | - |
+593: | 1000 | Invalid Http Request Method | |
+594: | 1001 | Invalid Controller or Action | class/method name typo, file outside `application/`, wrong namespace in the route |
+595: | 1002 | Invalid library | `import()` of a missing file |
+596: | 1004 | Access Denied: <why> | JSON request to a controller route or `Route::action` (2.21.1, `GET` included) with neither the session's `X-CSRF-Token` (2.7.0+) nor, with `Auth::activateAPI()`, a valid `Authorization: B
+597: | 1005 | Page Not Found | no route matches, or a page's capability finds nothing (404) |
+598: | 1006 | Forbidden | a page, form, action or download whose capability refuses the person (403) |
+599: | 2001 | Database Security Error | invalid column name given to `search()` or a Model write |
+600: | 2003 | Database Query Error | `DB_ACTIVATE` not `true`, bad credentials/host, or SQL that fails to prepare |
+601: | 3000 | Cross Site Forgery | form POST/PUT/DELETE without `_token`, or a non-JSON fetch/axios call |
+602: | 4000/4001 | Mail errors | |
+603: | 5000 | Key generator error | |
+604: 
+605: Errors are caught in `web.php` by `Errors::handle($e)`: HTTP status from `Errors::status($code)` (1001 → 404, 1004 → 401, 1005 → 404 Page Not Found and 1006 → 403 Forbidden (2.5.0, raised by `PageController`), 30
+606: 
+607: ## Caligrafer CLI (`php caligrafer.php <cmd>` or `.bin/caligrafer <cmd>`)
+608: | Command | Effect (from caligrafer.php) |
+609: | - | - |
+610: | (none) | help text |
+611: | `version` (also `--version`, `-v`) | prints `Caligrafy Quill <Framework::VERSION>` (`const VERSION` in `framework/core/Framework.php`, semantic versioning, git tag `v<VERSION>`, changes in `CHANGELOG.md`). Handled befo
+612: | `initialize` | keeps existing `APP_KEY`/`API_KEY` or prepends new ones, adds `APP_ROOT` if missing (creates `.env` from `framework/settings/.env.example` first if missing), writes `framework/librairies/app/.env` (since
+613: | `update [<version>] [--check] [--yes] [--no-composer]` (2.9.0+) | `Caligrafy\Updater('.')->run($target, $check, $yes, $composer)`: `download()` gets `https://api.github.com/repos/caligrafy/caligrafy-quill/releases/late
+614: | `plugin` (2.10.1+) | `PluginSource::ensureOwn('.')` (a source named `caligrafy` in `.claude-plugin/marketplace.json` becomes `caligrafy-<folder>-<4 hex>` there and in `.claude/settings.json` `extraKnownMarketplaces`/`e
+615: | `upgrade` (2.10.0: first `Updater::newerRelease()`; a newer release runs `Updater::run($newer, !$apply, ...)`, like update; `--local`, `--force`, `--keep` skip it) / `upgrade [--apply] [--force <application/path>] [--k
+616: | `doctor [--only <checks>] [--json] [--env <file>]` | read-only health check (`Caligrafy\Doctor`). Checks, in order: `project` (PHP >= 8.3; curl, json, mbstring, openssl, pdo required, gd/sodium/intl/zip optional; `vend
+617: | `design <list [--json] \| show <name> \| use <name> \| off \| status>` | design styles (`Caligrafy\Designs::cli()`, 2.8.0): `list` = every `*/DESIGN.md` of `Designs::sources()`: `application/design`, `framework/design/
+618: | `quickstart [--example] [--yes] [--url <address>] [--no-db] [--db-defaults]` (local options 2.6.0) | `Caligrafy\Quickstart::run()`: `initialize` (`off` in Docker) when `application/` is missing (refuses without `--yes`
+619: | `created` (2.6.0) | run by Composer after `composer create-project` (`post-create-project-cmd`): prints where the project will be served (`localSite`) and the next command, depending on a running local Apache and Docke
+620: | `sql <file.sql>` | runs a SQL script on the database of `.env` (`/* */` and `--` comments removed, split on `;`, `Database::execute` per statement) |
+621: | `migrate [status \| make <name>] [--env <file>]` (2.18.0) | [Migrations](#migrations): runs the pending files of `application/migrations` in order (connects; exit 1 on a failure); `status` = ran/pending/changed; `make`
+622: | `queue <work [--queue] [--for s] [--once] [--sleep 3] \| exec <id> \| status \| list [--status] [--limit] \| failed \| retry <id\|all>>` (2.18.0) | [Queue](#queue) (connects first) |
+623: | `cache clear` (2.18.0) | `Cache::flush()` and this system user's compiled views and class map ([Cache](#cache)) |
+624: | `optimize` (2.26.0) | compiles every Pug view (`Phug::cacheDirectory(VIEW_PATH)` into `View::cache()`'s folder) and rebuilds the class map; exit 1 when a view does not compile. The production image runs it at start as 
+625: | `add [<feature> ...]` (2.26.0) | `composer require` of a feature's SDK at its pinned constraint, or the FaceDetect files ([Performance](#performance)); without a feature, lists them |
+626: | `async <check \| start>` (2.26.0, experimental) | `check`: each capability with `async` or `web: <reasons>`; `start`: `WorkermanServer::run()` ([Performance](#performance)) |
+627: | `test [<filter>] \| test make <Name>` (2.18.0) | [Testing](#testing): PHPUnit on `tests/` with `framework/testing/bootstrap.php`; `make` writes `tests/<Name>Test.php` |
+628: | `platform install` | creates `caligrafy_tokens`, `caligrafy_audit`, `caligrafy_job_runs` (2.14.0), the notifications tables (2.15.0), `caligrafy_jobs`, `caligrafy_cache` and `caligrafy_migrations` (2.18.0), the seven `
+629: | `snap [install \| status]` (2.23.0; `status` by default) | connects first (exit 1 without a database); `install` runs `framework/settings/platform.sql` and writes `application/config/snap.php` from `framework/settings/
+630: | `schedule <list [--json] \| run <job> [--if-due] \| due \| work \| history [<job>] [--limit 50]>` (2.14.0) | `Caligrafy\Scheduler` (above): `list` validates and prints (`--json` = `Scheduler::listing()`), `run` one job
+631: | `token create <name> --scopes <a,b or *> [--user <id>] [--expires <days>]`, `token list`, `token revoke <id>` (the bare number: `#2` reads as 0, G77) | personal access tokens (`Caligrafy\Tokens`); the token is printed 
+632: | `audit [--limit 50] [--capability <name>]` | the latest `caligrafy_audit` rows |
+633: | `service <Folder/Name> [--scope res:action] [--read-only]` | writes `application/services/<Folder/Name>.php` from `framework/settings/service.php.template` (capability name = snake_case of the class) |
+634: | `capabilities [--json or --markdown]` | `Capabilities::describe()` |
+635: | `call <name> ['{json}' or key=value ...] [--token <t>] [--guest]` (2.3.0+) | `Capabilities::call()` with `Context::cli()` (full access, audited as channel `cli`), `Context::guest('cli')` with `--guest`, or `Context::fo
+636: | `client [<file>] [--prefix /capabilities]` | writes `Client::generate()` (default `public/js/capabilities.js`) |
+637: | `mcp [--token <token>]` | MCP over stdio: one JSON-RPC message per stdin line, one answer per stdout line; `CALIGRAFY_TOKEN` or `--token`, else `Context::local('mcp')` (full access); diagnostics on stderr |
+638: | `version` (`--version`, `-v`) | prints `Caligrafy Quill <Framework::VERSION>`, before vendor/ and .env are loaded |
+639: | `deploy [--wait <seconds>]` (2.4.0+) | `Caligrafy\Deployer('.', $wait = 60)->run()`: SKIP without `DB_ACTIVATE=true`; retries `Database::connect()` every 2 s until `--wait` (FAIL, exit 1); runs `framework/settings/plat
+640: | `cloud <command>` (2.4.0+) | `Caligrafy\CloudClient('.')->run($args)`: `POST {url}/capabilities/<name>` with `Authorization: Bearer <token>` (url `CALIGRAFY_CLOUD_URL` or `.caligrafy/cloud.json` or `https://deploy.cali
+641: | `cloud jobs <name> [run <job> \| history <job> [--limit 20]]`, `cloud logs <name> --jobs` (2.14.1) | `CloudClient::jobs()`: `app_jobs` (each job: cron, timezone, timeout, `last_run` {started_at, duration, outcome, outp
+642: | `generatekeys` | prints a new `APP_KEY`/`API_KEY` pair |
+643: | `generateapikey` | prints an extra API key for the current `APP_KEY` |
+644: | `mobile <name> [--id] [--display] [--url]` (2.27.0) | an iOS and Android app of the project in `public/<name>` (Capacitor 8): see Phone and tablet apps |
+645: | `create <name>` | copies `framework/librairies/app` (Vue 3 + Vite + Vue Router + Pinia SPA, G22) to `public/<name>` and runs `npm install` when npm is there (says so when it is not or fails) |
+646: | `app <name>` / `bot <name>` / `facedetect <name>` / `ml <name>` | copies `framework/plugins/<type>` to `public/<name>` |
+647: | `server start|stop|rebuild` | only acts when a 3rd arg is present (`.bin/caligrafer` adds `off` if no `httpd` process): `docker compose up -d dev-box` (builds the image only when it does not exist) / `docker compose st
+648: Reserved app names: `app, bot, __bots__, css, facedetect, fonts, images, js, ml, resources, uploads`.
+649: 
+650: `.bin/caligrafer`: if PHP and Composer exist, runs `./caligrafer.php <command> [options]` with the arguments as typed (2.9.2: it never initializes on the way to another command, G95; `initialize` gets `off` added when no
+651: 
+652: ## Docker (`docker-compose.yaml`)
+653: | Service | Port | Notes |
+654: | - | - | - |
+655: | `dev-box` | 8080:80 | php:8.5-apache (rewrite + headers, gd, intl, pdo_mysql, zip, bcmath), mounts `./` at `/var/www/html`, env `APP_ROOT=""`, `DB_HOST=mysql` (overridden by `.env`) |
+656: | `prod-box` | 8080:80 | copies code into `/var/www/html/caligrafy-quill`, composer (from `composer:2`) + initialize |
+657: | `phpmyadmin` | 8077:80 | `phpmyadmin:5.2.3`, PMA_HOST=mysql |
+658: | `scheduler` (2.14.0) | - | same image as `dev-box` (target `dev-php`), mounts `./`, `php caligrafer.php schedule work`, `restart: unless-stopped`; `server start` runs `up -d dev-box scheduler` |
+659: | `mysql` | 3306:3306 | `mysql:8.4` (LTS), root/root, no named volume (`down` + `up` gives an empty database; use `stop`) |

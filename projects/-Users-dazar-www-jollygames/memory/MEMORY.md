@@ -1,0 +1,2 @@
+- [Load testing the game day](load-testing-jollygames.md) — prod-box for correctness; Cloud is 0.25 CPU, test live and purge after
+- [One-off jobs on Caligrafy Cloud](cloud-one-off-jobs.md) — cron minutes ahead, never-due dates are ignored

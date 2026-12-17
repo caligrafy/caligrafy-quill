@@ -1,0 +1,569 @@
+=== application/services/Analytics/GetOpsDashboard.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	
+     7	#[Capability(
+     8	    name: 'get_ops_dashboard',
+     9	    description: 'The command center of the design organization in one answer: key numbers (active projects, at risk, on-time delivery in percent for the period and the period before, team load, open and overdue asks, requests waiting in intake), each designer\'s capacity against their load, projects and asks finished per week for 8 weeks, bottlenecks (where work waits and for how long), the portfolio by business unit, what needs attention now, the quarterly goals, the team\'s momentum and on-time streak, achievements earned from the data, and the work of the person asking. Filters: team, business_unit, period.',
+    10	    scope: 'analytics:read',
+    11	    level: 1,
+    12	    readOnly: true
+    13	)]
+    14	class GetOpsDashboard extends Service
+    15	{
+    16	    public $rules = array(
+    17	        'team' => 'max_len,60',
+    18	        'business_unit' => 'max_len,60',
+    19	        'period' => 'contains_list,30;90;180;365',
+    20	    );
+    21	    public $filters = array('team' => 'trim', 'business_unit' => 'trim');
+    22	    public $descriptions = array(
+    23	        'team' => 'Optional: only this design team',
+    24	        'business_unit' => 'Optional: only this business unit',
+    25	        'period' => 'Optional: the window in days for on-time delivery and throughput comparisons: 30, 90 (default), 180 or 365',
+    26	    );
+    27	
+    28	    public function handle(array $input, Context $context)
+    29	    {
+    30	        $period = (int) ($input['period'] ?? 90);
+    31	        list($projects, $asks) = Facts::all($input);
+    32	        $today = date('Y-m-d');
+    33	        $from = date('Y-m-d', strtotime("-$period days"));
+    34	        $prevFrom = date('Y-m-d', strtotime('-' . (2 * $period) . ' days'));
+    35	        $prevTo = date('Y-m-d', strtotime('-' . ($period + 1) . ' days'));
+    36	
+    37	        $capacity = Facts::capacity($projects, $asks);
+    38	        if (!empty($input['team'])) {
+    39	            $capacity = array_values(array_filter($capacity, function ($d) use ($input) { return $d['team'] === $input['team']; }));
+    40	        }
+    41	        $available = array_sum(array_map(function ($d) { return $d['available_hours']; }, $capacity));
+    42	        $demand = array_sum(array_map(function ($d) { return $d['demand_hours']; }, $capacity));
+    43	        $active = array_values(array_filter($projects, function ($p) { return in_array($p['status'], Project::ACTIVE, true); }));
+    44	        $atRisk = array_values(array_filter($projects, function ($p) { return $p['risk']['level'] === 'at_risk'; }));
+    45	        $openAsks = array_values(array_filter($asks, function ($a) { return in_array($a['status'], Ask::OPEN, true); }));
+    46	        $overdueAsks = array_values(array_filter($openAsks, function ($a) { return $a['overdue']; }));
+    47	        $intake = array_values(array_filter($projects, function ($p) { return $p['status'] === 'intake'; }));
+    48	        $throughput = Facts::throughput($projects, $asks, 8);
+    49	        $momentum = Facts::momentum($throughput);
+    50	        $quarter = Goal::currentQuarter();
+    51	        $goals = Goal::shaped($quarter);
+    52	
+    53	        // what needs attention: projects at risk (most urgent first), overdue asks, requests waiting more than 3 days
+    54	        $attention = array();
+    55	        foreach ($atRisk as $p) {
+    56	            $attention[] = array('type' => 'project', 'id' => $p['id'], 'title' => $p['title'], 'priority' => $p['priority'],
+    57	                'reason' => $p['risk']['reasons'][0] ?? 'At risk', 'reasons' => $p['risk']['reasons'], 'owner' => $p['owner']['name'] ?? null, 'severity' => 'high');
+    58	        }
+    59	        foreach ($overdueAsks as $a) {
+    60	            $attention[] = array('type' => 'ask', 'id' => $a['id'], 'title' => $a['title'], 'priority' => $a['priority'],
+    61	                'reason' => 'Ask overdue since ' . $a['due_date'], 'reasons' => array(), 'owner' => $a['owner']['name'] ?? null, 'severity' => 'medium');
+    62	        }
+    63	        foreach ($intake as $p) {
+    64	            if ($p['days_in_status'] >= 3) {
+    65	                $attention[] = array('type' => 'intake', 'id' => $p['id'], 'title' => $p['title'], 'priority' => $p['priority'],
+    66	                    'reason' => 'Waiting for triage for ' . $p['days_in_status'] . ' days', 'reasons' => array(), 'owner' => null, 'severity' => 'low');
+    67	            }
+    68	        }
+    69	        foreach ($capacity as $d) {
+    70	            if ($d['load_pct'] !== null && $d['load_pct'] > 110) {
+    71	                $attention[] = array('type' => 'designer', 'id' => $d['id'], 'title' => $d['name'], 'priority' => 'high',
+    72	                    'reason' => 'Overloaded: ' . $d['load_pct'] . '% of their hours', 'reasons' => array(), 'owner' => null, 'severity' => 'medium');
+    73	            } elseif (!empty($d['away_with_work'])) {
+    74	                $attention[] = array('type' => 'designer', 'id' => $d['id'], 'title' => $d['name'], 'priority' => 'medium',
+    75	                    'reason' => 'Away with ' . $d['demand_hours'] . 'h a week of work assigned', 'reasons' => array(), 'owner' => null, 'severity' => 'medium');
+    76	            }
+    77	        }
+    78	
+    79	        // the person asking: their own work, when their account is linked to a designer
+    80	        $me = null;
+    81	        $mine = Access::designerId($context);
+    82	        if ($mine !== null) {
+    83	            $myProjects = array_values(array_filter($active, function ($p) use ($mine) { return $p['owner_id'] === $mine; }));
+    84	            $myAsks = array_values(array_filter($openAsks, function ($a) use ($mine) { return $a['owner_id'] === $mine; }));
+    85	            $meCap = array_values(array_filter($capacity, function ($d) use ($mine) { return $d['id'] === $mine; }));
+    86	            $me = array('designer_id' => $mine, 'projects' => $myProjects, 'asks' => $myAsks, 'load_pct' => $meCap[0]['load_pct'] ?? null,
+    87	                'next_milestones' => Milestone::query()->select('id', 'project_id', 'title', 'kind', 'due_date')
+    88	                    ->whereIn('project_id', array_map(function ($p) { return $p['id']; }, $myProjects))
+    89	                    ->where('done', 0)->orderBy('due_date')->limit(5)->arrays()->get());
+    90	        }
+    91	
+    92	        $onTime = Facts::onTime($projects, $asks, $from, $today);
+    93	        $onTimePrev = Facts::onTime($projects, $asks, $prevFrom, $prevTo);
+    94	        return array(
+    95	            'generated_at' => date('c'),
+    96	            'period_days' => $period,
+    97	            'access' => array('level' => Access::level($context), 'name' => Access::NAMES[min(3, Access::level($context))]),
+    98	            'kpis' => array(
+    99	                'active_projects' => count($active),
+   100	                'at_risk' => count($atRisk),
+   101	                'on_time_pct' => $onTime,
+   102	                'on_time_pct_previous' => $onTimePrev,
+   103	                'team_load_pct' => $available > 0 ? (int) round(100 * $demand / $available) : null,
+   104	                'open_asks' => count($openAsks),
+   105	                'overdue_asks' => count($overdueAsks),
+   106	                'intake_waiting' => count($intake),
+   107	                'ask_cycle_days' => Facts::askCycle($asks, $from, $today),
+   108	                'ask_cycle_days_previous' => Facts::askCycle($asks, $prevFrom, $prevTo),
+   109	            ),
+   110	            'capacity' => $capacity,
+   111	            'throughput' => $throughput,
+   112	            'bottlenecks' => Facts::bottlenecks($projects, $asks),
+   113	            'portfolio' => Facts::portfolio($projects),
+   114	            'needs_attention' => array_slice($attention, 0, 8),
+   115	            'goals' => array('quarter' => $quarter, 'quarter_elapsed' => Goal::elapsed($quarter), 'goals' => $goals),
+   116	            'momentum' => $momentum,
+   117	            'achievements' => Facts::achievements($projects, $asks, $momentum, $goals),
+   118	            'me' => $me,
+   119	            'filters' => array(
+   120	                'teams' => array_values(array_unique(array_filter(Designer::query()->orderBy('team')->pluck('team')))),
+   121	                'business_units' => array_values(array_unique(array_filter(Project::query()->orderBy('business_unit')->pluck('business_unit')))),
+   122	            ),
+   123	        );
+   124	    }
+   125	}
+=== application/services/Analytics/GetReport.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	
+     8	#[Capability(
+     9	    name: 'get_report',
+    10	    description: 'A report on projects or asks for a period: grouped by a dimension (status, priority, team, business_unit, owner, requester, goal for projects; kind, status, priority, owner, requester, project for asks) with a measure (count, hours, on_time_pct, avg_days_to_close, open_count), each group with its value for the period and for the period before. Also the weekly created and closed counts for 12 weeks, totals, and insights written as sentences (the biggest group, the biggest change, the share of the team\'s time that goes to asks). Filters: team, business_unit, kind, status.',
+    11	    scope: 'analytics:read',
+    12	    level: 1,
+    13	    readOnly: true
+    14	)]
+    15	class GetReport extends Service
+    16	{
+    17	    const DIMENSIONS = array(
+    18	        'projects' => array('status', 'priority', 'team', 'business_unit', 'owner', 'requester', 'goal'),
+    19	        'asks' => array('kind', 'status', 'priority', 'owner', 'requester', 'project'),
+    20	    );
+    21	    const LABELS = array(
+    22	        'intake' => 'Intake', 'planned' => 'Planned', 'in_progress' => 'In progress', 'review' => 'In review', 'done' => 'Done',
+    23	        'blocked' => 'Blocked', 'declined' => 'Declined', 'open' => 'Open', 'waiting' => 'Waiting', 'dropped' => 'Dropped',
+    24	        'urgent' => 'Urgent', 'high' => 'High', 'medium' => 'Medium', 'low' => 'Low',
+    25	        'operational' => 'Operational', 'change_request' => 'Change requests', 'process' => 'Process', 'extracurricular' => 'Extracurricular', 'other' => 'Other',
+    26	    );
+    27	    const MEASURES = array('count' => 'Count', 'hours' => 'Hours', 'on_time_pct' => 'On time (%)', 'avg_days_to_close' => 'Days to close', 'open_count' => 'Open now');
+    28	
+    29	    public $rules = array(
+    30	        'subject' => 'contains_list,projects;asks',
+    31	        'group_by' => 'contains_list,status;priority;team;business_unit;owner;requester;goal;kind;project',
+    32	        'measure' => 'contains_list,count;hours;on_time_pct;avg_days_to_close;open_count',
+    33	        'period' => 'contains_list,30;90;180;365',
+    34	        'team' => 'max_len,60',
+    35	        'business_unit' => 'max_len,60',
+    36	        'kind' => 'contains_list,operational;change_request;process;extracurricular;other',
+    37	        'status' => 'max_len,12',
+    38	    );
+    39	    public $filters = array('team' => 'trim', 'business_unit' => 'trim');
+    40	    public $descriptions = array(
+    41	        'subject' => 'projects or asks (default asks)',
+    42	        'group_by' => 'The dimension: for projects status, priority, team, business_unit, owner, requester or goal; for asks kind (default), status, priority, owner, requester or project',
+    43	        'measure' => 'count (default: how many in the period), hours (estimate or effort), on_time_pct (finished by their due date), avg_days_to_close, open_count (open now)',
+    44	        'period' => 'The window in days: 30, 90 (default), 180 or 365; it is compared with the window before it',
+    45	        'team' => 'Optional: only this design team (projects: their team; asks: their owner\'s team)',
+    46	        'business_unit' => 'Optional: only this business unit',
+    47	        'kind' => 'Optional, asks: only this kind',
+    48	        'status' => 'Optional: only this status',
+    49	    );
+    50	
+    51	    public function handle(array $input, Context $context)
+    52	    {
+    53	        $subject = $input['subject'] ?? 'asks';
+    54	        $group = $input['group_by'] ?? ($subject === 'asks' ? 'kind' : 'status');
+    55	        if (!in_array($group, self::DIMENSIONS[$subject], true)) {
+    56	            throw ServiceError::invalid(array('group_by' => 'For ' . $subject . ', group by ' . implode(', ', self::DIMENSIONS[$subject])));
+    57	        }
+    58	        $measure = $input['measure'] ?? 'count';
+    59	        $period = (int) ($input['period'] ?? 90);
+    60	        $to = date('Y-m-d');
+    61	        $from = date('Y-m-d', strtotime("-$period days"));
+    62	        $prevTo = date('Y-m-d', strtotime('-' . ($period + 1) . ' days'));
+    63	        $prevFrom = date('Y-m-d', strtotime('-' . (2 * $period) . ' days'));
+    64	
+    65	        list($projects, $asks) = Facts::all(array_intersect_key($input, array('team' => 1, 'business_unit' => 1)));
+    66	        $items = $subject === 'asks' ? $asks : $projects;
+    67	        if (!empty($input['kind']) && $subject === 'asks') {
+    68	            $items = array_values(array_filter($items, function ($a) use ($input) { return $a['kind'] === $input['kind']; }));
+    69	        }
+    70	        if (!empty($input['status'])) {
+    71	            $items = array_values(array_filter($items, function ($x) use ($input) { return $x['status'] === $input['status']; }));
+    72	        }
+    73	        $goals = $group === 'goal' ? \Caligrafy\Database::table('goals')->pluck('title', 'id') : array();
+    74	
+    75	        $groups = array();
+    76	        foreach ($items as $item) {
+    77	            list($key, $label) = $this->key($item, $group, $goals);
+    78	            $groups[$key]['label'] = $label;
+    79	            $groups[$key]['items'][] = $item;
+    80	        }
+    81	        $rows = array();
+    82	        foreach ($groups as $key => $g) {
+    83	            $rows[] = array(
+    84	                'key' => (string) $key, 'label' => $g['label'],
+    85	                'value' => $this->measure($g['items'], $subject, $measure, $from, $to),
+    86	                'previous' => $this->measure($g['items'], $subject, $measure, $prevFrom, $prevTo),
+    87	                'count' => count($this->inWindow($g['items'], $subject, $from, $to)),
+    88	            );
+    89	        }
+    90	        usort($rows, function ($a, $b) { return ($b['value'] ?? -1) <=> ($a['value'] ?? -1); });
+    91	        $total = $this->measure($items, $subject, $measure, $from, $to);
+    92	        $totalPrev = $this->measure($items, $subject, $measure, $prevFrom, $prevTo);
+    93	
+    94	        return array(
+    95	            'subject' => $subject, 'group_by' => $group, 'measure' => $measure, 'measure_label' => self::MEASURES[$measure],
+    96	            'period_days' => $period, 'from' => $from, 'to' => $to, 'previous_from' => $prevFrom, 'previous_to' => $prevTo,
+    97	            'rows' => $rows, 'total' => $total, 'total_previous' => $totalPrev,
+    98	            'weekly' => $this->weekly($items, $subject, 12),
+    99	            'insights' => $this->insights($rows, $subject, $group, $measure, $total, $totalPrev, $projects, $asks, $from, $to, $period),
+   100	            'dimensions' => self::DIMENSIONS, 'measures' => self::MEASURES,
+   101	        );
+   102	    }
+   103	
+   104	    private function key(array $item, $group, array $goals)
+   105	    {
+   106	        switch ($group) {
+   107	            case 'owner':
+   108	                return $item['owner'] ? array($item['owner']['id'], $item['owner']['name']) : array('none', 'Unassigned');
+   109	            case 'project':
+   110	                return $item['project'] ? array($item['project']['id'], $item['project']['title']) : array('none', 'Not linked to a project');
+   111	            case 'goal':
+   112	                return !empty($item['goal_id']) ? array($item['goal_id'], $goals[$item['goal_id']] ?? ('Goal #' . $item['goal_id'])) : array('none', 'No goal');
+   113	            default:
+   114	                $v = (string) ($item[$group] ?? '');
+   115	                return $v === '' ? array('none', 'Not set') : array($v, self::LABELS[$v] ?? $v);
+   116	        }
+   117	    }
+   118	
+   119	    private function closedOn(array $item, $subject)
+   120	    {
+   121	        if ($item['status'] !== 'done' || empty($item['completed_at'])) return null;
+   122	        return substr($item['completed_at'], 0, 10);
+   123	    }
+   124	
+   125	    // the items of a window: asks created in it; projects active in it (created before its end, not finished before its start)
+   126	    private function inWindow(array $items, $subject, $from, $to)
+   127	    {
+   128	        return array_values(array_filter($items, function ($x) use ($subject, $from, $to) {
+   129	            $created = substr($x['created_at'], 0, 10);
+   130	            if ($subject === 'asks') return $created >= $from && $created <= $to;
+   131	            $done = $this->closedOn($x, $subject);
+   132	            return $created <= $to && ($done === null || $done >= $from) && $x['status'] !== 'declined';
+   133	        }));
+   134	    }
+   135	
+   136	    private function measure(array $items, $subject, $measure, $from, $to)
+   137	    {
+   138	        if ($measure === 'open_count') {
+   139	            $open = $subject === 'asks' ? Ask::OPEN : array_merge(array('intake'), Project::ACTIVE);
+   140	            return count(array_filter($items, function ($x) use ($open) { return in_array($x['status'], $open, true); }));
+   141	        }
+   142	        if ($measure === 'count' || $measure === 'hours') {
+   143	            $in = $this->inWindow($items, $subject, $from, $to);
+   144	            if ($measure === 'count') return count($in);
+   145	            $field = $subject === 'asks' ? 'effort_hours' : 'estimated_hours';
+   146	            return round(array_sum(array_map(function ($x) use ($field) { return (float) $x[$field]; }, $in)), 1);
+   147	        }
+   148	        $closed = array_values(array_filter($items, function ($x) use ($subject, $from, $to) {
+   149	            $d = $this->closedOn($x, $subject);
+   150	            return $d !== null && $d >= $from && $d <= $to;
+   151	        }));
+   152	        if ($measure === 'on_time_pct') {
+   153	            $due = array_filter($closed, function ($x) { return !empty($x['due_date']); });
+   154	            if (!$due) return null;
+   155	            $ok = array_filter($due, function ($x) use ($subject) { return $this->closedOn($x, $subject) <= $x['due_date']; });
+   156	            return (int) round(100 * count($ok) / count($due));
+   157	        }
+   158	        if (!$closed) return null;
+   159	        $days = array_map(function ($x) use ($subject) {
+   160	            $start = $subject === 'projects' && !empty($x['start_date']) ? $x['start_date'] : substr($x['created_at'], 0, 10);
+   161	            return max(0, (strtotime($this->closedOn($x, $subject)) - strtotime($start)) / 86400);
+   162	        }, $closed);
+   163	        return round(array_sum($days) / count($days), 1);
+   164	    }
+   165	
+   166	    private function weekly(array $items, $subject, $weeks)
+   167	    {
+   168	        $start = strtotime(Facts::weekStart(date('Y-m-d')) . ' -' . ($weeks - 1) . ' weeks');
+   169	        $out = array();
+   170	        for ($i = 0; $i < $weeks; $i++) {
+   171	            $w = date('Y-m-d', strtotime("+$i weeks", $start));
+   172	            $out[$w] = array('week' => $w, 'label' => date('M j', strtotime($w)), 'created' => 0, 'closed' => 0);
+   173	        }
+   174	        foreach ($items as $x) {
+   175	            $c = Facts::weekStart(substr($x['created_at'], 0, 10));
+   176	            if (isset($out[$c])) $out[$c]['created']++;
+   177	            $d = $this->closedOn($x, $subject);
+   178	            if ($d !== null && isset($out[Facts::weekStart($d)])) $out[Facts::weekStart($d)]['closed']++;
+   179	        }
+   180	        return array_values($out);
+   181	    }
+   182	
+   183	    // a few sentences a person can act on, from the numbers above
+   184	    private function insights(array $rows, $subject, $group, $measure, $total, $totalPrev, array $projects, array $asks, $from, $to, $period)
+   185	    {
+   186	        $out = array();
+   187	        $noun = $subject === 'asks' ? 'asks' : 'projects';
+   188	        $label = strtolower(self::MEASURES[$measure]);
+   189	        if ($total !== null && $totalPrev !== null && $totalPrev > 0 && in_array($measure, array('count', 'hours'), true)) {
+   190	            $change = (int) round(100 * ($total - $totalPrev) / $totalPrev);
+   191	            if (abs($change) >= 10) {
+   192	                $out[] = array('tone' => $change > 0 ? 'up' : 'down', 'text' => ucfirst($noun) . ' ' . ($measure === 'hours' ? 'hours ' : '') . ($change > 0 ? 'rose ' : 'fell ') . abs($change) . '% against the ' . $period . ' days before (' . $totalPrev . ' → ' . $total . ').');
+   193	            }
+   194	        }
+   195	        $positive = array_values(array_filter($rows, function ($r) { return $r['value'] !== null && $r['value'] > 0; }));
+   196	        if ($positive && in_array($measure, array('count', 'hours', 'open_count'), true) && $total) {
+   197	            $top = $positive[0];
+   198	            $share = (int) round(100 * $top['value'] / $total);
+   199	            if (count($positive) > 1 && $share >= 30) {
+   200	                $out[] = array('tone' => 'info', 'text' => $top['label'] . ' make' . (substr($top['label'], -1) === 's' ? '' : 's') . ' up ' . $share . '% of the ' . ($measure === 'hours' ? substr($noun, 0, -1) . ' hours' : $noun) . ' (' . $top['value'] . ' of ' . $total . ').');
+   201	            }
+   202	        }
+   203	        $moves = array();
+   204	        foreach ($rows as $r) {
+   205	            if ($r['value'] !== null && $r['previous'] !== null && $r['previous'] >= 2 && $r['label'] !== 'Not set') {
+   206	                $moves[] = array('row' => $r, 'ratio' => $r['value'] / $r['previous']);
+   207	            }
+   208	        }
+   209	        usort($moves, function ($a, $b) { return abs(log(max($b['ratio'], 0.01))) <=> abs(log(max($a['ratio'], 0.01))); });
+   210	        if ($moves && ($moves[0]['ratio'] >= 1.5 || $moves[0]['ratio'] <= 0.67) && in_array($measure, array('count', 'hours'), true)) {
+   211	            $r = $moves[0]['row'];
+   212	            $out[] = array('tone' => $moves[0]['ratio'] > 1 ? 'up' : 'down', 'text' => $r['label'] . ': ' . ($moves[0]['ratio'] >= 2 ? round($moves[0]['ratio'], 1) . '× ' : ($moves[0]['ratio'] > 1 ? 'up ' . (int) round(100 * ($moves[0]['ratio'] - 1)) . '% ' : 'down ' . (int) round(100 * (1 - $moves[0]['ratio'])) . '% ')) . 'against the period before (' . $r['previous'] . ' → ' . $r['value'] . ').');
+   213	        }
+   214	        if ($measure === 'on_time_pct' && $total !== null) {
+   215	            $out[] = array('tone' => $total >= 80 ? 'good' : 'warn', 'text' => $total . '% of the ' . $noun . ' finished in the period were on time' . ($totalPrev !== null ? ' (' . $totalPrev . '% the period before).' : '.'));
+   216	        }
+   217	        // where the team's time goes: the effort of the asks closed or open in the period against the project hours of the period
+   218	        $askHours = array_sum(array_map(function ($a) use ($from) {
+   219	            return in_array($a['status'], Ask::OPEN, true) || (substr((string) $a['completed_at'], 0, 10) >= $from) ? (float) $a['effort_hours'] : 0;
+   220	        }, $asks));
+   221	        $weeks = max(1, $period / 7);
+   222	        $projectHours = array_sum(array_map(function ($p) { return Project::weeklyDemand($p); }, $projects)) * $weeks;
+   223	        if ($askHours + $projectHours > 0) {
+   224	            $share = (int) round(100 * $askHours / ($askHours + $projectHours));
+   225	            $out[] = array('tone' => $share > 25 ? 'warn' : 'info', 'text' => 'Asks take about ' . $share . '% of the team\'s planned design time' . ($share > 25 ? ': worth a look at what could become a project or a process.' : '.'));
+   226	        }
+   227	        return array_slice($out, 0, 4);
+   228	    }
+   229	}
+=== application/services/Analytics/ListActivity.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'list_activity',
+    10	    description: 'The activity feed: who changed what and when, newest first, in words (submitted, triaged, moved, assigned, shipped, logged, closed, completed, published...), for everyone with access. Filters: subject_type (project, ask, milestone, deliverable, designer, goal, brief), subject_id, user_id, since (YYYY-MM-DD). Up to 100 lines.',
+    11	    scope: 'analytics:read',
+    12	    level: 1,
+    13	    readOnly: true
+    14	)]
+    15	class ListActivity extends Service
+    16	{
+    17	    public $rules = array(
+    18	        'subject_type' => 'contains_list,project;ask;milestone;deliverable;designer;goal;brief;series',
+    19	        'subject_id' => 'integer',
+    20	        'user_id' => 'integer',
+    21	        'since' => 'date',
+    22	        'limit' => 'integer|min_numeric,1|max_numeric,100',
+    23	    );
+    24	    public $descriptions = array(
+    25	        'subject_type' => 'Optional: only changes to this kind of thing',
+    26	        'subject_id' => 'Optional: with subject_type project, the changes of that project (its milestones too)',
+    27	        'user_id' => 'Optional: only the changes of this account',
+    28	        'since' => 'Optional: only changes on or after this day, YYYY-MM-DD',
+    29	        'limit' => 'Optional: how many lines, 40 by default (100 at most)',
+    30	    );
+    31	
+    32	    public function handle(array $input, Context $context)
+    33	    {
+    34	        $query = Database::table('activity')->select('id', 'occurred_at', 'actor', 'verb', 'subject_type', 'subject_id', 'subject_title', 'detail', 'tone')
+    35	            ->orderBy('occurred_at', 'desc')->orderBy('id', 'desc')->limit((int) ($input['limit'] ?? 40));
+    36	        if (!empty($input['subject_type'])) {
+    37	            if ($input['subject_type'] === 'project' && !empty($input['subject_id'])) {
+    38	                $query->whereIn('subject_type', array('project', 'milestone', 'deliverable'))->where('subject_id', $input['subject_id']);
+    39	            } else {
+    40	                $query->where('subject_type', $input['subject_type']);
+    41	                if (!empty($input['subject_id'])) $query->where('subject_id', $input['subject_id']);
+    42	            }
+    43	        }
+    44	        if (!empty($input['user_id'])) $query->where('user_id', $input['user_id']);
+    45	        if (!empty($input['since'])) $query->where('occurred_at', '>=', $input['since'] . ' 00:00:00');
+    46	        return array_map(function ($r) {
+    47	            $r['id'] = (int) $r['id'];
+    48	            $r['subject_id'] = $r['subject_id'] !== null ? (int) $r['subject_id'] : null;
+    49	            return $r;
+    50	        }, $query->get());
+    51	    }
+    52	}
+=== application/services/Access/ClaimAdmin.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'claim_admin',
+    11	    description: 'Makes the signed-in person the first admin of Flux, only while nobody is admin yet (a new installation). Refused afterwards: admins then set levels with set_member_access.',
+    12	    scope: 'access:write',
+    13	    mcp: false
+    14	)]
+    15	class ClaimAdmin extends Service
+    16	{
+    17	    public function handle(array $input, Context $context)
+    18	    {
+    19	        if ($context->user === null || $context->token !== null) {
+    20	            throw ServiceError::forbidden('Sign in on the site to claim admin');
+    21	        }
+    22	        return Database::transaction(function () use ($context) {
+    23	            $admins = Database::execute('SELECT COUNT(*) AS n FROM users WHERE permissions >= ? FOR UPDATE', array(Access::ADMIN));
+    24	            if ((int) ($admins[0]['n'] ?? 0) > 0) {
+    25	                throw ServiceError::forbidden('Flux already has an admin: ask them for access');
+    26	            }
+    27	            Database::table('users')->where('id', $context->userId())->update(array('permissions' => Access::ADMIN));
+    28	            Activity::log($context, 'became', 'designer', null, 'the first admin', '', 'good');
+    29	            return array('level' => Access::ADMIN, 'name' => Access::NAMES[Access::ADMIN]);
+    30	        });
+    31	    }
+    32	}
+=== application/services/Access/ListMembers.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'list_members',
+    10	    description: 'The accounts of Flux with their access level (0 waiting for access, 1 designer, 2 director or manager, 3 admin), the designer profile each is linked to, and when they joined; the ones waiting for access first. Admins only.',
+    11	    scope: 'access:read',
+    12	    level: 3,
+    13	    readOnly: true
+    14	)]
+    15	class ListMembers extends Service
+    16	{
+    17	    public function handle(array $input, Context $context)
+    18	    {
+    19	        $users = Database::table('users')->select('id', 'username', 'permissions', 'created_at')->orderBy('permissions')->orderBy('created_at', 'desc')->get();
+    20	        $links = Designer::query()->whereNotNull('user_id')->select('id', 'name', 'user_id')->arrays()->get();
+    21	        $byUser = array();
+    22	        foreach ($links as $l) {
+    23	            $byUser[(int) $l['user_id']] = array('id' => (int) $l['id'], 'name' => $l['name']);
+    24	        }
+    25	        return array_map(function ($u) use ($byUser, $context) {
+    26	            $level = (int) $u['permissions'];
+    27	            return array('id' => (int) $u['id'], 'username' => $u['username'], 'level' => $level, 'level_name' => Access::NAMES[min(3, $level)],
+    28	                'designer' => $byUser[(int) $u['id']] ?? null, 'joined' => $u['created_at'], 'is_me' => (int) $u['id'] === (int) $context->userId());
+    29	        }, $users);
+    30	    }
+    31	}
+=== application/services/Access/SetMemberAccess.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'set_member_access',
+    11	    description: 'Sets the access level of an account (0 waiting for access, 1 designer, 2 director or manager, 3 admin) and, optionally, links it to a designer profile (designer_id, 0 to unlink), so the person can change their own work. Admins only; the last admin cannot step down.',
+    12	    scope: 'access:write',
+    13	    level: 3
+    14	)]
+    15	class SetMemberAccess extends Service
+    16	{
+    17	    public $rules = array(
+    18	        'user_id' => 'required|integer',
+    19	        'level' => 'integer|min_numeric,0|max_numeric,3',
+    20	        'designer_id' => 'integer',
+    21	    );
+    22	    public $descriptions = array(
+    23	        'user_id' => 'The account (list_members)',
+    24	        'level' => '0 waiting for access, 1 designer, 2 director or manager, 3 admin',
+    25	        'designer_id' => 'Optional: the designer profile of this person (list_designers), 0 to unlink',
+    26	    );
+    27	
+    28	    public function handle(array $input, Context $context)
+    29	    {
+    30	        $user = Database::table('users')->select('id', 'username', 'permissions')->find($input['user_id']);
+    31	        if (!$user) {
+    32	            throw ServiceError::notFound("There is no account #{$input['user_id']}");
+    33	        }
+    34	        return Database::transaction(function () use ($input, $context, $user) {
+    35	            if (isset($input['level']) && $input['level'] !== '' && (int) $input['level'] !== (int) $user['permissions']) {
+    36	                $level = (int) $input['level'];
+    37	                if ((int) $user['permissions'] >= Access::ADMIN && $level < Access::ADMIN) {
+    38	                    $admins = Database::execute('SELECT COUNT(*) AS n FROM users WHERE permissions >= ? FOR UPDATE', array(Access::ADMIN));
+    39	                    if ((int) $admins[0]['n'] <= 1) {
+    40	                        throw ServiceError::invalid(array('level' => 'Flux needs at least one admin: make someone else admin first'));
+    41	                    }
+    42	                }
+    43	                Database::table('users')->where('id', $user['id'])->update(array('permissions' => $level));
+    44	                Activity::log($context, 'gave', 'designer', null, $user['username'], 'the ' . Access::NAMES[$level] . ' level', $level > 0 ? 'good' : 'warn');
+    45	            }
+    46	            if (isset($input['designer_id']) && $input['designer_id'] !== '') {
+    47	                $designer = (int) $input['designer_id'] ?: null;
+    48	                if ($designer !== null && !Designer::find($designer)) {
+    49	                    throw ServiceError::invalid(array('designer_id' => "There is no designer #$designer"));
+    50	                }
+    51	                Designer::where('user_id', $user['id'])->update(array('user_id' => null));
+    52	                if ($designer !== null) {
+    53	                    Designer::where('id', $designer)->update(array('user_id' => (int) $user['id']));
+    54	                }
+    55	            }
+    56	            $fresh = Database::table('users')->select('id', 'username', 'permissions')->find($user['id']);
+    57	            $linked = Designer::query()->where('user_id', $user['id'])->select('id', 'name')->arrays()->first();
+    58	            return array('id' => (int) $fresh['id'], 'username' => $fresh['username'], 'level' => (int) $fresh['permissions'],
+    59	                'level_name' => Access::NAMES[min(3, (int) $fresh['permissions'])], 'designer' => $linked ? array('id' => (int) $linked['id'], 'name' => $linked['name']) : null);
+    60	        });
+    61	    }
+    62	}
+=== application/services/Tokens/CreateMyToken.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	use Caligrafy\Tokens;
+     8	
+     9	#[Capability(
+    10	    name: 'create_my_token',
+    11	    description: 'Creates a personal access token of the signed-in person, for an AI agent or a program. It acts with their access level and is shown once.',
+    12	    scope: 'tokens:write',
+    13	    level: 1
+    14	)]
+    15	class CreateMyToken extends Service
+    16	{
+    17	    public $rules = array('name' => 'required|max_len,100');
+    18	    public $filters = array('name' => 'trim');
+    19	    public $descriptions = array('name' => 'What it is for, for example "Claude"');
+    20	
+    21	    public function handle(array $input, Context $context)
+    22	    {
+    23	        if ($context->token !== null || !$context->user) {
+    24	            throw ServiceError::forbidden('Create tokens on the site, signed in');
+    25	        }
+    26	        $scopes = array('projects:read', 'projects:write', 'asks:read', 'asks:write', 'team:read', 'team:write', 'goals:read', 'goals:write',
+    27	            'analytics:read', 'briefs:read', 'briefs:write', 'access:read', 'access:write');
+    28	        $created = Tokens::create($input['name'], $scopes, $context->user->id, time() + 86400 * 90);
+    29	        return array('token' => $created['token'], 'expires_in_days' => 90, 'shown_once' => true);
+    30	    }
+    31	}

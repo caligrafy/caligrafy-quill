@@ -1,0 +1,779 @@
+=== application/config/schedule.php
+     1	<?php
+     2	
+     3	// GetGo's scheduled jobs (php caligrafer.php schedule list / schedule run <job>).
+     4	// The Docker "scheduler" service runs them locally; Caligrafy Cloud runs them online.
+     5	return array(
+     6	    // moves every transfer whose time has come: scheduled sends, slow bank transfers, retries, fallbacks, expired codes
+     7	    array('name' => 'advance-transfers', 'capability' => 'advance_transfers', 'every' => '1m'),
+     8	    // the simulated feed of the ATM and agent networks: cash levels, queues, outages
+     9	    array('name' => 'cash-feed', 'capability' => 'simulate_cash_feed', 'every' => '10m'),
+    10	);
+=== application/config/config.php
+     1	<?php 
+     2	
+     3	/**
+     4	 * config.php is used for any additional configurations needed for the application
+     5	 * @author Dory A.Azar
+     6	 * @copyright 2019
+     7	 * @version 1.0
+     8	 *
+     9	*/
+    10	
+    11	// The social card every page shows when its address is shared (modules/metadata.pug)
+    12	metadata(array(
+    13	    'site_name' => 'GetGo',
+    14	    'title' => 'GetGo: your money, when you need it',
+    15	    'description' => 'The fastest, fairest way to your money: into your account or cash in hand. A simulation.',
+    16	    'image' => (getenv('APP_URL') ?: '') . '/public/images/resources/social-card.png',
+    17	    'image_alt' => 'GetGo: a coin traveling along a glowing path to a phone',
+    18	));
+    19	
+    20	// The footer's line
+    21	copyright(date('Y') . ' GetGo, a simulation');
+=== application/services/Money/AddDestination.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'add_destination',
+    11	    description: 'Connects a place to receive money (simulated): a bank account (account number or IBAN), a debit card (card number) or a mobile wallet (phone number), in Lebanon (LB) or the United States (US). The number is turned into a token at once and never stored: only its last 4 digits are kept. Answers the destination and a simulated verification code (no SMS is sent): pass it to verify_destination.',
+    12	    scope: 'destinations:write'
+    13	)]
+    14	class AddDestination extends Service
+    15	{
+    16	    public $rules = array(
+    17	        'kind' => 'required|contains_list,bank;card;wallet',
+    18	        'label' => 'required|max_len,80',
+    19	        'institution' => 'max_len,80',
+    20	        'country' => 'required|contains_list,LB;US',
+    21	        'currency' => 'contains_list,USD;LBP',
+    22	        'number' => 'required|min_len,4|max_len,40',
+    23	        'holder_name' => 'max_len,120',
+    24	        'fresh_usd' => 'boolean',
+    25	    );
+    26	    public $filters = array('label' => 'trim', 'institution' => 'trim', 'country' => 'trim|upper_case', 'currency' => 'trim|upper_case', 'number' => 'trim', 'holder_name' => 'trim');
+    27	    public $descriptions = array(
+    28	        'kind' => 'bank, card or wallet',
+    29	        'label' => 'A name you will recognize, like "Salary account" or "My wallet"',
+    30	        'institution' => 'The bank, card issuer or wallet provider',
+    31	        'country' => 'LB or US',
+    32	        'currency' => 'USD (default) or LBP',
+    33	        'number' => 'The account number or IBAN, the card number, or the wallet\'s phone number (never stored: only a token and the last 4 digits)',
+    34	        'holder_name' => 'The name on the account or card',
+    35	        'fresh_usd' => 'Lebanese bank accounts: true when the account takes "fresh USD"',
+    36	    );
+    37	
+    38	    public function handle(array $input, Context $context)
+    39	    {
+    40	        $me = GetGo::me($context);
+    41	        $digits = preg_replace('/[^0-9A-Za-z]/', '', $input['number']);
+    42	        if (strlen($digits) < 4) {
+    43	            throw ServiceError::invalid(array('number' => 'Enter the full number.'));
+    44	        }
+    45	        $kind = $input['kind'];
+    46	        if ($kind === 'card' && !self::luhn($digits)) {
+    47	            throw ServiceError::invalid(array('number' => 'This card number does not look right: check the digits.'));
+    48	        }
+    49	        if ($kind === 'wallet' && !preg_match('/^\+?[0-9]{7,15}$/', preg_replace('/[\s-]/', '', $input['number']))) {
+    50	            throw ServiceError::invalid(array('number' => 'Enter the phone number of the wallet, like +961 70 123 456.'));
+    51	        }
+    52	        if (Database::table('destinations')->where('user_id', $me)->count() >= 12) {
+    53	            throw ServiceError::conflict('You can connect up to 12 destinations: remove one first.');
+    54	        }
+    55	        $token = 'tok_' . substr(hash_hmac('sha256', $me . '|' . $digits, (string) getenv('APP_KEY')), 0, 24);
+    56	        if (Database::table('destinations')->where(array('user_id' => $me, 'token' => $token))->exists()) {
+    57	            throw ServiceError::conflict('This one is already connected.');
+    58	        }
+    59	        $code = GetGo::digits(6);
+    60	        $last = substr($digits, -1);
+    61	        $id = Database::table('destinations')->insert(array(
+    62	            'user_id' => $me,
+    63	            'kind' => $kind,
+    64	            'label' => $input['label'],
+    65	            'institution' => $input['institution'] ?? '',
+    66	            'country' => $input['country'],
+    67	            'currency' => ($input['currency'] ?? 'USD') === 'LBP' && $input['country'] === 'LB' ? 'LBP' : 'USD',
+    68	            'token' => $token,
+    69	            'last4' => substr($digits, -4),
+    70	            'phone' => $kind === 'wallet' ? preg_replace('/[\s-]/', '', $input['number']) : '',
+    71	            'holder_name' => $input['holder_name'] ?? '',
+    72	            // simulated network lookups: a US account ending in 0 is at a bank without instant payments; American Express cards take no pushes
+    73	            'instant_eligible' => $kind === 'bank' && $input['country'] === 'US' && $last !== '0' ? 1 : 0,
+    74	            'fresh_usd' => $kind === 'bank' && $input['country'] === 'LB' && filter_var($input['fresh_usd'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0,
+    75	            'card_eligible' => $kind === 'card' && !preg_match('/^3[47]/', $digits) ? 1 : 0,
+    76	            'verify_code_hash' => password_hash($code, PASSWORD_DEFAULT),
+    77	            'preferred' => Database::table('destinations')->where('user_id', $me)->exists() ? 0 : 1,
+    78	        ));
+    79	        $row = Database::table('destinations')->where('id', $id)
+    80	            ->select('id', 'kind', 'label', 'institution', 'country', 'currency', 'last4', 'phone', 'instant_eligible', 'fresh_usd', 'card_eligible', 'verified', 'preferred')->first();
+    81	        $features = array();
+    82	        if ($row['instant_eligible']) {
+    83	            $features[] = 'instant bank transfers (RTP and FedNow)';
+    84	        }
+    85	        if ($row['card_eligible']) {
+    86	            $features[] = 'card push';
+    87	        }
+    88	        if ($row['fresh_usd']) {
+    89	            $features[] = 'fresh USD';
+    90	        }
+    91	        return array(
+    92	            'destination' => $row,
+    93	            'supports' => $features,
+    94	            'simulated_sms' => 'Simulated text message: your GetGo verification code is ' . $code . '. (In the real app this goes to the account holder\'s phone or bank.)',
+    95	            'simulated_code' => $code,
+    96	        );
+    97	    }
+    98	
+    99	    private static function luhn($number)
+   100	    {
+   101	        if (!ctype_digit($number) || strlen($number) < 12 || strlen($number) > 19) {
+   102	            return false;
+   103	        }
+   104	        $sum = 0;
+   105	        $alt = false;
+   106	        for ($i = strlen($number) - 1; $i >= 0; $i--) {
+   107	            $n = (int) $number[$i];
+   108	            if ($alt) {
+   109	                $n *= 2;
+   110	                if ($n > 9) {
+   111	                    $n -= 9;
+   112	                }
+   113	            }
+   114	            $sum += $n;
+   115	            $alt = !$alt;
+   116	        }
+   117	        return $sum % 10 === 0;
+   118	    }
+   119	}
+=== application/services/Money/CancelTransfer.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'cancel_transfer',
+    11	    description: 'Cancels a transfer of the signed-in person that has not left yet (scheduled or waiting for a check) or a cash code not collected yet. The money goes back to the GetGo balance at once. A transfer already on a payment network cannot be canceled.',
+    12	    scope: 'money:write',
+    13	    destructive: true
+    14	)]
+    15	class CancelTransfer extends Service
+    16	{
+    17	    public $rules = array('id' => 'required|integer');
+    18	    public $descriptions = array('id' => 'The id of the transfer');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $t = Database::table('transfers')->where(array('id' => (int) $input['id'], 'user_id' => $me))->first();
+    24	        if (!$t) {
+    25	            throw ServiceError::notFound('No transfer #' . (int) $input['id']);
+    26	        }
+    27	        if (!in_array($t['status'], array('scheduled', 'review', 'ready'), true)) {
+    28	            throw ServiceError::conflict($t['status'] === 'completed' ? 'This transfer has already arrived.' : 'This transfer is already on a payment network: it cannot be stopped now.');
+    29	        }
+    30	        Tracker::change($t, 'canceled', 'Canceled by you: ' . GetGo::usd($t['amount']) . ' is back in your balance');
+    31	        return $this->capability('get_transfer', array('id' => (int) $t['id']), $context);
+    32	    }
+    33	}
+=== application/services/Money/CreateAccount.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	// The sign-up of GetGo (Route::auth's 'register'): the account, its profile and the simulated welcome credit.
+    10	// Addresses listed in ADMIN_EMAILS (.env) become administrators at sign-up, before they first sign in.
+    11	#[Capability(
+    12	    name: 'create_account',
+    13	    description: 'Creates a GetGo account (email and password), its profile in Lebanon or the United States, and a simulated welcome balance. Used by the sign-up page only.',
+    14	    scope: 'users:write',
+    15	    public: true,
+    16	    mcp: false
+    17	)]
+    18	class CreateAccount extends Service
+    19	{
+    20	    public $rules = array(
+    21	        'username' => 'required|valid_email|max_len,254',
+    22	        'passcode' => 'required|min_len,8|max_len,72',
+    23	        'country' => 'contains_list,LB;US',
+    24	    );
+    25	    public $filters = array('username' => 'trim|lower_case', 'country' => 'trim|upper_case');
+    26	    public $descriptions = array('username' => 'Your email address', 'passcode' => 'A password of 8 to 72 characters', 'country' => 'LB (Lebanon) or US');
+    27	
+    28	    public function handle(array $input, Context $context)
+    29	    {
+    30	        if (!in_array($context->channel, array('web', 'cli'), true)) {
+    31	            throw ServiceError::forbidden('Sign up on the sign-up page');
+    32	        }
+    33	        $user = $this->capability('register_user', array('username' => $input['username'], 'passcode' => $input['passcode']), $context);
+    34	        $admins = array_filter(array_map('trim', explode(',', strtolower((string) getenv('ADMIN_EMAILS')))));
+    35	        if (in_array($input['username'], $admins, true)) {
+    36	            Database::table('users')->where('id', $user['id'])->update(array('permissions' => 1));
+    37	            $user['permissions'] = 1;
+    38	        }
+    39	        Ledger::open($user['id'], array('country' => $input['country'] ?? 'LB'));
+    40	        return $user;
+    41	    }
+    42	}
+=== application/services/Money/GetMyMoney.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'get_my_money',
+    10	    description: 'The home screen of the signed-in person: available balance (simulated), money on its way, received and delivered totals, fees saved, trust level with its limits, badges, pending and recent transfers, and connected destinations.',
+    11	    scope: 'money:read',
+    12	    readOnly: true
+    13	)]
+    14	class GetMyMoney extends Service
+    15	{
+    16	    public $rules = array();
+    17	
+    18	    public function handle(array $input, Context $context)
+    19	    {
+    20	        $me = GetGo::me($context);
+    21	        $profile = Ledger::profile($me);
+    22	        $tz = GetGo::timezoneOf($profile['country']);
+    23	        $level = Ledger::level($profile);
+    24	        $totals = Ledger::totals($me);
+    25	        $limits = Ledger::limits($level);
+    26	        $sentToday = Ledger::sentToday($me);
+    27	        $pending = Database::table('transfers')->where(array('user_id' => $me, 'direction' => 'out'))->whereIn('status', GetGo::PENDING)->latest()->limit(10)->get();
+    28	        $recent = Database::table('transfers')->where('user_id', $me)->orderBy('created_at', 'desc')->orderBy('id', 'desc')->limit(6)->get();
+    29	        $destinations = Database::table('destinations')->where('user_id', $me)->orderBy('preferred', 'desc')->orderBy('id')
+    30	            ->select('id', 'kind', 'label', 'institution', 'country', 'currency', 'last4', 'phone', 'verified', 'preferred', 'instant_eligible', 'fresh_usd', 'card_eligible')->get();
+    31	        return array(
+    32	            'simulated' => true,
+    33	            'profile' => array(
+    34	                'display_name' => $profile['display_name'],
+    35	                'country' => $profile['country'],
+    36	                'country_name' => GetGo::COUNTRIES[$profile['country']] ?? $profile['country'],
+    37	                'home_area' => $profile['home_area'],
+    38	                'phone' => $profile['phone'],
+    39	                'identity_verified' => (bool) $profile['identity_verified'],
+    40	                'timezone' => $tz,
+    41	            ),
+    42	            'balance' => Ledger::balance($me),
+    43	            'totals' => $totals,
+    44	            'level' => $level,
+    45	            'ladder' => Ledger::ladder($level),
+    46	            'limits' => $limits + array('left_today' => round(max(0, $limits['daily'] - $sentToday), 2)),
+    47	            'badges' => Ledger::badges($totals, $level),
+    48	            'pending' => GetGo::present($pending, $tz, true),
+    49	            'recent' => GetGo::present($recent, $tz),
+    50	            'destinations' => $destinations,
+    51	            'lbp_rate' => GetGo::lbpRate(),
+    52	        );
+    53	    }
+    54	}
+=== application/services/Money/GetTransfer.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'get_transfer',
+    11	    description: 'One transfer of the signed-in person, as a receipt: status in plain words, every step of its journey with times, the way it went (and any retry or fallback), fee, what arrived and when, and for cash the pickup code once it is ready. Includes the other parts of a split plan.',
+    12	    scope: 'money:read',
+    13	    readOnly: true
+    14	)]
+    15	class GetTransfer extends Service
+    16	{
+    17	    public $rules = array('id' => 'required|integer');
+    18	    public $descriptions = array('id' => 'The id of the transfer');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $t = Database::table('transfers')->where(array('id' => (int) $input['id'], 'user_id' => $me))->first();
+    24	        if (!$t) {
+    25	            throw ServiceError::notFound('No transfer #' . (int) $input['id']);
+    26	        }
+    27	        $profile = Ledger::profile($me);
+    28	        $tz = GetGo::timezoneOf($profile['country']);
+    29	        $siblings = $t['parts'] > 1
+    30	            ? Database::table('transfers')->where(array('user_id' => $me, 'plan_ref' => $t['plan_ref']))->where('id', '!=', $t['id'])->orderBy('part')->get()
+    31	            : array();
+    32	        $item = GetGo::present(array($t), $tz, true)[0];
+    33	        $item['other_parts'] = GetGo::present($siblings, $tz, true);
+    34	        $item['receipt'] = array(
+    35	            'reference' => 'GG-' . str_pad((string) $t['id'], 6, '0', STR_PAD_LEFT),
+    36	            'provider_reference' => $t['provider_ref'],
+    37	            'simulated_notice' => 'SIMULATED: this receipt records a simulated transfer. No real money moved.',
+    38	        );
+    39	        return $item;
+    40	    }
+    41	}
+=== application/services/Money/ListDestinations.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'list_destinations',
+    10	    description: 'The bank accounts, debit cards and mobile wallets the signed-in person can receive money in: label, kind, country, currency, the last 4 digits only, whether it is verified and preferred, and what it supports (instant bank transfers, fresh USD, card push).',
+    11	    scope: 'destinations:read',
+    12	    readOnly: true
+    13	)]
+    14	class ListDestinations extends Service
+    15	{
+    16	    public $rules = array();
+    17	
+    18	    public function handle(array $input, Context $context)
+    19	    {
+    20	        $me = GetGo::me($context);
+    21	        return Database::table('destinations')->where('user_id', $me)->orderBy('preferred', 'desc')->orderBy('id')
+    22	            ->select('id', 'kind', 'label', 'institution', 'country', 'currency', 'last4', 'phone', 'holder_name', 'instant_eligible', 'fresh_usd', 'card_eligible', 'verified', 'preferred', 'created_at')
+    23	            ->get();
+    24	    }
+    25	}
+=== application/services/Money/ListTransfers.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	
+     8	#[Capability(
+     9	    name: 'list_transfers',
+    10	    description: 'The signed-in person\'s transfers, newest first, 20 a page: money in and out with status, amount, fee, what arrived, the way it went and where. Optionally only those on their way, arrived, or that did not go through.',
+    11	    scope: 'money:read',
+    12	    readOnly: true
+    13	)]
+    14	class ListTransfers extends Service
+    15	{
+    16	    public $rules = array('status' => 'contains_list,all;moving;arrived;problems', 'page' => 'integer|min_numeric,1');
+    17	    public $filters = array('status' => 'trim');
+    18	    public $descriptions = array('status' => 'all (default), moving, arrived or problems', 'page' => 'The page, from 1');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $profile = Ledger::profile($me);
+    24	        $query = Database::table('transfers')->where('user_id', $me);
+    25	        switch ($input['status'] ?? 'all') {
+    26	            case 'moving':
+    27	                $query->whereIn('status', GetGo::PENDING);
+    28	                break;
+    29	            case 'arrived':
+    30	                $query->where('status', 'completed');
+    31	                break;
+    32	            case 'problems':
+    33	                $query->whereIn('status', GetGo::RELEASED);
+    34	                break;
+    35	        }
+    36	        $page = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(20, $input['page'] ?? 1);
+    37	        $page['data'] = GetGo::present($page['data'], GetGo::timezoneOf($profile['country']));
+    38	        return $page;
+    39	    }
+    40	}
+=== application/services/Money/PlanMoney.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	
+     7	#[Capability(
+     8	    name: 'plan_money',
+     9	    description: 'The smart transfer engine. Say what you need: goal "account" (into a bank account, card or wallet) or "cash" (cash in hand at an ATM or agent), the amount in USD, and how soon (now, today or later). It checks every way money can move for the person\'s country, their limits and balance, opening hours, cut-offs and cash on hand, and returns the recommended way with why, the trade-off, alternatives (including splits), fees, what arrives and when. Nothing is sent: call send_money with the key of the chosen option. All money is simulated.',
+    10	    scope: 'money:read',
+    11	    readOnly: true
+    12	)]
+    13	class PlanMoney extends Service
+    14	{
+    15	    public $rules = array(
+    16	        'goal' => 'required|contains_list,account;cash',
+    17	        'amount' => 'required|numeric|min_numeric,1|max_numeric,100000',
+    18	        'urgency' => 'contains_list,now;today;later',
+    19	        'destination_id' => 'integer',
+    20	        'currency' => 'contains_list,USD;LBP',
+    21	        'area' => 'max_len,80',
+    22	        'lat' => 'numeric|min_numeric,-90|max_numeric,90',
+    23	        'lng' => 'numeric|min_numeric,-180|max_numeric,180',
+    24	    );
+    25	    public $filters = array('goal' => 'trim', 'urgency' => 'trim', 'currency' => 'trim|upper_case', 'area' => 'trim');
+    26	    public $descriptions = array(
+    27	        'goal' => 'account: into a bank account, card or wallet; cash: cash in hand',
+    28	        'amount' => 'How much to take out of the GetGo balance, in USD (fees come out of it)',
+    29	        'urgency' => 'now (fastest, the default), today (cheapest that still arrives today) or later (cheapest)',
+    30	        'destination_id' => 'Only this destination (see list_destinations); all verified ones when left out',
+    31	        'currency' => 'For cash or a Lebanese account: receive USD (default) or LBP',
+    32	        'area' => 'For cash: the neighborhood to look around (Hamra, Achrafieh, Verdun...)',
+    33	        'lat' => 'For cash: latitude of where the person is',
+    34	        'lng' => 'For cash: longitude of where the person is',
+    35	    );
+    36	
+    37	    public function handle(array $input, Context $context)
+    38	    {
+    39	        $me = GetGo::me($context);
+    40	        return MoneyRouter::plan($me, Ledger::profile($me), $input);
+    41	    }
+    42	}
+=== application/services/Money/RemoveDestination.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'remove_destination',
+    11	    description: 'Disconnects a destination of the signed-in person. Refused while money is on its way to it. Past transfers keep their history.',
+    12	    scope: 'destinations:write',
+    13	    destructive: true
+    14	)]
+    15	class RemoveDestination extends Service
+    16	{
+    17	    public $rules = array('id' => 'required|integer');
+    18	    public $descriptions = array('id' => 'The id of the destination');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $d = Database::table('destinations')->where(array('id' => (int) $input['id'], 'user_id' => $me))->first();
+    24	        if (!$d) {
+    25	            throw ServiceError::notFound('No destination #' . (int) $input['id']);
+    26	        }
+    27	        if (Database::table('transfers')->where('destination_id', $d['id'])->whereIn('status', GetGo::PENDING)->exists()) {
+    28	            throw ServiceError::conflict('Money is on its way to ' . $d['label'] . ': remove it once it has arrived.');
+    29	        }
+    30	        Database::table('destinations')->where('id', $d['id'])->delete();
+    31	        return array('removed' => (int) $d['id'], 'label' => $d['label']);
+    32	    }
+    33	}
+=== application/services/Money/SendMoney.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Service;
+     6	use Caligrafy\ServiceError;
+     7	use Caligrafy\Throttle;
+     8	
+     9	#[Capability(
+    10	    name: 'send_money',
+    11	    description: 'Sends money the way plan_money proposed (simulated: no real money moves). Give the same goal, amount, urgency, destination_id, currency and area as the plan, the key of the chosen option, and an idempotency_key (any unique text): the same key never sends twice. The plan is checked again first, so a price or cash level that changed is refused with the new plan. For cash, the answer includes the pickup code and, for an ATM, its PIN (shown once). Large or unusual transfers wait for a quick check.',
+    12	    scope: 'money:write'
+    13	)]
+    14	class SendMoney extends Service
+    15	{
+    16	    public $rules = array(
+    17	        'goal' => 'required|contains_list,account;cash',
+    18	        'amount' => 'required|numeric|min_numeric,1|max_numeric,100000',
+    19	        'urgency' => 'contains_list,now;today;later',
+    20	        'destination_id' => 'integer',
+    21	        'currency' => 'contains_list,USD;LBP',
+    22	        'area' => 'max_len,80',
+    23	        'lat' => 'numeric',
+    24	        'lng' => 'numeric',
+    25	        'option' => 'required|max_len,400',
+    26	        'idempotency_key' => 'required|alpha_numeric_dash|min_len,8|max_len,80',
+    27	        'recipient_name' => 'max_len,120',
+    28	        'recipient_phone' => 'max_len,24',
+    29	        'scheduled_for' => 'date,Y-m-d H:i',
+    30	    );
+    31	    public $filters = array('goal' => 'trim', 'currency' => 'trim|upper_case', 'option' => 'trim', 'idempotency_key' => 'trim', 'recipient_name' => 'trim', 'recipient_phone' => 'trim');
+    32	    public $descriptions = array(
+    33	        'goal' => 'account or cash, as in plan_money',
+    34	        'amount' => 'The amount, as in plan_money',
+    35	        'urgency' => 'As in plan_money',
+    36	        'destination_id' => 'As in plan_money',
+    37	        'currency' => 'As in plan_money',
+    38	        'area' => 'As in plan_money',
+    39	        'lat' => 'As in plan_money',
+    40	        'lng' => 'As in plan_money',
+    41	        'option' => 'The key of the chosen option of plan_money (recommended.key, or one of options[].key)',
+    42	        'idempotency_key' => 'A unique text of 8 to 80 letters, digits, dashes or underscores for this send: retrying with the same key never sends twice',
+    43	        'recipient_name' => 'For cash picked up by someone else: their name as on their ID',
+    44	        'recipient_phone' => 'For cash picked up by someone else: their phone, to send them the code',
+    45	        'scheduled_for' => 'Leave at a later time, in the person\'s local time (YYYY-MM-DD HH:MM)',
+    46	    );
+    47	
+    48	    public function handle(array $input, Context $context)
+    49	    {
+    50	        $me = GetGo::me($context);
+    51	        $throttle = new Throttle(12, 60);
+    52	        $key = Throttle::key('send-money', '', (string) $me);
+    53	        if ($throttle->locked($key)) {
+    54	            throw ServiceError::conflict('That is a lot of transfers in a minute: wait a moment, then try again.');
+    55	        }
+    56	        $throttle->fail($key);
+    57	
+    58	        $replay = Tracker::byKey($me, $input['idempotency_key']);
+    59	        $profile = Ledger::profile($me);
+    60	        $tz = GetGo::timezoneOf($profile['country']);
+    61	        if ($replay) {
+    62	            return array('simulated' => true, 'replayed' => true, 'plan_ref' => $replay[0]['plan_ref'], 'transfers' => GetGo::present($replay, $tz, true), 'pins' => array(),
+    63	                'message' => 'Already sent with this key: nothing was sent twice.');
+    64	        }
+    65	        $plan = MoneyRouter::plan($me, $profile, $input);
+    66	        if ($plan['blockers']) {
+    67	            throw ServiceError::invalid(array('amount' => implode(' ', $plan['blockers'])));
+    68	        }
+    69	        $option = MoneyRouter::find($plan, $input['option']);
+    70	        if (!$option) {
+    71	            throw ServiceError::conflict('Things changed since you looked (a price, a limit or the cash at a machine). Here is the new best way: check it, then send again.');
+    72	        }
+    73	        $scheduled = null;
+    74	        if (!empty($input['scheduled_for'])) {
+    75	            $scheduled = new DateTimeImmutable($input['scheduled_for'], new DateTimeZone($tz));
+    76	            if ($scheduled > GetGo::now()->modify('+30 days')) {
+    77	                throw ServiceError::invalid(array('scheduled_for' => 'Schedule within the next 30 days.'));
+    78	            }
+    79	        }
+    80	        $sent = Tracker::send($me, $plan, $option, $input['idempotency_key'], array(
+    81	            'recipient_name' => $input['recipient_name'] ?? '',
+    82	            'recipient_phone' => $input['recipient_phone'] ?? '',
+    83	            'scheduled_for' => $scheduled ? GetGo::stamp($scheduled) : null,
+    84	        ));
+    85	        $first = $sent['transfers'][0];
+    86	        $message = $first['status'] === 'review' ? 'We are taking a quick look before it leaves. You will hear from us shortly.'
+    87	            : ($first['status'] === 'scheduled' ? 'Scheduled. We will send it at the time you chose.' : 'Your money is on its way.');
+    88	        return array(
+    89	            'simulated' => true,
+    90	            'replayed' => $sent['replayed'],
+    91	            'plan_ref' => $sent['plan_ref'],
+    92	            'message' => $message,
+    93	            'you_receive' => $option['net'],
+    94	            'eta_label' => $option['eta_label'],
+    95	            'transfers' => GetGo::present($sent['transfers'], $tz, true),
+    96	            'pins' => $sent['pins'],
+    97	        );
+    98	    }
+    99	}
+=== application/services/Money/TrackTransfer.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'track_transfer',
+    11	    description: 'Asks the payment network where a transfer of the signed-in person stands now, moves it forward (arrived, ready for pickup, retried, switched to another way) and returns it like get_transfer. The tracking page calls it every few seconds.',
+    12	    scope: 'money:read'
+    13	)]
+    14	class TrackTransfer extends Service
+    15	{
+    16	    public $rules = array('id' => 'required|integer', 'skip_ahead' => 'boolean');
+    17	    public $descriptions = array('id' => 'The id of the transfer', 'skip_ahead' => 'Simulation only: bring the next step forward now (to watch a slow transfer in seconds)');
+    18	
+    19	    public function handle(array $input, Context $context)
+    20	    {
+    21	        $me = GetGo::me($context);
+    22	        $ids = array((int) $input['id']);
+    23	        $t = Database::table('transfers')->where(array('id' => $ids[0], 'user_id' => $me))->first();
+    24	        if (!$t) {
+    25	            throw ServiceError::notFound('No transfer #' . $ids[0]);
+    26	        }
+    27	        if ($t['parts'] > 1) {
+    28	            $ids = Database::table('transfers')->where(array('user_id' => $me, 'plan_ref' => $t['plan_ref']))->pluck('id');
+    29	        }
+    30	        foreach ($ids as $id) {
+    31	            $row = Database::table('transfers')->find($id);
+    32	            if (filter_var($input['skip_ahead'] ?? false, FILTER_VALIDATE_BOOLEAN) && in_array($row['status'], array('scheduled', 'processing', 'retrying'), true)) {
+    33	                Tracker::skipAhead($row);
+    34	            } else {
+    35	                Tracker::advance($id);
+    36	            }
+    37	        }
+    38	        return $this->capability('get_transfer', array('id' => (int) $input['id']), $context);
+    39	    }
+    40	}
+=== application/services/Money/UpdateDestination.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'update_destination',
+    11	    description: 'Renames a destination of the signed-in person, or makes it the preferred one (the first the engine looks at).',
+    12	    scope: 'destinations:write'
+    13	)]
+    14	class UpdateDestination extends Service
+    15	{
+    16	    public $rules = array('id' => 'required|integer', 'label' => 'max_len,80', 'preferred' => 'boolean');
+    17	    public $filters = array('label' => 'trim');
+    18	    public $descriptions = array('id' => 'The id of the destination', 'label' => 'A new name', 'preferred' => 'true to make it the preferred destination');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $d = Database::table('destinations')->where(array('id' => (int) $input['id'], 'user_id' => $me))->first();
+    24	        if (!$d) {
+    25	            throw ServiceError::notFound('No destination #' . (int) $input['id']);
+    26	        }
+    27	        Database::transaction(function () use ($input, $me, $d) {
+    28	            if (isset($input['label']) && $input['label'] !== '') {
+    29	                Database::table('destinations')->where('id', $d['id'])->update(array('label' => $input['label']));
+    30	            }
+    31	            if (filter_var($input['preferred'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+    32	                Database::table('destinations')->where('user_id', $me)->update(array('preferred' => 0));
+    33	                Database::table('destinations')->where('id', $d['id'])->update(array('preferred' => 1));
+    34	            }
+    35	        });
+    36	        return $this->capability('list_destinations', array(), $context);
+    37	    }
+    38	}
+=== application/services/Money/UpdateProfile.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'update_profile',
+    11	    description: 'Changes the signed-in person\'s name, country (LB or US: it decides which payment methods exist), phone and home neighborhood (where cash plans look by default).',
+    12	    scope: 'profile:write'
+    13	)]
+    14	class UpdateProfile extends Service
+    15	{
+    16	    public $rules = array('display_name' => 'max_len,80', 'country' => 'contains_list,LB;US', 'phone' => 'max_len,24', 'home_area' => 'max_len,80');
+    17	    public $filters = array('display_name' => 'trim', 'country' => 'trim|upper_case', 'phone' => 'trim', 'home_area' => 'trim');
+    18	    public $descriptions = array('display_name' => 'The name to greet you with', 'country' => 'LB or US', 'phone' => 'Your phone number', 'home_area' => 'Your neighborhood, like Hamra');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        Ledger::profile($me);
+    24	        $changes = array_intersect_key($input, array_flip(array('display_name', 'country', 'phone', 'home_area')));
+    25	        if (isset($changes['phone']) && $changes['phone'] !== '' && !preg_match('/^\+?[0-9\s-]{7,20}$/', $changes['phone'])) {
+    26	            throw ServiceError::invalid(array('phone' => 'Enter a phone number, like +961 70 123 456.'));
+    27	        }
+    28	        if ($changes) {
+    29	            Database::table('profiles')->where('user_id', $me)->update($changes);
+    30	        }
+    31	        return $this->capability('get_my_money', array(), $context)['profile'];
+    32	    }
+    33	}
+=== application/services/Money/VerifyDestination.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'verify_destination',
+    11	    description: 'Proves the signed-in person owns a destination with the 6-digit code add_destination gave (simulated text message). A first verified destination raises the trust level to 2 and its limits. Five wrong codes lock it: remove it and add it again.',
+    12	    scope: 'destinations:write'
+    13	)]
+    14	class VerifyDestination extends Service
+    15	{
+    16	    public $rules = array('id' => 'required|integer', 'code' => 'required|exact_len,6|numeric');
+    17	    public $filters = array('code' => 'trim');
+    18	    public $descriptions = array('id' => 'The id of the destination', 'code' => 'The 6-digit code');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        $d = Database::table('destinations')->where(array('id' => (int) $input['id'], 'user_id' => $me))->first();
+    24	        if (!$d) {
+    25	            throw ServiceError::notFound('No destination #' . (int) $input['id']);
+    26	        }
+    27	        if ((int) $d['verified']) {
+    28	            return array('verified' => true, 'level' => Ledger::level(Ledger::profile($me)), 'message' => 'Already verified.');
+    29	        }
+    30	        if ((int) $d['verify_tries'] >= 5) {
+    31	            throw ServiceError::conflict('Too many wrong codes: remove this destination and add it again.');
+    32	        }
+    33	        if (!password_verify($input['code'], $d['verify_code_hash'])) {
+    34	            Database::table('destinations')->where('id', $d['id'])->increment('verify_tries');
+    35	            throw ServiceError::invalid(array('code' => 'That code does not match. ' . (4 - (int) $d['verify_tries']) . ' tries left.'));
+    36	        }
+    37	        $before = Ledger::level(Ledger::profile($me));
+    38	        Database::table('destinations')->where('id', $d['id'])->update(array('verified' => 1, 'verify_code_hash' => ''));
+    39	        $level = Ledger::level(Ledger::profile($me));
+    40	        return array(
+    41	            'verified' => true,
+    42	            'level' => $level,
+    43	            'leveled_up' => $level > $before,
+    44	            'limits' => Ledger::limits($level),
+    45	            'message' => $level > $before ? 'Verified. You reached level ' . $level . ': higher limits unlocked.' : 'Verified.',
+    46	        );
+    47	    }
+    48	}
+=== application/services/Money/VerifyIdentity.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'verify_identity',
+    11	    description: 'A SIMULATED identity check (know-your-customer): the person\'s full legal name, date of birth (18 or older) and the last 4 characters of their ID or passport. Passing it raises the trust level to 3 and its limits. A real deployment replaces this with a certified identity provider.',
+    12	    scope: 'profile:write'
+    13	)]
+    14	class VerifyIdentity extends Service
+    15	{
+    16	    public $rules = array('full_name' => 'required|min_len,3|max_len,120', 'birth_date' => 'required|date', 'id_last4' => 'required|alpha_numeric|exact_len,4', 'consent' => 'required|boolean');
+    17	    public $filters = array('full_name' => 'trim', 'id_last4' => 'trim|upper_case');
+    18	    public $descriptions = array('full_name' => 'Full legal name, as on the ID', 'birth_date' => 'Date of birth, YYYY-MM-DD', 'id_last4' => 'The last 4 characters of the ID or passport number', 'consent' => 'true: the person agrees to the (simulated) check');
+    19	
+    20	    public function handle(array $input, Context $context)
+    21	    {
+    22	        $me = GetGo::me($context);
+    23	        if (!filter_var($input['consent'], FILTER_VALIDATE_BOOLEAN)) {
+    24	            throw ServiceError::invalid(array('consent' => 'Tick the box to agree to the check.'));
+    25	        }
+    26	        if (strpos(trim($input['full_name']), ' ') === false) {
+    27	            throw ServiceError::invalid(array('full_name' => 'Enter your first and last name.'));
+    28	        }
+    29	        $born = new DateTimeImmutable($input['birth_date']);
+    30	        if ($born > GetGo::now()->modify('-18 years')) {
+    31	            throw ServiceError::invalid(array('birth_date' => 'You need to be 18 or older to use GetGo.'));
+    32	        }
+    33	        $before = Ledger::level(Ledger::profile($me));
+    34	        // only what the check needs is kept: the name; never the ID number or the date of birth
+    35	        Database::table('profiles')->where('user_id', $me)->update(array(
+    36	            'identity_verified' => 1,
+    37	            'identity_name' => $input['full_name'],
+    38	            'identity_verified_at' => GetGo::stamp(GetGo::now()),
+    39	        ));
+    40	        $level = Ledger::level(Ledger::profile($me));
+    41	        return array('verified' => true, 'simulated' => true, 'level' => $level, 'leveled_up' => $level > $before, 'limits' => Ledger::limits($level),
+    42	            'message' => 'Identity confirmed (simulated). Level ' . $level . ' unlocked.');
+    43	    }
+    44	}

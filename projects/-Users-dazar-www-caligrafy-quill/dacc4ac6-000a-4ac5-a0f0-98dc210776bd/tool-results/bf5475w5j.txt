@@ -1,0 +1,603 @@
+     1	# Lesson 06. Web pages
+     2	
+     3	**In this lesson** Bookshelf gets its first experience for people. It is a catalog page (the books, page by page,
+     4	filtered by author, and a form to add one) and a page per book (to edit it or delete it), both rendered on the server.
+     5	Each is one line of `web.php`. **`Route::page`** shows a view with the data of a capability, **`Route::form`** sends a
+     6	form to a capability, **`Route::download`** offers its result as a file, and **`Route::redirect`** moves an address.
+     7	You write the views. Nothing else answers these requests.
+     8	
+     9	**Before you start.** Lesson 05 is done (tag `lesson-05`), so `capabilities` lists 44 capabilities, and
+    10	`docker compose ps` shows the 3 containers running.
+    11	
+    12	**Time.** 60 to 75 minutes.
+    13	
+    14	---
+    15	
+    16	## New concepts
+    17	
+    18	**View and Pug.** A **view** is the HTML of a page. Caligrafy writes views in **Pug**, files ending in `.pug` in
+    19	`application/views/`. Pug is a short way to write HTML. It has no closing tags, and the **indentation** says what is
+    20	inside what. In Caligrafy the values in a view are **PHP**.
+    21	
+    22	| Pug | HTML |
+    23	|---|---|
+    24	| `h1.cq-display Bookshelf` | `<h1 class="cq-display">Bookshelf</h1>` |
+    25	| `.cq-field` | `<div class="cq-field"></div>` (a `.` without a tag name is a `div`) |
+    26	| `input#title.form-control(type='text', name='title')` | `<input id="title" class="form-control" type="text" name="title">` |
+    27	| `h1= $book['title']` | the value, **escaped** (a `<` is shown as text, never run) |
+    28	| `p by #{$book['author']['name']}` | text with a value inside, escaped |
+    29	| `a(href="{$home}books/{$b['id']}")` | an attribute built from values (a PHP string in double quotes) |
+    30	| `= $book['title'] . ' · Bookshelf'` | PHP joins strings with `.`, never `+` |
+    31	| `each $b in $books['data']` / `if errors('title')` | repeats the indented lines / shows them only when true |
+    32	| `- $filter = ...;` | a line of PHP, nothing shown |
+    33	
+    34	Indent with **spaces only**, 4 per level, because a tab or one space too many breaks the page.
+    35	
+    36	**Master.** Every page starts with `extends ../default/master/site`, the master of Caligrafy's own pages. It holds the
+    37	head, the stylesheets, the light **top bar** and the footer. The top bar shows the Caligrafy mark, *Sign in* and
+    38	*Create account*, which sit under a **Menu** button on phones. The page fills **blocks**, `title` (the name in the
+    39	browser tab) and `content`. The master gives each view `$home`, the address of the site (`http://localhost:8080/`), and
+    40	you build every link from it. *Sign in* and *Create account* lead to a Page Not Found until lesson 11 adds those pages.
+    41	
+    42	The top bar stays put from page to page. `layout.css` reserves the room of the scrollbar on every page
+    43	(`html { scrollbar-gutter: stable }`), so a short page and a long one do not shift it sideways. If you add links to it and
+    44	mark the current one, use a color or an underline (the class `is-active` gives a soft background), never a heavier
+    45	`font-weight`. Caligrafy loads its font at 400 and 500 only, so the browser fakes anything bolder and the text visibly
+    46	changes.
+    47	
+    48	**Caligrafy's look.** Every page uses the classes of `public/css/layout.css` and `look.css`, with no CSS to write
+    49	([page components](https://github.com/caligrafy/caligrafy-quill/wiki/7.-Views#pagecomponents)):
+    50	
+    51	| Markup | What it is |
+    52	|---|---|
+    53	| `section.cq-hero.cq-hero--page > h1.cq-display + p.cq-lead` | the **title band** of a page |
+    54	| `section.cq-band.cq-band--tight > .cq-inner.cq-inner--narrow` | a **band**, a full-width section with its content in a centered column |
+    55	| `.cq-form-grid.cq-form-grid--2 > .cq-field > label + input.form-control` | labeled fields, two columns from tablets up, one on phones |
+    56	| `button.btn.btn-primary` / `.btn-secondary` | the black button of the main action / a grey one |
+    57	| `p.cq-field-error` / `p.cq-alert` | a message of a refusal / a confirmation |
+    58	| `ul.cq-rows > li.cq-row > .cq-row-main (p.cq-row-title + p.cq-row-meta)` | **rows**, a list without cards |
+    59	| `p.cq-empty-state`, `p.cq-auth-note` | what to do when a list is empty; a small centered note |
+    60	| `section.cq-hero > h1.cq-display + p.cq-lead + .cq-cta` | a full-screen message (the Not found page) |
+    61	
+    62	**`Route::page` with data.** `Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book']])` shows
+    63	the view `application/views/Bookshelf/book.pug` and gives it `$book`, which is what `get_book` returned. The capability
+    64	is called **as the person who opens the page**, with the route variables (`{id}`) and the query string (`?page=2`) as
+    65	inputs, so the same rules and checks apply as for REST and agents. When both give the same name, the route variable
+    66	wins, so `/books/3?id=9` is book 3. Only read-only capabilities can feed a page, because opening a page never
+    67	changes data. When the capability refuses, the page does not render. A missing book answers **404** with the view
+    68	named in `notFound`, which gets `$message`, the capability's message. **Pages never read the models**, because the data
+    69	of a page comes from capabilities.
+    70	
+    71	**`query`, what the view reads from the address.** The capabilities of a page get the query string as inputs, but the
+    72	view does not. `'query' => ['author_id']` gives the view `$author_id`, the value of `?author_id=` as a string, or `''`
+    73	when it is absent. A view never reads `$_GET`, and the address cannot set any other variable of the view. A default is written
+    74	`'query' => ['app' => 'index']` (lesson 09 uses one).
+    75	
+    76	**`Route::form`.** `Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added'])`
+    77	receives the form's POST and calls `create_book` as the visitor, with the fields of the form (and the route
+    78	variables) as inputs. What happens next depends on the answer:
+    79	
+    80	| The capability | The browser goes to | The next page has |
+    81	|---|---|---|
+    82	| succeeds | `success`, its `{id}` filled from the result | `flash('success')`, here `Book added` |
+    83	| refuses the inputs | back to the page of the form | `errors('title')`, the message of each field, `old('title')`, what was typed, and `flash('error')`, the message of the refusal |
+    84	| finds no such book | the error page, 404 | |
+    85	
+    86	These three helpers last **one request**, which is the page right after the redirect.
+    87	
+    88	`success` is usually a path of the site. It can also be a full address (`https://...`, a payment page for example), or
+    89	a function that gets the capability's answer and returns the address (lesson 13, exercise).
+    90	
+    91	**CSRF, PUT and DELETE.** Caligrafy refuses a browser POST that does not carry the CSRF token of the visitor's session
+    92	(`[ERROR 3000] Security Error - Cross Site Forgery`, 403). The token proves the form came from your site. `=csrf()`
+    93	writes that token as a hidden field. HTML forms only send GET and POST, so `=methodField('PUT')` adds a hidden field
+    94	`_method`, and Caligrafy treats the POST as a PUT, which the `Route::form` with `'method' => 'PUT'` answers.
+    95	
+    96	**A session only when a page needs one.** The CSRF token lives in the visitor's **session**, which a cookie
+    97	(`PHPSESSID`) finds again at the next request. A page that prints a form with `=csrf()` starts a session, and so does
+    98	every POST, PUT or DELETE. A visit that only reads gets no cookie.
+    99	
+   100	**`Route::download`.** `Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv'])` turns a
+   101	read-only capability into a file. By default it is a CSV (comma-separated values, which every spreadsheet opens), with
+   102	one line per row and a first line of column names. With `'as' => 'json'` the file is JSON. With `'as' => 'zip'` a
+   103	capability that lists files (paths under a folder such as `public/uploads`) sends them all as one ZIP archive, which
+   104	is how a gallery offers *Download all*.
+   105	
+   106	**`Route::redirect`.** `Route::redirect('/', '/books')` sends the visitors of `/` to the catalog. An address that moved
+   107	for good answers 301, and its query string goes along with `keepQuery`.
+   108	`Route::redirect('/catalog', '/books', 301, ['keepQuery' => true])` sends `/catalog?author_id=2` to `/books?author_id=2`.
+   109	Without `keepQuery` the query string is dropped.
+   110	
+   111	---
+   112	
+   113	## Steps
+   114	
+   115	Run every command from the `bookshelf` folder.
+   116	
+   117	### Step 1. The routes
+   118	
+   119	In `application/config/routing/web.php`, replace the first route, `Route::page('/', 'default/index');` and its
+   120	comment, with the two redirects, and add the `// BOOKSHELF PAGES` block above `// MUST NOT BE REMOVED`. The file then
+   121	reads as follows.
+   122	
+   123	**File `application/config/routing/web.php`** (the two redirects and the six lines of the Bookshelf pages):
+   124	
+   125	```php
+   126	<?php
+   127	/**
+   128	 * web.php
+   129	 * Web Routes are defined in this file
+   130	 * @author Dory A.Azar
+   131	 * @copyright 2019
+   132	 * @version 1.0
+   133	 *
+   134	*/
+   135	
+   136	use Caligrafy\Auth;
+   137	use Caligrafy\Route;
+   138	use Caligrafy\Errors;
+   139	use \Exception as Exception;
+   140	
+   141	try {
+   142	    
+   143	    // API ACCESS - add comments if you don't want to allow API access on routes
+   144	    Auth::activateAPI();
+   145	    
+   146	    
+   147	    // AUTHENTICATION - Remove comment if you have an authentication implemented
+   148	    // Auth::authentication('User', 'users');
+   149	    
+   150	    // ROUTE DEFINITION: get, post, put and delete
+   151	    Route::redirect('/', '/books');   // the home of Bookshelf is its catalog
+   152	    Route::redirect('/catalog', '/books', 301, ['keepQuery' => true]);   // the catalog's old address: the filter of its address goes along
+   153	    Route::get('/helloworld', function() { echo "Hello World"; });
+   154		
+   155	    // Auth Routes - Uncomment only if AUTHENTICATION activated above
+   156	    // Route::get('/home', 'Caligrafy\\Controllers\\AuthController@home');
+   157	    // Route::get('/login', 'Caligrafy\\Controllers\\AuthController');
+   158	    // Route::get('/logout', 'Caligrafy\\Controllers\\AuthController@logout');
+   159		// Route::get('/notAuthorized', 'Caligrafy\\Controllers\\AuthController@notAuthorized');
+   160	    // Route::get('/register', 'Caligrafy\\Controllers\\AuthController@registerForm');
+   161	    // Route::post('/login', 'Caligrafy\\Controllers\\AuthController@login');
+   162	    // Route::post('/register', 'Caligrafy\\Controllers\\AuthController@register');
+   163	
+   164	    // User Administration Routes - Uncomment only if AUTHENTICATION activated above
+   165		// Route::get('/admin', 'Caligrafy\\Controllers\\AdminController');
+   166		// Route::get('/users', 'Caligrafy\\Controllers\\AdminController');
+   167		// Route::get('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@editUserForm');
+   168		// Route::put('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@updateUser');
+   169		// Route::delete('/users/{id}/edit', 'Caligrafy\\Controllers\\AdminController@deleteUser');
+   170	
+   171	    // GPT AI controller
+   172	    // Route::get('/ai', 'Caligrafy\\Controllers\\AIController');
+   173	    // Route::post('/ai', 'Caligrafy\\Controllers\\AIController@query');
+   174	
+   175	    // ROUTING TO JAVASCRIPT APPS
+   176	    // Make sure you create a JS app or a Vue app in Caligrafer first
+   177	    Route::get('/apps/{appName}', 'Caligrafy\\Controllers\\ClientController'); // you can specify any path as long as it ends with appName
+   178	
+   179	    
+   180	    // BOT PAGE ROUTES
+   181	    Route::get('/bot/{appName}', 'Caligrafy\\Controllers\\ClientController');  // A botSkillId needs to be provided in the URL. For Example: ?botSkillId=62196ce3-0b22-4aea-b2f2-d39730c03797
+   182	    
+   183	    // BOT DATA ROUTES
+   184	    // routes need to start with reserved path __bots__ 
+   185	    Route::post('/__bots__/{appName}/communicate', 'Caligrafy\\Controllers\\WatsonController@communicate');
+   186	    Route::post('/__bots__/{appName}/{appId}', 'Caligrafy\\Controllers\\WatsonController@connect');
+   187	    Route::delete('/__bots__/{appName}', 'Caligrafy\\Controllers\\WatsonController@end');   
+   188	
+   189	    /* ML Routes
+   190	     *
+   191	     * If you don't specify an up, it will go to the face, body detector.
+   192	     * Specify an app as a URI Parameter ?app=<name of app>
+   193	     * 
+   194	     * There are 3 possible apps: featureextractor, neuralnetwork and posedetector
+   195	    */
+   196	    Route::get('/ml/{appName}', 'Caligrafy\\Controllers\\ClientController'); 
+   197	    
+   198	
+   199	    // BUILD ONCE: every capability, for the JS client and AI agents
+   200	    Route::capabilities('/capabilities');   // the capabilities for the JS client of the Vue apps
+   201	    Route::mcp('/mcp');                     // the capabilities as tools for AI agents (personal access tokens)
+   202	    Route::notifications();                 // the pages notification emails link to (confirm, unsubscribe)
+   203	
+   204	    // BOOKSHELF PAGES: rendered on the server with the data of the capabilities; each form calls one capability
+   205	    Route::page('/books', 'Bookshelf/books', ['query' => ['author_id'], 'data' => ['books' => 'list_books', 'authors' => 'list_authors']]);
+   206	    Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);
+   207	    Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book', 'authors' => 'list_authors'], 'notFound' => 'Bookshelf/notfound']);
+   208	    Route::form('/books/{id}', 'update_book', ['method' => 'PUT', 'success' => '/books/{id}', 'flash' => 'Saved']);
+   209	    Route::form('/books/{id}', 'delete_book', ['method' => 'DELETE', 'success' => '/books', 'flash' => 'Book deleted']);
+   210	    Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv']);   // the same capability, as a file
+   211	
+   212	    // MUST NOT BE REMOVED - Routes need to be run after being defined 
+   213	    Route::run(); 
+   214	}
+   215	catch (Exception $e) {
+   216	    
+   217	    // Error handling: HTTP status code (404, 401, 403, 500...) with the error text, or a JSON error for API calls
+   218	    Errors::handle($e);
+   219	}
+   220	```
+   221	
+   222	- `/catalog` is the address Bookshelf used to have, so a bookmark of it still works, with its filter.
+   223	- `/books` gets two pieces of data. `$books` is a page of `list_books`, which reads `?author_id=` and `?page=` from the
+   224	  address, and `$authors` comes from `list_authors`, for the form's list of authors. With `'query' => ['author_id']`
+   225	  the view gets `$author_id` too.
+   226	- `POST /books` is the add form, which leads to the new book's page on success.
+   227	- `/books/{id}` gets `$book` from `get_book` (with the `{id}` of the address) and `$authors`. A missing book shows
+   228	  `Bookshelf/notfound`, with status 404.
+   229	- `PUT` and `DELETE /books/{id}` are the edit and delete forms of that page, at the same address with other methods.
+   230	- `/authors.csv` is the download.
+   231	
+   232	### Step 2. The catalog page
+   233	
+   234	Create the folder `application/views/Bookshelf`, and in it the catalog view.
+   235	
+   236	**File `application/views/Bookshelf/books.pug`** (the form, the rows of the page, and the links):
+   237	
+   238	```pug
+   239	extends ../default/master/site
+   240	
+   241	//- The catalog: Route::page gives it $books (list_books: a page of books), $authors (list_authors) and $author_id
+   242	//- (the author of the address, ?author_id=2, as a string; '' when there is none).
+   243	//- The form posts to Route::form('/books', 'create_book'): a refusal comes back here with errors(), old() and flash('error')
+   244	
+   245	block title
+   246	    | Bookshelf
+   247	
+   248	block content
+   249	    section.cq-hero.cq-hero--page
+   250	        h1.cq-display Bookshelf
+   251	        p.cq-lead The books we love. The same catalog that the REST API and AI agents use.
+   252	
+   253	    section.cq-band.cq-band--tight
+   254	        .cq-inner.cq-inner--narrow
+   255	            if flash('success')
+   256	                p.cq-alert(role='status')= flash('success')
+   257	
+   258	            form(method='POST', action="{$home}books", novalidate)
+   259	                =csrf()
+   260	                .cq-form-grid.cq-form-grid--2
+   261	                    .cq-field
+   262	                        label(for='title') * Title
+   263	                        input#title.form-control(type='text', name='title', value=old('title'), maxlength='200')
+   264	                        if errors('title')
+   265	                            p.cq-field-error= errors('title')
+   266	                    .cq-field
+   267	                        label(for='author_id') * Author
+   268	                        select#author_id.form-select(name='author_id')
+   269	                            each $a in $authors
+   270	                                option(value=$a['id'], selected=$a['id'] == old('author_id', $author_id))= $a['name']
+   271	                        if errors('author_id')
+   272	                            p.cq-field-error= errors('author_id')
+   273	                    .cq-field
+   274	                        label(for='published_year') * Year
+   275	                        input#published_year.form-control(type='number', name='published_year', value=old('published_year'), placeholder='1969')
+   276	                        if errors('published_year')
+   277	                            p.cq-field-error= errors('published_year')
+   278	                    .cq-field
+   279	                        label(for='isbn') ISBN
+   280	                        input#isbn.form-control(type='text', name='isbn', value=old('isbn'), placeholder='Optional', maxlength='20')
+   281	                        if errors('isbn')
+   282	                            p.cq-field-error= errors('isbn')
+   283	                .cq-field
+   284	                    label(for='summary') Summary
+   285	                    input#summary.form-control(type='text', name='summary', value=old('summary'), placeholder='Optional', maxlength='2000')
+   286	                button.btn.btn-primary(type='submit') Add book
+   287	            if flash('error')
+   288	                p.cq-field-error(role='alert')= flash('error')
+   289	
+   290	    section.cq-band.cq-band--tight
+   291	        .cq-inner.cq-inner--narrow
+   292	            h2.cq-heading Books
+   293	            if $books['total'] == 0
+   294	                p.cq-empty-state No books here yet: add the first one above.
+   295	            else
+   296	                ul.cq-rows
+   297	                    each $b in $books['data']
+   298	                        li.cq-row
+   299	                            .cq-row-main
+   300	                                p.cq-row-title
+   301	                                    a(href="{$home}books/{$b['id']}")= $b['title']
+   302	                                p.cq-row-meta
+   303	                                    a(href="{$home}books?author_id={$b['author_id']}")= $b['author']['name']
+   304	                                    | , #{$b['published_year']}
+   305	                //- the next and previous pages keep the author of the address (?author_id=2)
+   306	                - $filter = $author_id !== '' ? '&author_id=' . (int) $author_id : '';
+   307	                p.cq-auth-note
+   308	                    | Page #{$books['page']} of #{$books['pages']}, #{$books['total']} books
+   309	                    if $books['page'] > 1
+   310	                        |  · 
+   311	                        a(href="{$home}books?page=" . ($books['page'] - 1) . $filter) Previous
+   312	                    if $books['page'] < $books['pages']
+   313	                        |  · 
+   314	                        a(href="{$home}books?page=" . ($books['page'] + 1) . $filter) Next
+   315	            p.cq-auth-note
+   316	                a(href="{$home}books") All books
+   317	                |  · 
+   318	                a(href="{$home}authors.csv") The authors as a spreadsheet (CSV)
+   319	```
+   320	
+   321	- The form posts to `{$home}books` with `=csrf()`. Each field shows `old(...)` (empty on a normal visit) and, under it,
+   322	  `errors(...)` when `Route::form` sent the form back.
+   323	- `$books['data']` holds the books of the page, each with its `author`. `$books['total']`, `['page']` and `['pages']`
+   324	  are the rest of the page of lesson 04. The name of the author is a link to `?author_id=<id>`, the same page filtered.
+   325	- `Previous` and `Next` show only when there is another page. They keep the author of the address, from `$author_id`.
+   326	- On `/books?author_id=2` the form's list of authors starts on that author, thanks to `old('author_id', $author_id)`.
+   327	
+   328	### Step 3. Try the catalog
+   329	
+   330	Open **http://localhost:8080/** and the browser goes to `/books`. You see the title **Bookshelf** and the form (Title,
+   331	Author with the 3 authors, Year, ISBN, Summary, **Add book**). Below it, **Books** lists the 5 books sorted by title,
+   332	each with "author, year", and `Page 1 of 1, 5 books`.
+   333	
+   334	1. Type the year `2099`, leave the title empty, and click **Add book**. The page comes back with
+   335	   `The Title field is required` under Title, `The Published Year field needs to be a numeric value, equal to, or
+   336	   lower than 2026` under Year, `2099` still in Year, and `Some of the inputs are invalid` under the form. These are
+   337	   the messages of lesson 05, from the same rules, now on a page. Reload, and the messages are gone, because they last
+   338	   one request.
+   339	2. Add **The Dispossessed**, author Ursula K. Le Guin, year 1974, ISBN `978-0-06-051275-0`. The browser goes to its
+   340	   page, `/books/7` (7 if you followed every step, because ids are never reused), with `Book added` above the summary.
+   341	3. Back on the catalog, click **Octavia E. Butler** under Kindred. The address is `/books?author_id=2`, only Kindred
+   342	   and Parable of the Sower are listed, and the form's **Author** is on Octavia E. Butler. **All books** brings the whole
+   343	   list back.
+   344	
+   345	You can check the same from the terminal. These commands show where `/` and the old address send visitors, then the
+   346	titles of the filtered page.
+   347	```bash
+   348	curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://localhost:8080/
+   349	curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://localhost:8080/catalog?author_id=2"
+   350	curl -s "http://localhost:8080/books?author_id=2" | grep -oE 'books/[0-9]+">[^<]*'
+   351	```
+   352	Expected:
+   353	```text
+   354	302 http://localhost:8080/books
+   355	301 http://localhost:8080/books?author_id=2
+   356	books/3">Kindred
+   357	books/4">Parable of the Sower
+   358	```
+   359	
+   360	> **If it doesn't work**
+   361	>
+   362	> | What you see | Cause | Fix |
+   363	> |---|---|---|
+   364	> | An error page that names `books.pug` and a line | An indentation error (a tab, or one space too many) | Indent with 4 spaces per level, as in the File block |
+   365	> | `[ERROR 3000] Security Error - Cross Site Forgery` when you add a book | `=csrf()` is missing from the form | Add it under `form(...)`, as in the File block |
+   366	> | `Route::page('Bookshelf/books'): no capability named ...` | A capability name in the `Route::page` line is wrong | Compare with step 1, which has `'books' => 'list_books'` |
+   367	> | `http://localhost:8080/` still shows the Caligrafy welcome page | The first route still shows `default/index` | Write `Route::redirect('/', '/books');` as in step 1 |
+   368	> | `Undefined variable $author_id` on the catalog | `'query' => ['author_id']` is missing from the route | Compare with step 1 |
+   369	> | `/catalog?author_id=2` goes to `/books`, without the author | `['keepQuery' => true]` is missing | Compare with step 1 |
+   370	> | The messages never show under the fields | The view reads a variable `$errors` instead of the helper `errors('title')` | Compare with the File block |
+   371	
+   372	### Step 4. The book page
+   373	
+   374	**File `application/views/Bookshelf/book.pug`** (the book, its edit form and its delete form):
+   375	
+   376	```pug
+   377	extends ../default/master/site
+   378	
+   379	//- One book: Route::page gives it $book (get_book: the book with its author) and $authors (list_authors).
+   380	//- The edit form posts to Route::form (PUT, update_book), the delete form to Route::form (DELETE, delete_book)
+   381	
+   382	block title
+   383	    = $book['title'] . ' · Bookshelf'
+   384	
+   385	block content
+   386	    section.cq-hero.cq-hero--page
+   387	        h1.cq-display= $book['title']
+   388	        p.cq-lead
+   389	            | by #{$book['author']['name']}, #{$book['published_year']}
+   390	
+   391	    section.cq-band.cq-band--tight
+   392	        .cq-inner.cq-inner--narrow
+   393	            if flash('success')
+   394	                p.cq-alert(role='status')= flash('success')
+   395	            p= $book['summary'] ?: 'No summary yet.'
+   396	            if $book['isbn']
+   397	                p.cq-row-meta ISBN #{$book['isbn']}
+   398	
+   399	            //- each field shows what was typed after a refusal (old), else what is saved
+   400	            form(method='POST', action="{$home}books/{$book['id']}", novalidate)
+   401	                =csrf()
+   402	                =methodField('PUT')
+   403	                .cq-form-grid.cq-form-grid--2
+   404	                    .cq-field
+   405	                        label(for='title') * Title
+   406	                        input#title.form-control(type='text', name='title', value=old('title', $book['title']), maxlength='200')
+   407	                        if errors('title')
+   408	                            p.cq-field-error= errors('title')
+   409	                    .cq-field
+   410	                        label(for='author_id') * Author
+   411	                        select#author_id.form-select(name='author_id')
+   412	                            each $a in $authors
+   413	                                option(value=$a['id'], selected=$a['id'] == old('author_id', $book['author_id']))= $a['name']
+   414	                        if errors('author_id')
+   415	                            p.cq-field-error= errors('author_id')
+   416	                    .cq-field
+   417	                        label(for='published_year') * Year
+   418	                        input#published_year.form-control(type='number', name='published_year', value=old('published_year', $book['published_year']))
+   419	                        if errors('published_year')
+   420	                            p.cq-field-error= errors('published_year')
+   421	                    .cq-field
+   422	                        label(for='isbn') ISBN
+   423	                        input#isbn.form-control(type='text', name='isbn', value=old('isbn', $book['isbn']), maxlength='20')
+   424	                        if errors('isbn')
+   425	                            p.cq-field-error= errors('isbn')
+   426	                .cq-field
+   427	                    label(for='summary') Summary
+   428	                    input#summary.form-control(type='text', name='summary', value=old('summary', $book['summary']), maxlength='2000')
+   429	                button.btn.btn-primary(type='submit') Save changes
+   430	            if flash('error')
+   431	                p.cq-field-error(role='alert')= flash('error')
+   432	
+   433	            form(method='POST', action="{$home}books/{$book['id']}", onsubmit="return confirm('Delete this book? This cannot be undone.')")
+   434	                =csrf()
+   435	                =methodField('DELETE')
+   436	                p.cq-auth-note
+   437	                    button.btn.btn-secondary(type='submit') Delete this book
+   438	                    |  
+   439	                    a(href="{$home}books") All books
+   440	```
+   441	
+   442	- `$book` is what `get_book` returned, the book with its `author`. The title band shows what is saved. Each field
+   443	  shows `old('title', $book['title'])`, which is what was typed when `Route::form` sent the form back, or else the saved
+   444	  value.
+   445	- The edit form carries `=csrf()` and `=methodField('PUT')`. The delete form carries `=csrf()` and
+   446	  `=methodField('DELETE')`, and asks the browser to confirm first (`onsubmit`). Both post to the address of the page.
+   447	- `$book['summary'] ?: 'No summary yet.'` shows the summary, or this text when it is empty.
+   448	
+   449	### Step 5. The Not found page
+   450	
+   451	**File `application/views/Bookshelf/notfound.pug`** (the message of the capability that refused):
+   452	
+   453	```pug
+   454	extends ../default/master/site
+   455	
+   456	//- The notFound view of Route::page: $message is the message of the capability that refused (get_book)
+   457	
+   458	block title
+   459	    | Not found · Bookshelf
+   460	
+   461	block content
+   462	    section.cq-hero
+   463	        h1.cq-display Not found
+   464	        p.cq-lead= $message
+   465	        .cq-cta
+   466	            a.btn.btn-primary(href="{$home}books") All books
+   467	```
+   468	
+   469	### Step 6. Try the book page
+   470	
+   471	Open the page of The Dispossessed (`/books/7`). It shows the title, `by Ursula K. Le Guin, 1974`, `No summary yet.`,
+   472	`ISBN 978-0-06-051275-0`, and the form filled with the book.
+   473	
+   474	1. Empty the Title and click **Save changes**. The page comes back. The title band still shows **The Dispossessed**
+   475	   (what is saved), the Title field is empty (what you sent), `The Title field is required` is under it, and
+   476	   `Some of the inputs are invalid` is under the form.
+   477	2. Type the title back, empty the ISBN, add the summary `An anarchist physicist crosses to the twin world.` and save.
+   478	   You are back on `/books/7` with `Saved`, the summary, and no ISBN line, because `update_book` stored the empty ISBN
+   479	   as none.
+   480	3. On the catalog, add a book `A book to delete` (Italo Calvino, 2000). On its page (`/books/8`), click
+   481	   **Delete this book**, then **OK**. You are on the catalog, with `Book deleted` and `Page 1 of 1, 6 books`.
+   482	4. Open http://localhost:8080/books/99. You see a full-screen **Not found** with `There is no book #99` and an
+   483	   **All books** button.
+   484	
+   485	From the terminal, check the statuses, the session cookie, and which book an address with `?id=` shows:
+   486	```bash
+   487	curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/books/1
+   488	curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/books/99
+   489	curl -s -D - -o /dev/null http://localhost:8080/books/1 | grep -i set-cookie
+   490	curl -s "http://localhost:8080/books/3?id=5" | grep -o '<h1[^>]*>[^<]*'
+   491	```
+   492	You should see `200`, `404`, then `Set-Cookie: PHPSESSID=...; path=/; HttpOnly` (your id differs), because the page
+   493	prints a form with `=csrf()` and so starts a session. Last comes `<h1 class="cq-display">Kindred`, because the `{id}`
+   494	of the address wins over `?id=5`.
+   495	
+   496	Last, check the page on a phone. In the browser's developer tools (F12), turn on the device toolbar and choose a width
+   497	of 375 px. Both pages show one column, the links of the top bar open under **Menu**, and nothing scrolls sideways. At
+   498	desktop width, go from the long catalog to the short Not found page, and the top bar does not move.
+   499	
+   500	> **If it doesn't work**
+   501	>
+   502	> | What you see | Cause | Fix |
+   503	> |---|---|---|
+   504	> | Save shows `[ERROR 1000] Invalid Http Request Method: this address answers GET, PUT, DELETE` (405) | `=methodField('PUT')` is missing, so the form sends a POST | Add it under `=csrf()` |
+   505	> | **Delete this book** shows `Saved` and the book stays | The delete form has `methodField('PUT')`, so it calls `update_book` with no changes | Use `=methodField('DELETE')` in the second form |
+   506	> | Save shows `[ERROR 1005] Page Not Found` (404) | The book was deleted in the meantime | Open the catalog again |
+   507	> | `/books/99` shows `[ERROR 1005] Page Not Found` instead of the Not found page | `'notFound' => 'Bookshelf/notfound'` is missing | Compare with step 1 |
+   508	> | `Route::form: '/books/{book_id}' needs {book_id}, which neither the result nor the route has` | The `success` path names a value that the capability does not return | Write `'success' => '/books/{id}'` |
+   509	
+   510	### Step 7. The download
+   511	
+   512	Click **The authors as a spreadsheet (CSV)** under the list, and the browser saves `authors.csv`. You can also fetch it
+   513	from the terminal:
+   514	```bash
+   515	curl -s -i http://localhost:8080/authors.csv
+   516	```
+   517	Among the headers you should see `Content-Disposition: attachment; filename="authors.csv"` and
+   518	`Content-Type: text/csv; charset=utf-8`, then the file, where your dates differ:
+   519	```text
+   520	id,name,bio,created_at,modified_at
+   521	3,Italo Calvino,"Italian writer of playful, inventive novels and short stories.",2026-11-07 23:24:20,2026-11-07 23:24:20
+   522	2,Octavia E. Butler,"American science fiction author, the first to receive a MacArthur fellowship.",2026-11-07 23:24:20,2026-11-07 23:24:20
+   523	1,Ursula K. Le Guin,"American author of science fiction and fantasy, known for the Earthsea books.",2026-11-07 23:24:20,2026-11-07 23:24:20
+   524	```
+   525	A bio with a comma is put in quotes, so the spreadsheet keeps it in one cell. The rows are those of `list_authors`,
+   526	in its order. It is the same capability as the form's list of authors, served as one more experience.
+   527	
+   528	---
+   529	
+   530	## Check
+   531	
+   532	- [ ] `web.php` and the three views are identical to the File blocks, and `application/controllers/` has no Bookshelf file.
+   533	- [ ] `/` redirects to `/books`, the catalog lists the books with `Page 1 of 1`, and `?author_id=2` filters it.
+   534	- [ ] `/catalog?author_id=2` answers 301 to `/books?author_id=2`, and `books.pug` has no `$_GET`.
+   535	- [ ] A refused form comes back with the messages under the fields and what you typed, and a reload clears them.
+   536	- [ ] Adding goes to the new book's page with `Book added`, saving shows `Saved`, and deleting goes to the catalog with
+   537	      `Book deleted`.
+   538	- [ ] `/books/99` answers 404 with the Not found page, and `/authors.csv` downloads the 3 authors.
+   539	- [ ] Both pages work at 375 px, and the top bar stays in place between a long page and a short one.
+   540	
+   541	## With Claude
+   542	
+   543	Ask Claude for the routes and the three views in one request:
+   544	```text
+   545	Add the Bookshelf web pages on the existing capabilities, rendered on the server, with no controller and no
+   546	JavaScript of our own. In application/config/routing/web.php replace Route::page('/', 'default/index') with
+   547	Route::redirect('/', '/books') and Route::redirect('/catalog', '/books', 301, ['keepQuery' => true]), and add a
+   548	"// BOOKSHELF PAGES" block above Route::run():
+   549	Route::page('/books', 'Bookshelf/books', ['query' => ['author_id'], 'data' => ['books' => 'list_books', 'authors' => 'list_authors']]);
+   550	Route::form('/books', 'create_book', ['success' => '/books/{id}', 'flash' => 'Book added']);
+   551	Route::page('/books/{id}', 'Bookshelf/book', ['data' => ['book' => 'get_book', 'authors' => 'list_authors'], 'notFound' => 'Bookshelf/notfound']);
+   552	Route::form('/books/{id}', 'update_book', ['method' => 'PUT', 'success' => '/books/{id}', 'flash' => 'Saved']);
+   553	Route::form('/books/{id}', 'delete_book', ['method' => 'DELETE', 'success' => '/books', 'flash' => 'Book deleted']);
+   554	Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv']);
+   555	Then the views in application/views/Bookshelf/ (extends ../default/master/site, Caligrafy's look, 4-space indents, the
+   556	top bar of the master as it is, no block brand or nav_links):
+   557	books.pug (a title band with h1.cq-display "Bookshelf", flash('success'), the add form with =csrf(), each field with old() and errors(), flash('error'); the rows of
+   558	$books['data'] with the author's name linking to ?author_id=; "Page x of y, n books" with Previous/Next that keep
+   559	$author_id, never $_GET; the Author list starting on old('author_id', $author_id); links to all books and authors.csv), book.pug (the book, an edit form with =csrf() and =methodField('PUT'), a delete form with
+   560	=methodField('DELETE') and onsubmit="return confirm('Delete this book? This cannot be undone.')"), notfound.pug ($message and an All books button).
+   561	```
+   562	
+   563	**Check** before you accept:
+   564	- [ ] There is no file in `application/controllers/` and no rule repeated in a view. The views read `errors()`,
+   565	      `old()` and `flash()`, never a `$errors` variable.
+   566	- [ ] Every form has `=csrf()`, and the edit and delete forms have `methodField('PUT')` and `methodField('DELETE')`.
+   567	- [ ] String joins in the views use `.`, not `+`, and no view reads `$_GET`.
+   568	- [ ] The checks of steps 3, 6 and 7 give what the lesson describes, at desktop width and at 375 px.
+   569	
+   570	---
+   571	
+   572	## Checkpoint
+   573	
+   574	```bash
+   575	git add -A
+   576	git commit -m "Lesson 06: the catalog page, the page of a book, the authors as CSV"
+   577	git tag lesson-06
+   578	```
+   579	Reference: [`checkpoints/lesson-06`](https://github.com/caligrafy/caligrafy-quill-course/tree/main/checkpoints/lesson-06).
+   580	
+   581	## Quiz
+   582	
+   583	1. Where is the rule "a title is required" written, and which places show its message?
+   584	2. After a refused save, the title band shows the saved title but the Title field is empty. Where does each come from?
+   585	3. You save with an empty title, then open the catalog and come back. Is the message still there? Why?
+   586	4. Why can `list_books` feed a page and a download, but `create_book` cannot?
+   587	5. `$books` already holds the page for `?author_id=2`. Why does the route also have `'query' => ['author_id']`?
+   588	
+   589	<details><summary>Show the solution</summary>
+   590	
+   591	1. Once, in the `$rules` of `create_book` (and for an update, in `handle()` of `update_book`). Its message appears under
+   592	   the field of both pages, for `curl` (lesson 05) and for AI agents.
+   593	2. The title band shows `$book`, which `get_book` reads again on every visit, so it is what is saved. The field shows
+   594	   `old('title', ...)`, which is what the visitor typed and what `Route::form` kept for the next page.
+   595	3. No. `errors()`, `old()` and `flash()` last one request, the page right after the redirect of `Route::form`.
+   596	4. Opening a page or a link must never change data, so `Route::page` and `Route::download` accept only `readOnly`
+   597	   capabilities. A change goes through a form, `Route::form`, with its CSRF token.
+   598	5. The capability gets the query string, but the view does not. The view needs the value too, for its Previous and
+   599	   Next links and to start the form on that author. `query` hands it over as a string, and a view never reads `$_GET`.
+   600	</details>
+   601	
+   602	---
+   603	**Previous.** [Lesson 05. Rules and changes](05-Rules-and-Changes) · **Next.** [Lesson 07. The REST API](07-The-REST-API)

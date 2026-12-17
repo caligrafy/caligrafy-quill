@@ -1,0 +1,250 @@
+# Changelog
+
+Every release of Caligrafy Quill is listed here. The project follows [semantic versioning](https://semver.org): a
+major version can break existing projects, a minor version adds features, a patch version only fixes bugs. Each
+release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/caligrafy-quill/tags) and
+[Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
+same number. Check the version of a project with `php caligrafer.php version`.
+
+## [2.36.1] - 2026-12-17
+
+### Changed
+- **The Vue and mobile app templates install the latest patches.** Their `package-lock.json` move to vue-router 5.7.3 and vite 8.4.4, and the Vue template to pinia 4.1.1; Capacitor stays at 8.7.1. The Vue template has no advisory. The mobile template still reports four moderate advisories in css-what, which only `@capacitor/assets` uses to draw the app icons, and which has no fixed version yet. An app created earlier keeps its own lock: run `npm update` in its folder.
+- The test libraries get their latest patches: PHPUnit 12.5.50, phpunit/php-code-coverage 12.5.10 and sebastian/complexity 5.0.1.
+
+## [2.36.0] - 2026-12-15
+
+### Added
+- **Public forms answer people, not programs (`Caligrafy\Human`).** Bots were filling a live app's public forms (sign-up, "forgot your password", a waitlist) with real people's email addresses, so the app sent email to strangers. This is called email bombing or subscription bombing, and it also reaches phones through SMS gateway addresses. A capability declared `human: true` now answers a visitor only when a person sent it from a page of the site. In the form, `=human()` next to `=csrf()` prints a token signed with `APP_KEY` that records when the page was shown, and a hidden trap field that people never see. The call is refused when the trap is filled, or when the token is missing, forged, younger than `HUMAN_MIN_SECONDS` (3), older than `HUMAN_MAX_SECONDS` (7200) or already used three times (`Human::USES`, counted in the Cache). Three uses let a person correct a field and send the form again from a page that sends it with JavaScript. With `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, the form also shows Cloudflare Turnstile and its answer is checked with Cloudflare. A Turnstile answer serves only once, so a page that sends the form with JavaScript calls `turnstile.reset()` after each answer. Turnstile is the only layer that stops a real browser driven by a program or an AI agent.
+- **Tests call as a person.** `$this->call($capability, $input, 'person')` in a `Caligrafy\Testing\TestCase` calls as a visitor who sent the site's form, with the fields of `=human()`, for capabilities declared `human: true` (`'guest'` is refused by them).
+- **`#[Capability(..., human: true)]`** checks visitors on every way in: `Route::form`, the JS client through `/capabilities`, and REST. Signed-in people, personal access tokens, the command line, jobs and queues are never asked. REST and MCP visitors have no page, so a capability declared `human: true` refuses them. `human` and `cache` cannot be combined.
+- **`Route::auth(['human' => true])`** checks the sign-up page the same way. The `Auth/register.pug` template now has `=human()` in its form.
+- **`Human::once($scope, $email, $seconds)`** is true the first time an address is seen in a scope within the window and false after, so an app sends one email per address per hour whichever form asks for it.
+- **`HttpCache::keepPrivate()`** marks an answer as this visitor's alone, so no shared cache keeps it. `Human::fields()` calls it, which means a page that prints `=human()` is never kept by the production image's cache or a CDN, even with `Route::page`'s `'cache'` option, because its token belongs to one visitor.
+- The refusal reads `Human::message()`, which is the application's lang key `human.refused` when it has one and an English sentence otherwise. It is the same whatever failed, so a program learns nothing. Every refusal is written to the audit log with the outcome `human` and the reason (`trap`, `token`, `fast`, `expired`, `reused` or `challenge`). Gotcha G194.
+
+### Limits
+- Without Turnstile, a real browser driven by a program that waits a few seconds passes the checks. Behind a proxy `REMOTE_ADDR` is the proxy's address, so the checks never depend on the address.
+
+### How to update
+`php caligrafer.php update`. Nothing changes until you opt in. Add `human: true` to the `#[Capability]` of every public form that sends email or creates accounts, and `=human()` next to `=csrf()` in its form. For the sign-up page, write `Route::auth(['human' => true])`. An untouched `Auth/register.pug` already has `=human()`, and a customized one needs it added by hand (compare it with the `.caligrafy-new` file that `update` writes next to it). To stop browsers driven by programs too, create a Turnstile widget in Cloudflare and set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `.env`. Claude Code plugin 1.48.0: G194.
+
+## [2.35.2] - 2026-12-14
+
+### Security
+- **The build tools of the Vue and mobile app templates are up to date.** The `package-lock.json` of `framework/librairies/app` and `framework/librairies/mobile` installed versions of cross-spawn, tar and minimatch with security advisories. These tools run while an app is built and are not part of the app itself. The locks now install the fixed versions, and the mobile template moves to Capacitor 8.7.1, whose command line tool uses the fixed tar. Three moderate advisories remain in `@capacitor/assets`, which has no fixed version yet. An app created earlier keeps its own lock: run `npm update` in its folder.
+
+### Changed
+- The development libraries get their latest patches: sebastian/comparator 7.1.9, symfony/var-dumper 7.4.26, symfony/deprecation-contracts 3.8.1 and symfony/polyfill-mbstring 1.44.1.
+
+## [2.35.1] - 2026-12-09
+
+### Fixed
+- **`doctor`'s `packages` check now works in the Docker dev server.** The dev image had no composer, so the check always reported `SKIP` there, which is where the documentation tells you to run `doctor`. `docker/Dockerfile` now copies composer into the dev image, as the production stage already did. An existing dev server gets it once you rebuild it with `docker compose up -d --build dev-box`. Your data stays in the MySQL volume.
+
+## [2.35.0] - 2026-12-09
+
+### Added
+- **`doctor` checks your libraries for security advisories.** A new `packages` check runs `composer audit` on the project's `composer.lock`. When a library has a known advisory, it gives a `WARN` that names the library and the `composer update` command that fixes it. `php caligrafer.php update` only updates the packages a release changes, so this is how a library your project added itself (web push, payments, an AI SDK, passkeys) stays safe. The check asks Packagist, so it is a `SKIP` when composer is missing or there is no answer, and `doctor --only project` stays offline. Gotcha G193.
+
+### Changed
+- PHPUnit 12.5.48 for the framework's own tests.
+
+## [2.34.3] - 2026-12-07
+
+### Security
+- **PHPMailer 7.4 or later.** Caligrafy now requires `phpmailer/phpmailer` `^7.4` and locks 7.5.0. PHPMailer 7.4.0 fixes eight security advisories published on 2026-12-04, among them header injection through `Priority`, the DKIM settings and an attachment's MIME type, address injection with SMTPUTF8 when mail is not sent over SMTP, data read in the clear after STARTTLS, and a slow regular expression in `html2text()`. `Caligrafy\Mail` sends over SMTP and keeps working as before. `php caligrafer.php update` raises the requirement in your `composer.json` and runs `composer update phpmailer/phpmailer` for you.
+
+### Changed
+- PHPUnit 12.5.47 for the framework's own tests.
+
+## [2.34.2] - 2026-12-03
+
+### Changed
+- **The documentation teaches.** The README, the wiki, the plugin's mirrored pages, caligrafy.com and Caligrafy Cloud are rewritten in one instructive voice, with whole sentences instead of chains of colons and dashes. Each introduction now explains that Caligrafy Quill is a framework that bridges the server and the client. You write the tables, models and capabilities in PHP, and Caligrafy carries each capability to Pug pages, JavaScript and Vue code, phone apps, a REST API and AI agents. `CONTRIBUTING.md` describes this voice for future pages.
+- **Payment's doc comments** now say that `createCheckout()` merges `$payment_intent_data` at the top level of the Checkout Session, so it can replace `line_items` with several lines, and that `chargeSavedCard()` merges `$transfer` into the PaymentIntent, so it can carry `receipt_email`. The code is unchanged.
+- **Claude Code plugin 1.46.2** adds gotcha G192. In a Pug view, an arrow function works only on a `-` code line. Anywhere else it stops the page with a misleading `unexpected token "isset"`.
+
+## [2.34.1] - 2026-11-28
+
+### Fixed
+- **`Payment::createCheckout()` with `$paymentType`**: current Stripe API versions refuse `payment_method_types` on a Checkout Session, so a checkout narrowed to some payment methods (`array('card')`) failed. It is now sent as `allowed_payment_method_types`, like `createSetupCheckout()`; without `$paymentType` the dashboard still decides (G191).
+
+## [2.34.0] - 2026-11-28
+
+### Added
+- **Saved cards in `Caligrafy\Payment`**: a customer saves a card once on a Stripe page and is charged later without being on the page (a meal approved after it is eaten, a renewal). `createCustomer($email, $name, $metadata)`; `createSetupCheckout($customerId, $successUrl, $cancelUrl, $currency, $locale, $metadata, $paymentTypes)`, Checkout in setup mode (nothing charged; `array('card')` keeps bank debits out); `savedCard($session)`, the card a finished setup saved, with a label to show ("Visa •••• 4242", "04/31"); `chargeSavedCard($amount, $currency, $customerId, $paymentMethodId, $metadata, $description, $transfer, $idempotencyKey)`, an off-session charge with Stripe Connect's fee and destination and an idempotency key, which says `requires_action` when the bank wants the cardholder (take the payment on a page then) and gives Stripe's `code` on a decline; `removeSavedCard($paymentMethodId)` (G191).
+- `new Payment($client)` takes a stand-in for Stripe's client, so a project's tests run without Stripe (stripe-php is not needed then).
+
+## [2.33.1] - 2026-11-27
+
+### Fixed
+- **One import map per page**: a page that already had an import map of its own (a bare name such as `three` for a library it bundles) got a second one from `importmap()`, and browsers that do not merge import maps ignore the second, so its library was not found. `importmap()` now takes the page's own entries, `importmap(['three' => $home . 'public/js/vendor/three/three.module.js'])`, and prints one map with both; the page removes its own `script(type='importmap')` (G190). `Caligrafy\Modules::map()` and `tag()` take them as a third argument.
+
+### How to update
+`php caligrafer.php update`. A page with its own `script(type='importmap')` moves its entries into `importmap([...])`. Claude Code plugin 1.45.1.
+
+## [2.33.0] - 2026-11-27
+
+### Added
+- **Script modules at versioned addresses (the import map)**: `importmap()` prints, in a layout's head, an import map that gives every `.js` file under `public/js` an address versioned by its modification time (`node_modules`, `dist` and `vendor` folders left out). What a page's script imports (`./app.js`, `../capabilities.js`) is then never an old copy a browser kept: after a release, an old `capabilities.js` without a capability the new page script imports used to stop that script with "does not provide an export named ..." (a page whose buttons and tabs do nothing until a hard refresh). Caligrafy's layouts (`site.pug`, `layoutblocks.pug`) print it; a project with its own layout adds `!= importmap()` to its head, before any module script (G190). `Caligrafy\Modules::map()` and `tag()` build it.
+- Found on an app whose admin page stopped answering after a release that added two capabilities: the page script was new, its cached `capabilities.js` was not.
+
+### How to update
+`php caligrafer.php update`. Caligrafy's layouts have it; a project's own layout (`application/views/**/layout.pug` or a master of its own) adds `!= importmap()` in its head, before any `script(type='module')`. Claude Code plugin 1.45.0: G190.
+
+## [2.32.0] - 2026-11-26
+
+### Added
+- **Notifications inside the app (the inbox)**: every `Notify::user()` message is also kept for the user to read inside the app, whatever channels they turned on (table `caligrafy_inbox`, with `platform install`; the newest 200 per user, 90 days). `Notify::inbox($userId, $limit, $before)` lists them newest first with the unread count, `Notify::unread($userId)` counts them, `Notify::read($userId, $ids)` marks them read (every one without ids). Two capabilities in every project, `notify_inbox` and `notify_read` (not MCP tools), and `notify.js` gains `Notify.inbox()` and `Notify.read()`. A message sent with `'inbox' => false` is not kept (`notify_test` sends that way). The page draws its own bell and list.
+
+### Changed
+- `Notify::user()` returns `inbox` (the id kept, or null) beside `push`, `email` and `skipped` (G189). `Notify::forget()` deletes the inbox too.
+- The documentation of `Route::mobile`'s `view` option (2.31.0) in the README and the API reference.
+
+## [2.31.0] - 2026-11-25
+
+### Added
+- **The consent page of a phone app in the site's own look**: `Route::mobile(['scheme' => ..., 'view' => 'Auth/mobile'])` shows the page that asks "Sign in on this phone?" (`/mobile/authorize`) with the site's own view, a copy of `framework/views/mobile/authorize.pug` that extends the site's layout. It gets the same `$mobile` and `$user`; its form must keep `=csrf()`, the five hidden fields and the two `decision` buttons (G188). A name outside `application/views` (`..`, an extension) is refused. Without `view`, the framework's page, as before.
+- Asked for by an app with its own design system, whose phone app showed Caligrafy's page at the moment it asks for trust.
+
+### How to update
+`php caligrafer.php update`. Nothing changes until `view` is set. Claude Code plugin 1.43.0: G188.
+
+## [2.30.0] - 2026-11-25
+
+### Added
+- **`MAIL_RATE_PER_HOUR`**: the most emails an app sends in an hour. Every email goes through `Mail::sendMail()` (sign-up confirmations, password resets, notifications, an app's own), which counts them per clock hour in the cache (shared by the web server, the queue and the scheduler). Over the limit nothing is sent, the log says so and `sendMail()` returns `false`; `Mail::limited()` says the last email was held back, `Mail::rate()` and `Mail::sentThisHour()` read the limit and the count. Notifications report the email as `rate-limited` and still send the push. Empty or 0 (the default): no limit, as before. With `CACHE_STORE=off` there is nowhere to count and nothing is held back.
+- Asked for so that apps sharing a mail account cannot stop email for each other: Caligrafy Cloud now gives every hosted app without its own `MAIL_HOST` its mail, from `<name>-app@caligrafy.com`, and sets this limit with it.
+
+### Fixed
+- **`new Mail()`** in a command, a job or a test that did not load the settings no longer stops with *Undefined constant MAIL_HOST*: it reads `MAIL_*` from the environment.
+
+### How to update
+`php caligrafer.php update`. Nothing changes until `MAIL_RATE_PER_HOUR` is set. Claude Code plugin 1.42.0: G186 (a sign-in page shows a waiting message once), G187 (the hourly limit).
+
+## [2.29.0] - 2026-11-25
+
+### Added
+- **Stripe Connect transfers** (`Caligrafy\Payment`): `createTransfer($amount, $currency, $destination, $metadata = array(), $transferGroup = null, $description = null, $idempotencyKey = null)` sends money from the platform's Stripe balance to a connected account (`acct_...`), the amount in the smallest currency unit like the other methods; `$idempotencyKey` is sent as Stripe's `Idempotency-Key`, so a payout run can be retried without paying anyone twice. `retrieveTransfer($transferId)` reads one back and `reverseTransfer($transferId, $amount = null)` takes all or part of it back. Each returns `array('action_success' => true, 'data' => <Stripe object>)` or `array('action_success' => false, 'error' => <message>)`, like the rest of the class.
+- Asked for to pay an app's ambassadors their monthly commission share. Claude Code plugin 1.41.0: the API reference and the payments page.
+
+### How to update
+`php caligrafer.php update`. Nothing changes for an app that does not call the new methods.
+
+## [2.28.1] - 2026-11-25
+
+### Fixed
+- **`APP_LOCALE`**: the `.env` template had it twice (its old, unused `en_US` and a new empty line); it now has one, `APP_LOCALE=en`, documented. A value with a region (`en_US`, `fr_CA`) is read as its language (`en`, `fr`), by `Lang` and by `doctor`.
+- **Sign-up in other languages**: when the two passwords differ, the message under the password field is `Route::auth`'s `mismatch` message (translatable with `t()`), not an English sentence.
+- **The JS client** (`php caligrafer.php client`): a successful answer that is not JSON (a PHP warning printed before it while developing, a proxy's page) is a `CapabilityError` with the code `not_json` and the start of the answer, instead of a `TypeError` (*Cannot read properties of null*).
+- Found while building an app in English, French and Arabic. Plugin 1.40.1.
+
+## [2.28.0] - 2026-11-25
+
+### Added
+- **Languages** (`Caligrafy\Lang`): an app's pages, form messages, numbers, dates and amounts follow each visitor's language. `APP_LOCALES=en,fr,ar` lists the languages, `APP_LOCALE` the default; the words are in `application/lang/<code>.json` (nested objects, `{name}` variables, `"one|other"` or `"zero|one|other"` picked by a `count`). The visitor's language comes from `?lang=<code>` (remembered in the cookie `lang` for a year), the cookie, the browser's `Accept-Language` (`fr-CA` matches `fr`), then `APP_LOCALE`; only the app's languages are used. A missing word falls back to the default language, then to its key.
+- **Helpers for views**: `t('home.title', ['count' => 3])`, `locale()`, `locales()`, `lang_dir()` (`rtl` for Arabic, Hebrew, Persian, Urdu and a few others), `lang_url('fr')` (this page in another language) and `lang_json('app')` (the words a script needs, safe inside a `script` tag); each is defined only when the app has no function of that name. `Lang::money()`, `Lang::number()` and `Lang::date()` format in each language's way with `intl`.
+- **Right to left**: the master layouts set `html(lang=locale(), dir=lang_dir())`, and Caligrafy's stylesheets (`tokens.css`, `layout.css`, `look.css`) use logical properties (`margin-inline-start`...), so an Arabic page mirrors by itself.
+- **Form messages in the visitor's language**: the capabilities' validator uses GUMP's messages in that language when GUMP has it; the file's `validation` object (keyed by rule) replaces any of them, which is how Arabic gets its messages, and `fields` names the fields.
+- **`doctor`**: a *Languages* line when `APP_LOCALES` is set: a missing or broken file, a default that is not one of the languages, words missing in a language.
+- **Claude Code plugin 1.40.0**: the API reference, the wiki page *Languages*, G184-G185.
+
+### How to update
+`php caligrafer.php update`. Nothing changes for an app without `APP_LOCALES`: English, left to right, the same messages. A project made before 2.28.0 keeps its own `site.pug`: change `html(lang="en")` to `html(lang=locale(), dir=lang_dir())` there.
+
+## [2.27.2] - 2026-11-24
+
+### Fixed
+- **`Route::mobile` in a project without accounts**: it threw unless `Auth::authentication(...)` was set up, so an app whose capabilities are public (a game, a catalog) could not have a phone app. Without accounts it now declares no sign-in address and only lets the project's phone apps call it (CORS): they call the public capabilities with no sign-in and no token. With accounts nothing changes.
+- **Phone apps that use the JS client** (`public/js/capabilities.js`): it sends `X-CSRF-Token`, which the CORS answer to the browser's preflight did not allow, so every call from the app failed ("Could not reach the site"). The preflight now allows it, with `Authorization`, `Content-Type` and `Accept`.
+- Found while turning Holiday Bingo into an iOS and Android app (its own pages bundled in the app, tested in one game hosted on an iPhone simulator and played on an Android emulator): G183. Plugin 1.39.2.
+
+## [2.27.1] - 2026-11-24
+
+### Fixed
+- **`php caligrafer.php mobile` in the Docker server**: the project's folder there is `/var/www/html`, so the default app id and address came out as `com.html.<name>` and `https://html.caligrafy.com`. The defaults now use the project's database name (`DB_DATABASE`) when it is the project's own, and otherwise the command asks for `--id` and `--url` and says why. On the computer nothing changes.
+- **Phone apps start at once**: the app drew nothing until the site had confirmed its session; it now opens on the session kept on the phone and asks the site in the background (a revoked token still signs it out).
+- **Notifications on phones**: *Turn on notifications* first asks the site whether it sends to iPhones (Apple) or Android phones (Firebase): when it does not, the app says *This app does not send notifications to iPhones yet* instead of asking the person's permission for nothing; when Apple or Google does not answer, it says which.
+- **The template**: `npm run lint` passes on a new app (three values were assigned and never read); `npm run native` names each file it changed once.
+- **Documentation**: a *Phone and tablet apps* section in the README, and the course's lesson 18, *Bookshelf in the stores*: the Bookshelf app built, checked in a browser, on an iPhone simulator and on an Android emulator, step by step. Plugin 1.39.1.
+
+## [2.27.0] - 2026-11-24
+
+### Added
+- **Phone and tablet apps** (`php caligrafer.php mobile <name> [--id com.example.books] [--display "Books"] [--url https://...]`): an iOS and Android app of the project in `public/<name>`, from the new template `framework/librairies/mobile`: the Vite Vue app of `create`, wrapped by Capacitor 8 into the native `ios/` and `android/` projects (with Node.js 22+ it installs the packages, adds both, sets them up and makes the icons; without it, it says what to run). The app signs its user in through the site, calls the capabilities as that person (`call('list_books', { page: 1 })`), turns notifications on, and is styled by Caligrafy's look and the design style, bundled so it works offline. `npm run dev` (a browser), `npm run ios` (Xcode), `npm run android` (Android Studio).
+- **`Route::mobile(['scheme' => '<app id>'])`** (`Caligrafy\Mobile`): signing in from an app without a password in the app. The app opens `/mobile/authorize` in the system browser with a PKCE challenge; the person signs in on the site's own page (or creates an account), then allows the device on a consent page; the site sends them back to the app (`<app id>://auth?code=...`) with a one-time code (5 minutes, only its hash kept) that `/mobile/token` trades, with the verifier, for a personal access token of that person ("Mobile: <device>", the `scopes` and `days` of the route: `['*']` and 90 by default). `/mobile/session` says who the token signs in, `/mobile/signout` revokes it. CORS for the app's own origins (`capacitor://localhost`, `https://localhost`, this computer while developing) and the `origins` option, never with credentials: the session cookie never leaves the site. While the site runs on this computer, `npm run dev` signs in the same way, the code coming back to the browser.
+- **Push notifications on phones**: `Notify::user()` now reaches the person's iPhones and iPads through Apple (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC`, `APNS_ENVIRONMENT=sandbox` for builds run from Xcode) and their Android devices through Firebase Cloud Messaging (`FCM_SERVICE_ACCOUNT`), alongside the browsers and email, with no new dependency (the ES256 and RS256 signatures with PHP's openssl, Apple over HTTP/2 with curl). The capabilities `notify_register_device` and `notify_forget_device`; `notify_status` counts the phones. A device Apple or Firebase says is gone is forgotten, and so are the phones of a sign-in when the app signs out. The table `caligrafy_push_devices` (and `caligrafy_mobile_codes`) come with `php caligrafer.php platform install` and the deploy step.
+- **Store builds**: each app has `fastlane/Fastfile` (`ios beta`: TestFlight, signed by Xcode with an App Store Connect API key, no certificate to keep; `android beta`: the internal testing track of Google Play, signed with the upload key) and `.github/workflows/mobile-<name>.yml`, which runs them on GitHub's Mac and Linux runners from the repository's secrets. The version is the app's `package.json`; the build numbers follow the stores'.
+- **Tested on devices**: an iPhone simulator (iOS 27.2) and an Android emulator (Android 16) ran the whole path: the site's sign-in in the phone's browser, Allow, back in the app, a restart, notifications turned on (iOS: permission, Apple token, registered on the site, shown, opening the app) and sign-out (token revoked, phone forgotten). What they showed is built in: development builds (`npm run ios`, `npm run android`, `npm run sync`) call the local site over http, the Android emulator at `10.0.2.2` and its web view allowed to (`--dev` only), plain http to this computer's addresses only; the store builds are `npm run release:ios` and `release:android`; the top bar keeps clear of the notch and the Dynamic Island (G181, G182).
+- **Claude Code plugin 1.39.0**: the `mobile` skill (creates the app, wires `Route::mobile`, checks it in a browser and a simulator, sets up push, and walks the owner through the Apple and Google accounts, keys and secrets the stores need); the `ship` skill sends the store builds once the site is online; G175-G182.
+
+### How to update
+`php caligrafer.php update`, then `php caligrafer.php platform install` (locally; online the deploy step creates the two new tables). Nothing changes for a project without `Route::mobile`: no CORS header is sent and `Notify` only adds the phones a person registered.
+
+## [2.26.3] - 2026-11-23
+
+### Fixed
+- **Dependencies**: vlucas/phpdotenv 5.8.1 (reads `.env` faster: nested variables resolved without repeated copying, multi-line values collected in linear time; values are read the same way), PHPUnit 12.5.45 (fixes to baselines and to JUnit output on the standard output), and symfony/polyfill-mbstring 1.43.3 with them. `composer audit` finds no advisory.
+
+## [2.26.2] - 2026-11-17
+
+### Fixed
+- **Two apps on one host no longer sign each other out**: `SESSION_NAME` names the session cookie (letters, digits and underscores, with at least one letter; empty keeps `PHPSESSID`, so nothing changes for a project that does not set it). Browsers share cookies between the ports of a host: with two Caligrafy apps on `localhost`, signing in to one replaced the other's session, and a sign-in through another app (caligrafy.com through Caligrafy Cloud) came back with "This sign-in expired or did not start here" (G173).
+- **`doctor` warns about settings that silently do nothing**: a `SESSION_NAME` PHP refuses (the cookie stays `PHPSESSID`), a `GOOGLE_ANALYTICS_ID` that is an old Universal Analytics id (`UA-`, which Google stopped collecting in 2023), and a `GOOGLE_ANALYTICS_ID` set while `APP_ENV` is not `production`, where the layout never prints the tag (G174). Nothing is printed when these settings are fine.
+- **Documentation**: an app on the marketplace now gives its visitors 15-minute trials on Caligrafy Cloud, its own users included; its owner, maker, buyers and the administrators are never limited (G172). The marketplace skill, the wiki pages "Putting it Online" and "Deploying to Caligrafy Cloud" and the gotchas say so.
+
+## [2.26.1] - 2026-11-15
+
+### Fixed
+- **Capability calls are 1.75 to 1.9 times faster** on the web server (2 CPUs: a capability returning 20 items went from 2,816 to 4,948 requests per second, 20 database rows from 2,319 to 4,398). Each call rebuilt the whole registry of capabilities: it sorted every declared class (719 with preloading), checked each for a `Service` and read the attributes of every one, about 160 µs of the 180 µs a call cost more than a plain route. `Capabilities::get()` now reads a cached copy of the registry kept next to the class map and loads only the capability it calls; the cache is out of date whenever the class map changes (a file added, removed or edited) or the framework's own service files change, and a name it does not know, a class registered by hand or `CLASS_MAP=false` builds the registry as before. `Capabilities::all()` sorts only the services. Answers are unchanged.
+
+## [2.26.0] - 2026-11-15
+
+### Added
+- **Production image sized to its container** (`docker/production/start.sh`, the Dockerfile's start): Apache runs `PHP_PROCESSES` PHP processes instead of Apache's default of up to 150; by default it follows the app: 2 per CPU the container may use (its cgroup quota, at least 4), the fastest for pages and the database, or 6 per CPU (at least 16) when an AI key is set (`OPEN_AI_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`...), because a request waiting on an AI answer holds its process; keep-alive is off (`KEEP_ALIVE=on` keeps it: the proxy in front keeps visitors' connections open). `doctor` says which default applies, warns when an app that calls an AI service sets fewer than 16 processes, and when MySQL allows fewer connections than the processes need.
+- **Persistent database connections** (`DB_PERSISTENT`, on by default for MySQL and PostgreSQL in a web server, never on the command line): each process keeps its connection between requests; a transaction a request left open is rolled back and the session time zone set again first. `DB_PERSISTENT=false` connects on every request as before. Controllers reuse the request's connection instead of opening a second one.
+- **Faster start of every request and of every container**: OPcache settings for production (no file checks, more memory), OPcache preloading of the framework's classes and the libraries every request uses (`framework/preload.php`, `PRELOAD=off`), and `php caligrafer.php optimize` (compiles every Pug view and builds the class map; the image runs it at start as the web server's user). The AI model constants of `Agent`, `Assistant` and `OpenAI` moved to `framework/settings/models.php`: those three classes and `Doctor` are no longer loaded by every request.
+- **Response cache**: `#[Capability(..., readOnly: true, public: true, cache: 30)]` and `Route::page('/about', 'about', ['cache' => 30])` mark an answer to a visitor (a GET with no session cookie and no token) `Cache-Control: public`; the production image's Apache keeps it in memory and answers the next visitors without PHP (`docker/production/cache.conf`, `CACHE=off`). An answer that sets a cookie (a form's CSRF token), goes to a signed-in person or a token, or is not a 200 is never kept (`Caligrafy\HttpCache::guard`). `Route::capabilities()` also answers GET for read-only capabilities (405 for the others).
+- **Async server** (experimental, `Caligrafy\Async`): `php caligrafer.php add async` (Workerman), then `ASYNC=on` in the production image or `php caligrafer.php async start`. Processes that keep the application in memory answer the capabilities channel (`GET /capabilities`, `/capabilities/{name}`) and pass every other request to Apache. Only capabilities that pass `Async\Eligibility` run there (no session, no superglobals, no output, no `exit`, no static state, not `webOnly`, no file input: `php caligrafer.php async check` lists them and why); everything a request leaves in memory is forgotten after it (`Async\Kernel::endRequest`). `Rest::answer()` returns a capability's answer without printing it.
+- **Optional SDKs** (`php caligrafer.php add <payments | ai | push | passkeys | snap | async | facedetect>`): Stripe, Groq, web push, passkeys, the Anthropic SDK and Workerman are no longer installed in every project; a class that needs one says which command adds it (`Caligrafy\FeatureMissing`), and `doctor` reports a feature configured in `.env` or used in `application/` without its SDK. FaceDetect's models and example pictures are downloaded (pinned versions, SHA-256 checked) when a FaceDetect app is created. A new project installs 13 packages and 15 MB instead of 44 packages and 72 MB; `update` keeps the packages a project uses.
+- **An index for coding agents**: `llms.txt`, `llms-full.txt` (`qa/build-llms-full.php`), `context7.json` and `AGENTS.md`; and a generated API reference of every class and method in the wiki (`qa/build-api-reference.php`).
+
+### Changed
+- **N+1 prevention is on by default**: calling a relation method on one of several rows a query read throws `[ERROR 2004] Lazy loading prevented` in development, with the `with('<relation>')` fix; production logs a warning instead. `->lazy()`, `#[Caligrafy\Lazy]` or `STRICT_RELATIONS=false` allow it.
+- **A write capability declared without a scope needs a token with the scope named after it** (or `*`); signed-in pages and the command line are unaffected. `doctor` lists such capabilities; `TOKEN_DEFAULT_SCOPES=false` (deprecated) restores the old behavior.
+- `pug-php/pug` is no longer a dependency (only Phug was used).
+
+## [2.25.0] - 2026-11-15
+
+### Added
+- **Card views** (`application/views/snap/<capability>.pug`): a Show card (a list, a record) shows its card view, a small Pug view made for the card in the app's own markup and classes, rendered by the server inside the card (`Snap\Views::card()`). It gets `$rows` and `$page` for a list, `$record` for one record, `$result`, `$input`, `$card`, `$home`, `$authorized` and `$user`; a link with `data-snap-open="<capability>"` and `data-snap-input` opens that card in the conversation. A card view that fails to render is logged and the card is designed instead. The hint `'card' => 'snap/list_books'` gives a capability another card view (the same rows for a search), `'card' => false` none.
+  - Its first line names the page it was made from and that page's fingerprint (`//- snap card of list_books, from Bookshelf/books.pug 5fb9e0cf`): `php caligrafer.php snap views` lists each card that shows data with its card view, the stale ones (exit 1) and the designed ones; `doctor` warns about stale card views.
+  - The `assistant` skill of the Claude Code plugin writes them from the app's pages and the scripts that draw them, keeping only what a card needs, with the app's classes only.
+
+### Changed
+- A card never shows a whole page: without a card view, it shows the part of a page marked `data-snap="<capability>"`, else a card designed from its data. A page without a mark is used whole only when the hint `view` names it.
+- A card is named by its record's own title, name, label, subject, headline or code before a related record, and by the people around it (owner, author, borrower...) only when nothing else names it: a case is "Pediatric Brain Cancer", not its owner's name.
+
+## [2.24.1] - 2026-11-14
+
+### Fixed
+- An app's tests that fake the assistant's model with `Snap\Planner::$transport` pass again: the designer of Snap cards sent its own requests to that fake (and its answers were not a design), so the planner's last request and the cards were not what the test expected. The designer has its own fake, `Snap\Designer::$transport`, and otherwise asks Claude only when `ANTHROPIC_API_KEY` is set.
+
+## [2.24.0] - 2026-11-14
+
+### Added
+- **A Snap card shows the page made for its capability** (`Caligrafy\Snap\Views`): a capability that is the first data of a `Route::page` is shown through that page, the real view with its design, scripts and data, in the card (`?snap-embed=<capability>`, rendered as the person): without the site's frame (any layout: the bars, menus and side rails around `main`), unrolled when the layout scrolls inside the screen, its links opening in the page around the card, sized to its height (760px at most, then it scrolls). The route variables are filled from the card's inputs (`/books/{id}` with `id`), and the inputs the page reads from its address are added (`query`).
+  - A view marks the part that shows one capability with `data-snap="<capability>"` (`section(data-snap='get_book')`): the card shows that part alone. Without a mark, the card of a capability that only reads shows the page without its forms that change things (those are the card's actions).
+  - A page made to create or change something (`/new`, `/create`, `/add`, `/edit`, `/bulk`, `/import`, `/upload`, `/compose`, `/setup`) and a page that only also reads a capability are not used. The hint `'view' => 'Books/index'` picks a page, `'view' => false` keeps a capability out of it.
+  - `Route::pages()` lists the pages `Route::page` declared.
+- **A capability without a page gets a card designed for its data** (`Caligrafy\Snap\Designer`), in the app's design system (the `--design-*` tokens of `DESIGN_STYLE`, else Caligrafy's): a record becomes a hero (title, eyebrow, subtitle, badges with tones, image), stats, details, longer text and tags; a list becomes rows with a title, a line under it, a side with up to three short facts and a badge. Ids, keys, secrets and technical fields stay out; dates, amounts, shares, emails and links are formatted.
+  - With `ANTHROPIC_API_KEY`, Claude designs it from a sample of the data (a structured output that can only name the data's own fields, known formats and tones), once per data shape: it is kept 30 days in the cache. Without a key, or `Designer::$model = false`, rules from the names and values of the fields design it.
+  - The hint `'design' => ['title' => 'name', 'subtitle' => 'role', 'meta' => [...], 'badge' => [...]]` designs it by hand.
+
+### Fixed
+- `server start`, `server rebuild`, `quickstart` and `.bin/server` print the ports this computer really uses: the ones Docker published (`docker compose port`), else the compose files with their `docker-compose.override.yml` (a project moved to 8170, 8171 and 3416 because another one holds 8080, 8077 and 3306), else 8080, 8077 and 3306. They printed 8080 and 8077 whatever the override said, `rebuild` always 8080 and `.bin/server` `http://localhost:8080/caligrafy-quill`. `server start` also prints the MySQL port.
+- `php caligrafer.php server start`, `stop` and `rebuild` work when run by hand: they waited for a last word only `.bin/caligrafer` adds, so `start` did nothing and `stop` answered "You are using a local Apache server". `.bin/caligrafer` now says `local` only when a local web server (MAMP, XAMPP, LAMP) runs.
+- `doctor` names the real phpMyAdmin port when the database is missing.
+
+## [2.23.0] - 2026-11-14

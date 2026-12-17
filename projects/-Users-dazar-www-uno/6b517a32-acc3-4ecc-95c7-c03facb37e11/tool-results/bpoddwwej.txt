@@ -1,0 +1,1012 @@
+// What the Flare screens share: avatars, reactions, the keys kept on this device and the watch of a table.
+import { getTable, configure, CapabilityError } from '../capabilities.js'
+
+// the capabilities live under the application's root, also when it is served from a folder
+configure({ baseUrl: new URL('../../../', import.meta.url).pathname.replace(/\/$/, '') })
+
+export const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐙', '🦄', '🐵', '🐧', '🐨', '🦉', '🐲']
+export const AVATAR_COLORS = ['#ff7a3a', '#9aa6c8', '#43d17a', '#f0b43a', '#ff9f43', '#d65ad8', '#c48bff', '#b07a4a', '#4fb7ff', '#a0a8b8', '#c9a46a', '#3ad1a0']
+export const EMOTES = { cheer: '🎉', laugh: '😂', shock: '😱', fire: '🔥', clap: '👏', cry: '😭', love: '😍', cool: '😎' }
+
+export const TAUNTS = {
+  skip: ['See you next round!', 'Not today!', 'Sit this one out', 'Skipped!'],
+  draw2: ['Pick up two!', 'Here, have some', 'Gift delivery!'],
+  wild4: ['FOUR for you!', 'Oof. Plus four.', 'Mean, but legal'],
+  reverse: ['Other way round!', 'U-turn!', 'Plot twist!'],
+  stack: ['STACKED!', 'Pile it on!', 'Chain reaction!']
+}
+export const pick = list => list[(Math.random() * list.length) | 0]
+
+export function roomCode () {
+  const parts = location.pathname.split('/').filter(Boolean)
+  return (parts[parts.length - 1] || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4)
+}
+
+// keys of this device: the big screen's host key and a phone's seat key, by room
+export const keys = {
+  host (code) { return localStorage.getItem('flare:host:' + code) },
+  setHost (code, key) { localStorage.setItem('flare:host:' + code, key) },
+  seat (code) {
+    try { return JSON.parse(localStorage.getItem('flare:seat:' + code) || 'null') } catch (e) { return null }
+  },
+  setSeat (code, seat) { localStorage.setItem('flare:seat:' + code, JSON.stringify(seat)) },
+  forgetSeat (code) { localStorage.removeItem('flare:seat:' + code) }
+}
+
+/**
+ * Watches a table: asks for what changed every interval (faster while the page is visible) and hands each new
+ * state to onState; the events since the last look come with it, for the animations.
+ */
+export function watch (code, onState, onError, interval = 650) {
+  let version = 0
+  let stopped = false
+  let failures = 0
+  async function tick () {
+    if (stopped) return
+    try {
+      const answer = await getTable({ code, since: version })
+      failures = 0
+      if (answer.changed) {
+        version = answer.version
+        await onState(answer)
+      }
+    } catch (e) {
+      failures++
+      if (onError) onError(e, failures)
+      if (e instanceof CapabilityError && e.status === 404) { stopped = true; return }
+    }
+    const wait = document.hidden ? 3000 : interval * Math.min(1 + failures, 6)
+    setTimeout(tick, wait)
+  }
+  tick()
+  return {
+    stop () { stopped = true },
+    get version () { return version },
+    now () { version = Math.max(0, version) }
+  }
+}
+
+export function el (tag, className, text) {
+  const e = document.createElement(tag)
+  if (className) e.className = className
+  if (text !== undefined) e.textContent = text
+  return e
+}
+
+export function avatarBadge (player, size = '') {
+  const b = el('span', 'avatar ' + size, AVATARS[player.avatar] || '🙂')
+  b.style.setProperty('--avatar-color', AVATAR_COLORS[player.avatar] || '#888')
+  return b
+}
+
+export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Flare celebrations on a 2D layer over everything: confetti, fireworks, sparks, callouts and floating reactions.
+import { SUITS } from './cards.js'
+
+const COLORS = ['#ff5a36', '#33a6ff', '#2fe07a', '#ffc93a', '#ffffff', '#e8c46a', '#c86bff']
+let canvas = null
+let ctx = null
+const bits = []
+let running = false
+
+function layer () {
+  if (canvas) return
+  canvas = document.createElement('canvas')
+  canvas.className = 'fx-layer'
+  canvas.setAttribute('aria-hidden', 'true')
+  document.body.appendChild(canvas)
+  ctx = canvas.getContext('2d')
+  const size = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    canvas.width = innerWidth * dpr
+    canvas.height = innerHeight * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+  size()
+  addEventListener('resize', size)
+}
+
+function loop () {
+  if (!bits.length) { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); return }
+  running = true
+  ctx.clearRect(0, 0, innerWidth, innerHeight)
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const b = bits[i]
+    b.life -= 1 / 60
+    if (b.life <= 0 || b.y > innerHeight + 40) { bits.splice(i, 1); continue }
+    b.vx *= b.drag
+    b.vy = b.vy * b.drag + b.g
+    b.x += b.vx
+    b.y += b.vy
+    b.rot += b.spin
+    const a = Math.min(1, b.life / 0.6)
+    ctx.save()
+    ctx.globalAlpha = a
+    ctx.translate(b.x, b.y)
+    if (b.kind === 'paper') {
+      ctx.rotate(b.rot)
+      ctx.scale(1, Math.cos(b.rot * 2.3))   // the flutter of a falling paper
+      ctx.fillStyle = b.color
+      ctx.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2)
+    } else {
+      ctx.globalCompositeOperation = 'lighter'
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, b.size)
+      g.addColorStop(0, '#fff')
+      g.addColorStop(0.3, b.color)
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(0, 0, b.size, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  requestAnimationFrame(loop)
+}
+
+function start () { if (!running) requestAnimationFrame(loop) }
+
+/** Confetti from both bottom corners (and the top when big) */
+export function confetti (amount = 160) {
+  layer()
+  const shoot = (x, y, dir) => {
+    for (let i = 0; i < amount / 2; i++) {
+      const angle = (-Math.PI / 2) + dir * (0.25 + Math.random() * 0.55)
+      const speed = 9 + Math.random() * 13
+      bits.push({ kind: 'paper', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, g: 0.32, drag: 0.985,
+        rot: Math.random() * 6, spin: (Math.random() - 0.5) * 0.4, size: 8 + Math.random() * 9,
+        color: COLORS[(Math.random() * COLORS.length) | 0], life: 4 + Math.random() * 2 })
+    }
+  }
+  shoot(0, innerHeight, 1)
+  shoot(innerWidth, innerHeight, -1)
+  start()
+}
+
+/** A shower from the top: the long celebration of a win */
+export function rain (seconds = 5) {
+  layer()
+  const end = performance.now() + seconds * 1000
+  const drop = () => {
+    for (let i = 0; i < 6; i++) {
+      bits.push({ kind: 'paper', x: Math.random() * innerWidth, y: -20, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3,
+        g: 0.05, drag: 0.995, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 0.3, size: 8 + Math.random() * 8,
+        color: COLORS[(Math.random() * COLORS.length) | 0], life: 8 })
+    }
+    start()
+    if (performance.now() < end) setTimeout(drop, 60)
+  }
+  drop()
+}
+
+/** A firework burst at a point of the screen */
+export function burst (x, y, color, amount = 70) {
+  layer()
+  for (let i = 0; i < amount; i++) {
+    const a = Math.random() * Math.PI * 2
+    const s = 2 + Math.random() * 7
+    bits.push({ kind: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.08, drag: 0.96, rot: 0, spin: 0,
+      size: 3 + Math.random() * 5, color: color || COLORS[(Math.random() * 4) | 0], life: 0.8 + Math.random() * 0.8 })
+  }
+  start()
+}
+
+export function fireworks (count = 7) {
+  for (let i = 0; i < count; i++) {
+    setTimeout(() => burst(innerWidth * (0.15 + Math.random() * 0.7), innerHeight * (0.15 + Math.random() * 0.4),
+      COLORS[i % COLORS.length], 90), i * 320)
+  }
+}
+
+/** A big word that stamps on the screen: FLARE!, SKIP!, +4, CAUGHT! */
+export function callout (text, opts = {}) {
+  const el = document.createElement('div')
+  el.className = 'fx-callout ' + (opts.className || '')
+  el.textContent = text
+  if (opts.color) el.style.setProperty('--fx-color', opts.color)
+  if (opts.sub) {
+    const s = document.createElement('small')
+    s.textContent = opts.sub
+    el.appendChild(s)
+  }
+  document.body.appendChild(el)
+  setTimeout(() => el.remove(), opts.duration || 1700)
+  return el
+}
+
+/** A reaction that floats up from a point of the screen */
+export function floatUp (content, x, y, opts = {}) {
+  const el = document.createElement('div')
+  el.className = 'fx-float ' + (opts.className || '')
+  el.textContent = content
+  el.style.left = x + 'px'
+  el.style.top = y + 'px'
+  el.style.setProperty('--drift', ((Math.random() - 0.5) * 120) + 'px')
+  document.body.appendChild(el)
+  setTimeout(() => el.remove(), 2600)
+}
+
+export function shake (el = document.body, strength = 1) {
+  el.style.setProperty('--shake', strength)
+  el.classList.remove('fx-shake')
+  void el.offsetWidth
+  el.classList.add('fx-shake')
+  setTimeout(() => el.classList.remove('fx-shake'), 600)
+}
+
+export function flash (color) {
+  const el = document.createElement('div')
+  el.className = 'fx-flash'
+  el.style.setProperty('--fx-color', color || '#fff')
+  document.body.appendChild(el)
+  setTimeout(() => el.remove(), 700)
+}
+
+export function suitColor (suit) { return SUITS[suit] ? SUITS[suit].glow : '#e8c46a' }
+
+export function buzz (pattern) {
+  try { if (navigator.vibrate) navigator.vibrate(pattern) } catch (e) { /* not on this device */ }
+}
+// Flare: the big screen. A lit 3D table (Three.js) where every card played, drawn or dealt flies for real,
+// and the room's events become callouts, sparks, shockwaves and cheers.
+import { THREE, scene, camera, cameraBase, cameraLook, R, RX, key, mood, GLOW, table, glowMat, ring, chevronMat, CT, makeCard, setFace, refreshCards, render, lowerQuality } from './scene.js'
+import qrcode from '../vendor/qrcode/qrcode.mjs'
+import { startGame, skipTurn, CapabilityError } from '../capabilities.js'
+import { cardCanvas, fontsReady, SUITS, suitOf, valueOf, isWild } from './cards.js'
+import { AVATARS, EMOTES, TAUNTS, pick, roomCode, keys, watch, el, avatarBadge, sleep } from './common.js'
+import * as sfx from './audio.js'
+import * as fx from './fx.js'
+
+const NO_SUIT = { name: 'Wild', glow: '#e8c46a', hex: 0xe8c46a }
+const suitInfo = s => SUITS[s] || NO_SUIT
+
+const home = new URL('../../../', import.meta.url).pathname
+const code = roomCode()
+const hostKey = keys.host(code)
+
+// ---------------------------------------------------------------------------------------------------------------
+// the scene (scene.js): the lounge, the table, the cards and the camera's post-processing
+// ---------------------------------------------------------------------------------------------------------------
+let shakeAmount = 0
+let moodTarget = 2
+let ringSpeed = 0.25
+let ringTarget = 0.25
+
+// ---- the deck ----
+const DECK_POS = new THREE.Vector3(-4.6, 0, 0.2)
+const deck = makeCard(null)
+deck.rotation.set(0, 0.12, Math.PI)
+deck.position.copy(DECK_POS)
+table.add(deck)
+function setDeckHeight (count) {
+  const layers = Math.max(1, count)
+  const height = Math.max(CT, layers * 0.008)
+  deck.scale.y = height / CT
+  deck.position.y = height / 2
+  deck.visible = count > 0
+}
+setDeckHeight(108)
+function deckTop () {
+  return new THREE.Vector3(DECK_POS.x, deck.position.y * 2 + 0.01, DECK_POS.z)
+}
+
+// ---- the pile ----
+const pile = []
+function pileSpot (i) {
+  const seed = Math.sin(i * 91.7) * 10000
+  const r = seed - Math.floor(seed)
+  return {
+    pos: new THREE.Vector3((r - 0.5) * 0.7, 0.012 + Math.min(i, 30) * CT * 1.05, (Math.cos(i * 7.3) * 0.5) * 0.5),
+    rot: new THREE.Euler(0, (r - 0.5) * 1.3, 0)
+  }
+}
+function pushPile (mesh) {
+  const spot = pileSpot(pile.length)
+  mesh.position.copy(spot.pos)
+  mesh.rotation.copy(spot.rot)
+  pile.push(mesh)
+  if (pile.length > 32) {
+    const old = pile.shift()
+    table.remove(old)
+    pile.forEach((m, i) => { m.position.y = 0.012 + Math.min(i, 30) * CT * 1.05 })
+  }
+}
+function clearPile () {
+  pile.splice(0).forEach(m => table.remove(m))
+}
+
+// ---- seats around the table ----
+let players = []
+const seatFans = new Map()   // player id -> { group, cards: [] }
+
+function seatAngle (seat, count) {
+  return Math.PI / 2 + (seat / Math.max(count, 1)) * Math.PI * 2
+}
+function seatPoint (seat, count, radius) {
+  const a = seatAngle(seat, count)
+  return new THREE.Vector3(Math.cos(a) * R * radius * RX, 0, Math.sin(a) * R * radius)
+}
+function fanFor (player) {
+  if (!seatFans.has(player.id)) {
+    const group = new THREE.Group()
+    table.add(group)
+    seatFans.set(player.id, { group, cards: [] })
+  }
+  return seatFans.get(player.id)
+}
+function layoutFan (player, count) {
+  const fan = fanFor(player)
+  const p = seatPoint(player.seat, players.length, 0.7)
+  fan.group.position.copy(p)
+  fan.group.lookAt(0, 0, 0)
+  const shown = Math.min(count, 16)
+  while (fan.cards.length < shown) {
+    const c = makeCard(null)
+    fan.group.add(c)
+    fan.cards.push(c)
+  }
+  while (fan.cards.length > shown) fan.group.remove(fan.cards.pop())
+  const spread = Math.min(0.13, 1.3 / Math.max(shown, 1))
+  fan.cards.forEach((c, i) => {
+    const t = i - (shown - 1) / 2
+    c.position.set(t * 0.36, 0.014 + i * 0.005, Math.abs(t) * 0.04)
+    c.rotation.set(0, t * -spread + Math.PI, Math.PI)
+  })
+}
+function fanCardWorld (player) {
+  const fan = fanFor(player)
+  const c = fan.cards[fan.cards.length - 1]
+  const pos = new THREE.Vector3()
+  const quat = new THREE.Quaternion()
+  if (c) {
+    c.getWorldPosition(pos)
+    c.getWorldQuaternion(quat)
+  } else {
+    fan.group.getWorldPosition(pos)
+    quat.setFromEuler(new THREE.Euler(0, 0, Math.PI))
+  }
+  return { pos, quat }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// motion
+// ---------------------------------------------------------------------------------------------------------------
+const tweens = []
+const ease = {
+  out: t => 1 - Math.pow(1 - t, 3),
+  inOut: t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  back: t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2) }
+}
+function tween (duration, step, curve = ease.out) {
+  return new Promise(resolve => {
+    const tw = { start: performance.now(), duration: duration * 1000, step, curve, resolve, done: false }
+    tweens.push(tw)
+    // the browser pauses frames in a hidden tab: an animation then ends on time anyway, and the game goes on
+    setTimeout(() => finishTween(tw), duration * 1000 + 250)
+  })
+}
+function finishTween (tw) {
+  if (tw.done) return
+  tw.done = true
+  const i = tweens.indexOf(tw)
+  if (i >= 0) tweens.splice(i, 1)
+  try { tw.step(tw.curve(1)) } catch (e) { /* the mesh may be gone */ }
+  tw.resolve()
+}
+
+/** A card flies along an arc from one place to another, flipping and spinning on the way */
+function fly (mesh, from, to, { duration = 0.6, height = 2.4, spin = 0 } = {}) {
+  const ctrl = from.pos.clone().lerp(to.pos, 0.5)
+  ctrl.y += height
+  const spinQ = new THREE.Quaternion()
+  const axis = new THREE.Vector3(0, 1, 0)
+  mesh.position.copy(from.pos)
+  mesh.quaternion.copy(from.quat)
+  return tween(duration, (t) => {
+    const a = from.pos.clone().lerp(ctrl, t)
+    const b = ctrl.clone().lerp(to.pos, t)
+    mesh.position.copy(a.lerp(b, t))
+    mesh.quaternion.slerpQuaternions(from.quat, to.quat, t)
+    if (spin) {
+      spinQ.setFromAxisAngle(axis, spin * (1 - t) * Math.PI * 2)
+      mesh.quaternion.premultiply(spinQ)
+    }
+  }, ease.inOut)
+}
+
+/** A card that lands: it skids a little on the felt in the way it was going, bounces once and settles */
+function settle (mesh, from) {
+  const dir = mesh.position.clone().sub(from).setY(0)
+  if (dir.lengthSq() < 0.0001) return Promise.resolve()
+  dir.normalize().multiplyScalar(0.28)
+  const start = mesh.position.clone()
+  const yaw = (Math.random() - 0.5) * 0.35
+  const startRot = mesh.rotation.y
+  return tween(0.38, t => {
+    mesh.position.x = start.x + dir.x * t
+    mesh.position.z = start.z + dir.z * t
+    mesh.position.y = start.y + Math.sin(t * Math.PI) * 0.06 * (1 - t)
+    mesh.rotation.y = startRot + yaw * t
+  }, ease.out)
+}
+
+function shockwave (color, size = 7) {
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(3), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 96), mat)
+  m.rotation.x = -Math.PI / 2
+  m.position.y = 0.05
+  table.add(m)
+  tween(0.8, t => {
+    const s = 0.4 + t * size
+    m.scale.set(s * 1.15, s, s)
+    mat.opacity = 1 - t
+  }).then(() => { table.remove(m); m.geometry.dispose(); mat.dispose() })
+}
+
+function sparks (origin, color, amount = 140, power = 1) {
+  const geo = new THREE.BufferGeometry()
+  const pos = new Float32Array(amount * 3)
+  const vel = []
+  for (let i = 0; i < amount; i++) {
+    pos[i * 3] = origin.x; pos[i * 3 + 1] = origin.y + 0.1; pos[i * 3 + 2] = origin.z
+    const a = Math.random() * Math.PI * 2
+    const up = 0.08 + Math.random() * 0.22
+    const s = (0.05 + Math.random() * 0.12) * power
+    vel.push(new THREE.Vector3(Math.cos(a) * s, up * power, Math.sin(a) * s))
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  const mat = new THREE.PointsMaterial({ map: GLOW, color: new THREE.Color(color).multiplyScalar(4), size: 0.3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+  const pts = new THREE.Points(geo, mat)
+  table.add(pts)
+  tween(1.3, t => {
+    for (let i = 0; i < amount; i++) {
+      vel[i].y -= 0.009
+      pos[i * 3] += vel[i].x; pos[i * 3 + 1] = Math.max(0.02, pos[i * 3 + 1] + vel[i].y); pos[i * 3 + 2] += vel[i].z
+      vel[i].multiplyScalar(0.975)
+    }
+    geo.attributes.position.needsUpdate = true
+    mat.opacity = 1 - t
+  }, t => t).then(() => { table.remove(pts); geo.dispose(); mat.dispose() })
+}
+
+function pillar (color) {
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.8, 14, 48, 1, true), mat)
+  m.position.y = 7
+  table.add(m)
+  tween(1.2, t => {
+    mat.opacity = Math.sin(t * Math.PI) * 0.35
+    m.scale.set(1 + t * 0.6, 1, 1 + t * 0.6)
+  }).then(() => { table.remove(m); m.geometry.dispose(); mat.dispose() })
+}
+
+function shake (amount) { shakeAmount = Math.max(shakeAmount, amount) }
+
+function setColor (suit, instant) {
+  const hex = SUITS[suit] ? SUITS[suit].hex : 0xe8c46a
+  const target = new THREE.Color(hex)
+  document.body.dataset.color = suit || ''
+  if (instant) {
+    glowMat.color.copy(target); mood.color.copy(target); chevronMat.emissive.copy(target)
+    return
+  }
+  const from = glowMat.color.clone()
+  tween(0.6, t => {
+    const c = from.clone().lerp(target, t)
+    glowMat.color.copy(c); mood.color.copy(c); chevronMat.emissive.copy(c)
+  })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the overlay: seats, banner, lobby, podium
+// ---------------------------------------------------------------------------------------------------------------
+const seatsLayer = document.getElementById('seats')
+const seatEls = new Map()
+let state = null
+
+function seatEl (player) {
+  if (!seatEls.has(player.id)) {
+    const box = el('div', 'seat')
+    box.append(avatarBadge(player))
+    const text = el('div', 'seat-text')
+    text.append(el('div', 'seat-name', player.name))
+    const meta = el('div', 'seat-meta')
+    meta.append(el('span', 'seat-count'), el('span', 'seat-wins'), el('span', 'seat-flare', 'FLARE'))
+    text.append(meta)
+    box.append(text)
+    seatsLayer.append(box)
+    seatEls.set(player.id, box)
+  }
+  return seatEls.get(player.id)
+}
+
+function renderSeats () {
+  if (!state) return
+  const ids = new Set(players.map(p => p.id))
+  for (const [id, box] of seatEls) if (!ids.has(id)) { box.remove(); seatEls.delete(id) }
+  for (const p of players) {
+    const box = seatEl(p)
+    box.querySelector('.seat-count').textContent = p.cards + (p.cards === 1 ? ' card' : ' cards')
+    box.querySelector('.seat-wins').textContent = p.wins ? '★ ' + p.wins : ''
+    box.querySelector('.seat-flare').hidden = !(p.flared && p.cards === 1)
+    box.classList.toggle('is-turn', state.status === 'playing' && state.turn_seat === p.seat)
+    box.classList.toggle('is-exposed', state.status === 'playing' && p.cards === 1 && !p.flared)
+  }
+}
+
+const projected = new THREE.Vector3()
+function placeSeats () {
+  for (const p of players) {
+    const box = seatEls.get(p.id)
+    if (!box) continue
+    projected.copy(seatPoint(p.seat, players.length, 1.04))
+    projected.y = 0.6
+    projected.project(camera)
+    const x = (projected.x * 0.5 + 0.5) * innerWidth
+    const y = (-projected.y * 0.5 + 0.5) * innerHeight
+    box.style.left = Math.min(innerWidth - 110, Math.max(110, x)) + 'px'
+    box.style.top = Math.min(innerHeight - 50, Math.max(90, y)) + 'px'
+  }
+}
+function seatScreen (seat) {
+  const p = players.find(q => q.seat === seat)
+  const box = p && seatEls.get(p.id)
+  if (!box) return { x: innerWidth / 2, y: innerHeight / 2 }
+  const r = box.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top }
+}
+function pileScreen () {
+  projected.set(0, 0.3, 0).project(camera)
+  return { x: (projected.x * 0.5 + 0.5) * innerWidth, y: (-projected.y * 0.5 + 0.5) * innerHeight }
+}
+
+const banner = document.getElementById('banner')
+function renderBanner () {
+  if (!state || state.status !== 'playing') { banner.textContent = ''; return }
+  const p = players.find(q => q.seat === state.turn_seat)
+  if (!p) return
+  banner.textContent = ''
+  banner.append(AVATARS[p.avatar] + '  ' + p.name + "'s turn")
+  if (state.pending_draw > 0) {
+    banner.append('  ·  ')
+    banner.append(el('span', 'pending', 'take ' + state.pending_draw + ' or stack'))
+  }
+}
+
+// lobby
+const joinUrl = location.origin + home + 'play/' + code
+document.getElementById('room-code').textContent = code
+document.getElementById('join-url').textContent = location.host + home + 'play'
+document.getElementById('lobby-url').textContent = location.host + home.replace(/\/$/, '')
+document.getElementById('lobby-code').textContent = code
+;(function drawQr () {
+  const q = qrcode(0, 'M')
+  q.addData(joinUrl)
+  q.make()
+  const n = q.getModuleCount()
+  const c = document.getElementById('qr')
+  const x = c.getContext('2d')
+  const cell = Math.floor(c.width / (n + 2))
+  const off = Math.floor((c.width - cell * n) / 2)
+  x.fillStyle = '#fff'
+  x.fillRect(0, 0, c.width, c.height)
+  x.fillStyle = '#140c38'
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(off + k * cell, off + r * cell, cell, cell)
+})()
+
+const lobby = document.getElementById('lobby')
+const startBtn = document.getElementById('start')
+function renderLobby () {
+  const show = state.status === 'lobby'
+  lobby.hidden = !show
+  if (!show) return
+  const list = document.getElementById('lobby-players')
+  const have = new Set([...list.children].map(li => li.dataset.id))
+  for (const p of players) {
+    if (have.has(String(p.id))) continue
+    const li = el('li')
+    li.dataset.id = p.id
+    li.append(avatarBadge(p), el('span', '', p.name))
+    list.append(li)
+  }
+  const n = players.length
+  document.getElementById('lobby-hint').textContent = n < 2
+    ? (n ? 'One more player and we can play!' : 'Waiting for players… (2 to 8)')
+    : n + ' players seated. ' + (n < 8 ? 'More can join, or deal now!' : 'The table is full!')
+  startBtn.disabled = n < 2 || !hostKey
+  if (!hostKey) document.getElementById('start-error').textContent = 'Deal from the screen that opened this table.'
+}
+
+async function deal (button, errorBox) {
+  sfx.unlock()
+  errorBox.textContent = ''
+  button.disabled = true
+  try {
+    await startGame({ code, host_key: hostKey })
+  } catch (e) {
+    errorBox.textContent = e instanceof CapabilityError ? e.message : 'Could not deal. Try again.'
+    sfx.play('error')
+    button.disabled = false
+  }
+}
+startBtn.addEventListener('click', () => deal(startBtn, document.getElementById('start-error')))
+const againBtn = document.getElementById('again')
+againBtn.addEventListener('click', () => deal(againBtn, document.getElementById('again-error')))
+
+const mute = document.getElementById('mute')
+const paintMute = () => { mute.textContent = sfx.isMuted() ? '🔇' : '🔊' }
+mute.addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.isMuted()); paintMute() })
+paintMute()
+
+// podium
+const podium = document.getElementById('podium')
+function showPodium () {
+  const winner = players.find(p => p.id === state.winner_id)
+  if (!winner) return
+  document.getElementById('winner-name').textContent = winner.name
+  const badge = document.getElementById('winner-avatar')
+  badge.textContent = ''
+  badge.append(avatarBadge(winner))
+  const line = winner.streak >= 2 ? winner.streak + ' wins in a row! Unstoppable!' : (winner.wins > 1 ? winner.wins + ' wins tonight' : 'First win of the night!')
+  document.getElementById('winner-line').textContent = line
+  const ranking = document.getElementById('ranking')
+  ranking.textContent = ''
+  ;[...players].sort((a, b) => a.cards - b.cards || b.wins - a.wins).forEach((p, i) => {
+    const li = el('li')
+    li.style.animationDelay = (0.4 + i * 0.12) + 's'
+    li.append(avatarBadge(p), el('span', 'r-name', p.name), el('span', 'r-meta', p.cards ? p.cards + ' left' : 'out!'),
+      el('span', 'r-meta', '★ ' + p.wins))
+    ranking.append(li)
+  })
+  againBtn.disabled = !hostKey
+  podium.hidden = false
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the events, one after the other
+// ---------------------------------------------------------------------------------------------------------------
+function playerAt (seat) { return players.find(p => p.seat === seat) }
+function playerById (id) { return players.find(p => p.id === id) }
+
+async function onPlay (e) {
+  const d = e.data
+  const p = playerById(e.player_id)
+  if (!p) return
+  const card = d.card
+  const value = valueOf(card)
+  const suit = isWild(card) ? d.color : suitOf(card)
+  const color = suitInfo(suit).hex
+  const from = fanCardWorld(p)
+  const fan = fanFor(p)
+  if (fan.cards.length) fan.group.remove(fan.cards.pop())
+  const mesh = makeCard(card)
+  table.add(mesh)
+  const spot = pileSpot(pile.length)
+  const toQ = new THREE.Quaternion().setFromEuler(spot.rot)
+  sfx.play('whoosh')
+  await fly(mesh, from, { pos: spot.pos, quat: toQ }, { duration: 0.62, height: 3.2, spin: value === 'wild4' || value === 'wild' ? 1 : 0.5 })
+  table.remove(mesh)
+  table.add(mesh)
+  pushPile(mesh)
+  settle(mesh, from.pos)
+  sfx.play('slap')
+  shockwave(color, value === 'wild4' || value === 'draw2' ? 10 : 6)
+  moodTarget = 9
+  setColor(suit)
+  const at = pileScreen()
+
+  if (value === 'skip') {
+    const victim = playerAt(d.skipped)
+    sfx.play('skip', 0.05)
+    fx.callout('SKIP!', { color: suitInfo(suit).glow, sub: victim ? victim.name + ' sits this one out' : '' })
+    if (victim) { const s = seatScreen(victim.seat); fx.floatUp('⛔', s.x, s.y); fx.floatUp(pick(TAUNTS.skip), s.x, s.y - 40, { className: 'word' }) }
+    sparks(new THREE.Vector3(0, 0.1, 0), color, 120)
+  } else if (value === 'reverse') {
+    sfx.play('reverse', 0.05)
+    fx.callout('REVERSE!', { color: suitInfo(suit).glow, sub: pick(TAUNTS.reverse) })
+    ringTarget = 0.25 * d.direction
+    ringSpeed = -6 * d.direction
+  } else if (value === 'draw2' || value === 'wild4') {
+    sfx.play('slam', 0.02)
+    shake(value === 'wild4' ? 1 : 0.55)
+    const stacked = d.pending > (value === 'draw2' ? 2 : 4)
+    const victim = playerAt(d.next)
+    fx.callout(stacked ? 'STACK +' + d.pending : (value === 'draw2' ? '+2' : '+4'), {
+      color: suitInfo(suit).glow,
+      sub: victim ? (stacked ? pick(TAUNTS.stack) + ' ' : '') + victim.name + ', take ' + d.pending + ' or stack!' : ''
+    })
+    if (victim) { const s = seatScreen(victim.seat); fx.floatUp(pick(value === 'draw2' ? TAUNTS.draw2 : TAUNTS.wild4), s.x, s.y - 30, { className: 'word' }) }
+    sparks(new THREE.Vector3(0, 0.1, 0), color, 220, 1.4)
+    if (value === 'wild4') { pillar(color); fx.flash(suitInfo(suit).glow) }
+  } else if (value === 'wild') {
+    sfx.play('wild', 0.02)
+    pillar(color)
+    fx.callout(suitInfo(suit).name.toUpperCase() + '!', { color: suitInfo(suit).glow, sub: p.name + ' picks ' + suitInfo(suit).name, className: 'small' })
+    sparks(new THREE.Vector3(0, 0.1, 0), color, 160)
+  } else {
+    sparks(new THREE.Vector3(0, 0.1, 0), color, 40, 0.6)
+  }
+  if (d.exposed && d.left === 1) {
+    const s = seatScreen(p.seat)
+    fx.floatUp('1 card!', s.x, s.y - 30, { className: 'word' })
+  }
+  fx.burst(at.x, at.y, suitInfo(suit).glow, value.length > 1 || isWild(card) ? 60 : 18)
+  await sleep(value.length > 1 && value !== 'skip' ? 450 : 250)
+}
+
+async function toFan (p, count, stagger = 0.12) {
+  const fan = fanFor(p)
+  const flights = []
+  for (let i = 0; i < count; i++) {
+    const mesh = makeCard(null)
+    mesh.rotation.z = Math.PI
+    table.add(mesh)
+    const from = { pos: deckTop(), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.12, Math.PI)) }
+    const target = seatPoint(p.seat, players.length, 0.7)
+    target.y = 0.05
+    const toQ = new THREE.Quaternion()
+    fan.group.getWorldQuaternion(toQ)
+    toQ.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, Math.PI)))
+    flights.push(sleep(i * stagger * 1000).then(() => {
+      sfx.play('draw')
+      return fly(mesh, from, { pos: target, quat: toQ }, { duration: 0.42, height: 1.6 })
+    }).then(() => {
+      table.remove(mesh)
+      const c = makeCard(null)
+      fan.group.add(c)
+      fan.cards.push(c)
+      layoutFan(p, fan.cards.length)
+    }))
+  }
+  await Promise.all(flights)
+}
+
+async function onDraw (e) {
+  const p = playerById(e.player_id)
+  if (!p) return
+  if (e.data.reshuffled) { sfx.play('shuffle'); fx.callout('RESHUFFLE', { className: 'small', color: '#c86bff' }) }
+  if (e.data.forced) {
+    const s = seatScreen(p.seat)
+    fx.floatUp('+' + e.data.count, s.x, s.y - 20, { className: 'word' })
+    sfx.play('boing')
+  }
+  await toFan(p, e.data.count, e.data.forced ? 0.1 : 0)
+}
+
+async function onDeal (e) {
+  podium.hidden = true
+  clearPile()
+  for (const p of players) layoutFan(p, 0)
+  setDeckHeight(108)
+  sfx.play('shuffle')
+  fx.callout('ROUND ' + e.data.round, { className: 'small', color: '#e8c46a', sub: 'Shuffle up and deal!' })
+  await sleep(700)
+  const per = e.data.hand || 7
+  const flights = []
+  let k = 0
+  for (let r = 0; r < per; r++) {
+    for (const p of players) {
+      flights.push(sleep(k * 45).then(() => toFan(p, 1, 0)))
+      k++
+    }
+  }
+  await Promise.all(flights)
+  // the first card flips from the deck to the pile
+  const mesh = makeCard(e.data.card)
+  table.add(mesh)
+  const spot = pileSpot(0)
+  sfx.play('whoosh')
+  await fly(mesh, { pos: deckTop(), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.12, Math.PI)) },
+    { pos: spot.pos, quat: new THREE.Quaternion().setFromEuler(spot.rot) }, { duration: 0.7, height: 2.6, spin: 1 })
+  table.remove(mesh)
+  table.add(mesh)
+  pushPile(mesh)
+  sfx.play('slap')
+  setColor(suitOf(e.data.card))
+  shockwave(suitInfo(suitOf(e.data.card)).hex, 8)
+  const starter = playerAt(e.data.starter)
+  if (starter) fx.callout(starter.name + ' starts!', { className: 'small', color: suitInfo(suitOf(e.data.card)).glow })
+}
+
+async function onFlare (e) {
+  const p = playerById(e.player_id)
+  sfx.play('flare')
+  fx.flash('#ffb23a')
+  fx.callout('FLARE!', { color: '#ff7a3a', sub: p ? p.name + ' is on the last card!' : '' })
+  if (p) {
+    const s = seatScreen(p.seat)
+    fx.burst(s.x, s.y, '#ffb23a', 90)
+    fx.burst(s.x, s.y, '#ff5a36', 60)
+  }
+  key.intensity = 700
+  tween(1.4, t => { key.intensity = 700 - t * 370 })
+  await sleep(500)
+}
+
+async function onCaught (e) {
+  const d = e.data
+  const target = playerAt(d.target)
+  sfx.play('caught')
+  shake(0.6)
+  fx.callout('CAUGHT!', { color: '#ff3d6e', sub: d.by_name + ' caught ' + d.target_name + ': +' + d.count })
+  if (target) await toFan(target, d.count, 0.15)
+}
+
+function onEmote (e) {
+  const s = seatScreen(e.data.seat)
+  fx.floatUp(EMOTES[e.data.emote] || '✨', s.x + (Math.random() - 0.5) * 40, s.y)
+  sfx.play('emote')
+}
+
+async function onWin (e) {
+  await sleep(300)
+  sfx.play('win')
+  fx.confetti(240)
+  fx.fireworks(8)
+  fx.rain(6)
+  fx.callout('WINNER!', { color: '#ffc93a', sub: e.data.name + (e.data.streak >= 2 ? ' · ' + e.data.streak + ' in a row!' : ''), duration: 2200 })
+  ringTarget = 1.6
+  await sleep(1800)
+  showPodium()
+}
+
+function onJoin (e) {
+  sfx.play('pop')
+  const p = playerById(e.player_id)
+  if (p) {
+    const s = seatScreen(p.seat)
+    fx.burst(innerWidth / 2, innerHeight * 0.72, '#e8c46a', 30)
+    void s
+  }
+}
+
+function onSkipped (e) {
+  sfx.play('boing')
+  fx.callout('SKIPPED', { className: 'small', color: '#9aa6c8', sub: (e.data.name || 'They') + ' must be napping 😴' })
+}
+
+const handlers = { skipped: onSkipped, play: onPlay, draw: onDraw, deal: onDeal, flare: onFlare, caught: onCaught, emote: onEmote, win: onWin, join: onJoin, pass: null }
+
+// bring the 3D table to what the state says, without animation (first look, or after the events ran)
+function sync (instant) {
+  for (const p of players) {
+    const fan = fanFor(p)
+    if (instant || fan.cards.length !== Math.min(p.cards, 16)) layoutFan(p, p.cards)
+  }
+  for (const [id, fan] of seatFans) {
+    if (!players.some(p => p.id === id)) { table.remove(fan.group); seatFans.delete(id) }
+  }
+  setDeckHeight(state.deck_count)
+  if (state.status !== 'lobby') {
+    const top = state.top
+    const topMesh = pile[pile.length - 1]
+    if (top && (!topMesh || topMesh.userData.card !== top)) {
+      if (instant) clearPile()
+      ;(instant ? state.pile : [top]).forEach(c => { const m = makeCard(c); table.add(m); pushPile(m) })
+    }
+    setColor(state.color, instant)
+  } else {
+    clearPile()
+  }
+  ringTarget = state.status === 'finished' ? 1.6 : 0.25 * (state.direction || 1)
+  if (instant) ringSpeed = ringTarget
+}
+
+let lastTurn = null
+async function onState (next) {
+  const first = !state
+  const before = state
+  state = next
+  players = next.players
+  if (first) {
+    sync(true)
+  } else {
+    // nobody watches a hidden tab: it jumps to the state, the visible one plays every event
+    const events = document.hidden ? [] : next.events
+    for (const e of events) {
+      // the seats of the events' players exist before they animate
+      renderSeats()
+      placeSeats()
+      const h = handlers[e.type]
+      if (h) await h(e)
+    }
+    if (document.hidden && next.events.some(e => e.type === 'deal')) { clearPile(); sync(true) } else sync(false)
+    if (document.hidden && state.status === 'finished') showPodium()
+  }
+  document.getElementById('host').dataset.status = state.status
+  renderSeats()
+  renderBanner()
+  renderLobby()
+  if (state.status === 'finished' && first) showPodium()
+  if (state.status !== 'finished') podium.hidden = true
+  else if (!podium.hidden) showPodium()
+  const turn = state.status === 'playing' ? state.round + ':' + state.turn_seat : null
+  if (turn && turn !== lastTurn && !first && before && before.status === 'playing') sfx.play('turn')
+  if (turn !== lastTurn) turnSince = performance.now()
+  lastTurn = turn
+}
+
+// a turn that takes long (a phone gone to sleep): the big screen can move it on
+let turnSince = performance.now()
+const skipBtn = document.getElementById('skip')
+setInterval(() => {
+  const p = state && state.status === 'playing' && playerAt(state.turn_seat)
+  const slow = p && hostKey && performance.now() - turnSince > 40000
+  skipBtn.hidden = !slow
+  if (slow) skipBtn.textContent = 'Skip ' + p.name + ' ⏭'
+}, 1000)
+skipBtn.addEventListener('click', async () => {
+  skipBtn.disabled = true
+  try { await skipTurn({ code, host_key: hostKey }) } catch (e) { sfx.play('error') }
+  skipBtn.disabled = false
+  skipBtn.hidden = true
+})
+
+// ---------------------------------------------------------------------------------------------------------------
+// the loop
+// ---------------------------------------------------------------------------------------------------------------
+// the frame rate decides the quality: a slow machine drops ambient occlusion, then depth of field, then resolution
+let fpsTime = 0
+let fpsFrames = 0
+let quality = 0
+function watchFps (dt) {
+  fpsTime += dt
+  fpsFrames++
+  if (fpsTime >= 3) {
+    const fps = fpsFrames / fpsTime
+    if (fps < 38 && quality < 3) lowerQuality(++quality)
+    fpsTime = 0
+    fpsFrames = 0
+  }
+}
+
+let last = performance.now()
+function frame (now) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i]
+    const t = Math.min(1, (now - tw.start) / tw.duration)
+    tw.step(tw.curve(t))
+    if (t >= 1) finishTween(tw)
+  }
+  // the ring eases to its speed; a reverse spins it hard the other way first
+  ringSpeed += (ringTarget - ringSpeed) * Math.min(1, dt * 1.6)
+  ring.rotation.y -= ringSpeed * dt
+  // the mood light breathes and settles after each flash
+  moodTarget += (2 - moodTarget) * Math.min(1, dt * 1.2)
+  mood.intensity = moodTarget * (1 + Math.sin(now / 600) * 0.08)
+  glowMat.opacity = 0.45 + Math.sin(now / 700) * 0.08
+  // the camera drifts a little (more in the lobby) and shakes on a +4
+  const lobbyOrbit = state && state.status === 'lobby'
+  const t = now / 1000
+  camera.position.copy(cameraBase)
+  camera.position.x += Math.sin(t * (lobbyOrbit ? 0.25 : 0.12)) * (lobbyOrbit ? 3 : 0.6)
+  camera.position.z += Math.cos(t * 0.1) * 0.3
+  if (shakeAmount > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shakeAmount
+    camera.position.y += (Math.random() - 0.5) * shakeAmount * 0.6
+    shakeAmount *= Math.pow(0.02, dt)
+  }
+  camera.lookAt(cameraLook)
+  render()
+  watchFps(dt)
+  placeSeats()
+  requestAnimationFrame(frame)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// start
+// ---------------------------------------------------------------------------------------------------------------
+await fontsReady()
+refreshCards()
+setFace(deck, null)
+requestAnimationFrame(frame)
+
+let chain = Promise.resolve()
+watch(code, (next) => {
+  chain = chain.then(() => onState(next)).catch(err => console.error(err))
+  return chain
+}, (err) => {
+  if (err instanceof CapabilityError && err.status === 404) document.getElementById('gone').hidden = false
+})

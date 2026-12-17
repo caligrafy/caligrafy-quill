@@ -1,0 +1,785 @@
+// Holiday Bingo: a cream paper card to dab, a glass ornament ball for every call, a BINGO! button that glows when the
+// pattern is complete. The server rebuilds every card from the seed: a claim counts only for squares really called.
+import {
+  $, $$, h, esc, Sound, ring, callout, burst, confettiRain, fireworks, toast, shake, flash, centerOf, avatar, serverNow,
+  haptic, announce, calm, store, plural
+} from '../core.js'
+
+const LETTERS = ['J', 'O', 'L', 'L', 'Y']
+const BALL_COLORS = ['#e23b4a', '#1f8a4c', '#e0a526', '#3d8fc4', '#8e44ad']
+const SPLAT = '<svg class="splat" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8C62 10 70 2 76 14C84 28 98 30 92 46C88 58 98 70 86 80C74 92 62 84 52 94C40 100 32 88 22 84C8 78 4 64 10 52C14 40 2 30 14 20C24 10 38 14 50 8Z"/><circle cx="91" cy="15" r="5"/><circle cx="7" cy="89" r="4"/><circle cx="97" cy="69" r="3"/><circle cx="20" cy="6" r="2.5"/></svg>'
+
+const item = (view, i) => (view.items && view.items[i]) || ['?', '❔']
+const ballColor = i => BALL_COLORS[i % BALL_COLORS.length]
+
+/** A glass ornament ball with its square on a white band */
+function ball (view, i, n, cls = '') {
+  const [label, emoji] = item(view, i)
+  return `<div class="bball ${cls}" style="--ball:${ballColor(i)}"><i class="bball-cap" aria-hidden="true"></i>
+    <div class="bball-band"><span class="bball-emoji" aria-hidden="true">${esc(emoji)}</span><span class="bball-label">${esc(label)}</span></div>
+    ${n ? `<span class="bball-n">#${n}</span>` : ''}</div>`
+}
+
+/** A 5×5 picture of a pattern; patterns with alternatives cycle through them */
+function patternGrid (pattern, size = 'm') {
+  const el = h(`<div class="bpattern bpattern--${size}" role="img" aria-label="Pattern: ${esc(pattern.name)}">${Array.from({ length: 25 }, (_, i) => `<i class="${i === 12 ? 'free' : ''}"></i>`).join('')}</div>`)
+  const alts = pattern.cells || [[]]
+  let k = 0
+  const paint = () => {
+    const on = new Set(alts[k % alts.length]); k++
+    $$('i', el).forEach((c, i) => c.classList.toggle('on', on.has(i)))
+  }
+  paint()
+  if (alts.length > 1 && !calm()) el._timer = setInterval(() => { if (!el.isConnected) return clearInterval(el._timer); paint() }, 900)
+  return el
+}
+
+function roundTitle (view) { return `Round ${view.round + 1} of ${view.rounds}` }
+
+// ---- the player's card ------------------------------------------------------------------------------------------
+export function player (root, app) {
+  root.innerHTML = `<div class="bingo">
+    <div class="bingo-top glass">
+      <div class="bingo-round"><div class="eyebrow round-title"></div><h2 class="pattern-name"></h2><div class="near muted"></div></div>
+      <div class="pattern-slot"></div>
+      <div class="ring-slot"></div>
+    </div>
+    <div class="bingo-caller">
+      <div class="ball-slot" aria-live="polite"></div>
+      <div class="called-rail" aria-label="Squares called so far"></div>
+    </div>
+    <div class="bingo-banner" hidden></div>
+    <div class="bingo-board">
+      <div class="bcard" role="grid" aria-label="Your bingo card">
+        <div class="bcard-head" aria-hidden="true">${LETTERS.map(l => `<b>${l}</b>`).join('')}</div>
+        <div class="bcard-grid"></div>
+        <div class="bcard-ice" aria-hidden="true"></div>
+      </div>
+      <div class="bingo-actions">
+        <button type="button" class="btn btn--gold btn--huge bingo-btn">BINGO!</button>
+        <label class="check autodab"><input type="checkbox"> Auto-dab called squares</label>
+      </div>
+    </div>
+    <div class="bingo-roundover" hidden></div>
+  </div>`
+  const tm = ring(70); tm.dataset.tick = 'off'
+  $('.ring-slot', root).appendChild(tm)
+  const grid = $('.bcard-grid', root)
+  const btn = $('.bingo-btn', root)
+  const card = $('.bcard', root)
+  const auto = $('.autodab input', root)
+  auto.checked = store('jolly:autodab') === true
+  auto.onchange = () => { store('jolly:autodab', auto.checked); if (auto.checked) autoDab(true) }
+
+  let cardKey = ''; let marks = new Set(); let lastN = -1; let lastRound = -1; let lastPattern = ''; let readyOnce = false
+  let oneAwayRound = -1; let freezeTimer = null; let myCard = []; let claiming = false; let lastPhase = ''
+  const storeKey = () => `jolly:bingo:${app.code}:${cardKey}:${app.event.stage.view.round}`
+  const save = () => store(storeKey(), [...marks])
+  const view = () => app.event.stage.view
+  const calledSet = () => new Set(view().called)
+
+  function buildCard () {
+    const v = view()
+    grid.innerHTML = myCard.map((sq, i) => {
+      if (sq === -1) return '<button type="button" class="bcell free dabbed" data-i="12" aria-pressed="true" aria-label="Free square, always marked" disabled><span class="bcell-emoji" aria-hidden="true">⭐</span><span class="bcell-label">FREE</span></button>'
+      const [label, emoji] = item(v, sq)
+      return `<button type="button" class="bcell" data-i="${i}" aria-pressed="false" aria-label="${esc(label)}" style="--r:${(i * 47) % 50 - 25}deg">
+        <span class="bcell-emoji" aria-hidden="true">${esc(emoji)}</span><span class="bcell-label">${esc(label)}</span><span class="dab" aria-hidden="true">${SPLAT}<b>★</b></span></button>`
+    }).join('')
+  }
+
+  function paintMarks () {
+    const called = calledSet()
+    const v = view()
+    const newest = v.last ? v.last.item : null
+    $$('.bcell', grid).forEach(c => {
+      const i = Number(c.dataset.i)
+      if (i === 12) return
+      const on = marks.has(i)
+      c.classList.toggle('dabbed', on)
+      c.setAttribute('aria-pressed', String(on))
+      // a gentle shimmer on squares called a while ago and still not dabbed
+      c.classList.toggle('missed', !on && called.has(myCard[i]) && myCard[i] !== newest)
+    })
+    readiness()
+  }
+
+  /** How many squares of the closest alternative are still missing, counting dabbed squares that were called */
+  function missing () {
+    const called = calledSet()
+    let best = 99
+    for (const alt of view().pattern.cells) {
+      let m = 0
+      for (const i of alt) if (myCard[i] !== -1 && !(marks.has(i) && called.has(myCard[i]))) m++
+      best = Math.min(best, m)
+    }
+    return best
+  }
+
+  function readiness () {
+    const st = app.event.stage
+    const g = app.me.game || {}
+    const m = missing()
+    const ready = st.phase === 'play' && !g.won && m === 0
+    btn.classList.toggle('ready', ready)
+    card.classList.toggle('tension', st.phase === 'play' && !g.won && m === 1)
+    if (ready && !readyOnce) { readyOnce = true; Sound.play('sparkle'); haptic([20, 40, 20]); announce('Your pattern is complete: press BINGO!') }
+    if (!ready) readyOnce = false
+    if (m === 1 && oneAwayRound !== view().round && st.phase === 'play' && !g.won) {
+      oneAwayRound = view().round
+      toast('🔥 <b>One away!</b> Keep your eyes on the ball')
+      Sound.play('countdown')
+    }
+  }
+
+  function dab (cell, on, { sound = true } = {}) {
+    const i = Number(cell.dataset.i)
+    if (on) marks.add(i); else marks.delete(i)
+    save()
+    if (sound) {
+      if (on) {
+        Sound.play('stamp', { pitch: 0.9 + Math.random() * 0.2 }); haptic(12)
+        cell.classList.remove('stamping'); void cell.offsetWidth; cell.classList.add('stamping')
+      } else Sound.play('unstamp')
+    }
+    paintMarks()
+  }
+
+  function autoDab (quiet) {
+    if (!auto.checked) return
+    const called = calledSet()
+    $$('.bcell', grid).forEach(c => {
+      const i = Number(c.dataset.i)
+      if (i !== 12 && !marks.has(i) && called.has(myCard[i])) dab(c, true, { sound: !quiet })
+    })
+  }
+
+  grid.addEventListener('click', e => {
+    const c = e.target.closest('.bcell')
+    if (!c || c.disabled || app.event.stage.phase !== 'play') return
+    const i = Number(c.dataset.i)
+    // only a called square can be dabbed: a gentle wobble says "not yet"
+    if (!marks.has(i) && !new Set(app.event.stage.view.called || []).has(myCard[i])) {
+      c.classList.remove('nope'); void c.offsetWidth; c.classList.add('nope')
+      Sound.play('unstamp')
+      announce('Not called yet')
+      return
+    }
+    dab(c, !marks.has(i))
+  })
+  // arrow keys move around the card
+  grid.addEventListener('keydown', e => {
+    const c = e.target.closest('.bcell')
+    if (!c) return
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5 }[e.key]
+    if (d === undefined) return
+    e.preventDefault()
+    const next = $(`.bcell[data-i="${Math.max(0, Math.min(24, Number(c.dataset.i) + d))}"]`, grid)
+    if (next) (next.disabled ? $(`.bcell[data-i="${Math.max(0, Math.min(24, Number(c.dataset.i) + d * 2))}"]`, grid) || next : next).focus()
+  })
+
+  btn.onclick = async () => {
+    if (claiming || btn.disabled) return
+    claiming = true
+    btn.classList.add('is-pressed')
+    Sound.play('buzz')
+    const r = await app.act('claim', {})
+    claiming = false
+    btn.classList.remove('is-pressed')
+    if (!r) return
+    if (r.ok) {
+      celebrateMine(r)
+    } else {
+      Sound.play('wrong'); shake(card, 1.4); haptic([60, 40, 60])
+      toast('❄️ ' + esc(r.message || 'Not quite yet!'), { kind: 'bad' })
+      freeze(serverNow() + 8000)
+    }
+  }
+
+  function celebrateMine (r) {
+    const cells = r.cells || []
+// Christmas Trivia Showdown, everyone for themselves: big answer tiles (a shape and a letter on each, never color alone),
+// tap to answer (changeable until the clock runs out: the speed bonus counts from the last change), how many have
+// answered, and a reveal with points flying up. The stage shows the count, then how the room voted; the host's panel
+// shows the answer, the live votes and the controls.
+import {
+  $, $$, esc, ring, Sound, callout, burst, floatEmoji, shake, haptic, avatar, centerOf, toast, announce, message, secondsLeft
+} from '../core.js'
+
+const SHAPES = ['▲', '◆', '●', '■']
+const LETTERS = ['A', 'B', 'C', 'D']
+const TONES = ['candy', 'ice', 'gold', 'mint']
+const view = app => (app.event && app.event.stage.view) || {}
+const at = (map, key) => (map && map[key] !== undefined ? map[key] : (map && map[String(key)]))
+
+function tiles (q, tag = 'button') {
+  const tf = q.kind === 'truefalse'
+  return `<div class="tq-tiles ${tf ? 'tq-tiles--tf' : ''}" role="group" aria-label="Answers">${q.choices.map((c, i) =>
+    `<${tag} ${tag === 'button' ? 'type="button"' : ''} class="tq-tile tq-${TONES[i]}" data-i="${i}" ${tag === 'button' ? `aria-keyshortcuts="${i + 1} ${LETTERS[i]}"` : ''}>
+      <span class="tq-shape" aria-hidden="true">${SHAPES[i]}</span><span class="tq-letter" aria-hidden="true">${LETTERS[i]}</span>
+      <span class="tq-text"><span class="sr-only">${LETTERS[i]}: </span>${esc(c)}</span><span class="tq-meta"></span><span class="tq-mark" aria-hidden="true"></span></${tag}>`).join('')}</div>`
+}
+function questionCard (v) {
+  const q = v.question
+  return `<div class="tq-head"><span class="chip">Question ${v.n} of ${v.total}</span><span class="chip chip--gold">${esc(q.category)}</span><span class="tq-ring"></span></div>
+    <div class="tq-card"><h2 class="tq-q">${esc(q.text)}</h2>${q.picture ? `<div class="tq-picture" role="img" aria-label="Picture clue: ${esc(q.picture)}">${esc(q.picture)}</div>` : ''}</div>`
+}
+/** The pulse carries how many answered (when the screen sends the question number): kept by wrapping the sync's handler */
+function answeredCounter (app, onChange) {
+  const sync = app.sync
+  const orig = sync.onPulse
+  sync.onPulse = async d => { if (d && d.answered !== undefined && d.answered !== app.answered) { app.answered = d.answered; onChange() } return orig(d) }
+  return () => { if (sync.onPulse !== orig) sync.onPulse = orig }
+}
+const pct = (n, total) => total ? Math.round(n / total * 100) : 0
+const tallyOf = (v, i) => Number(at((v.results || {}).tally, i) || 0)
+const players = app => (app.event.players || []).length
+const pointsHint = (app, scoredFast) => {
+  const p = app.event.settings.points || {}
+  return `+${(p.trivia || 10) + (scoredFast || 0)}`
+}
+
+// ---- the player --------------------------------------------------------------------------------------------------------
+export function player (root, app) {
+  let qn = 0; let myVote = null; let revealed = 0; let votedAt = 0
+  const rg = ring(70)
+  root.innerHTML = '<div class="tq tq--player"></div>'
+  const el = $('.tq', root)
+  const unwrap = answeredCounter(app, () => paintCount())
+
+  function build (v) {
+    el.innerHTML = `${questionCard(v)}${tiles(v.question)}<div class="tq-status" role="status"></div>`
+    $('.tq-ring', el).appendChild(rg)
+  }
+  function paintCount () {
+    const c = $('.tq-count', el)
+    if (c) c.textContent = `🗳️ ${app.answered || 0} of ${players(app)} answered`
+  }
+
+  function paint (v, phase) {
+    $$('.tq-tile', el).forEach(b => {
+      const i = Number(b.dataset.i)
+      b.classList.toggle('is-mine', myVote === i)
+      b.classList.toggle('is-correct', phase === 'reveal' && v.correct === i)
+      b.classList.toggle('is-wrong', phase === 'reveal' && v.correct !== i)
+      b.disabled = phase !== 'question'
+      b.setAttribute('aria-pressed', String(myVote === i))
+      const n = phase === 'reveal' ? tallyOf(v, i) : 0
+      $('.tq-meta', b).innerHTML = (myVote === i && app.me ? avatar(app.me.avatar, 30, 'tq-me') : '') +
+        (phase === 'reveal' ? `<span class="tq-count-pill">${n}</span>` : '')
+      $('.tq-mark', b).textContent = phase === 'reveal' && v.correct === i ? '✓' : ''
+    })
+    const status = $('.tq-status', el)
+    let html
+    if (phase === 'reveal') {
+      const r = v.results || {}
+      const right = myVote !== null && myVote === v.correct
+      html = myVote === null
+        ? `<div class="tq-verdict no"><b>No answer this time</b><span>It was ${LETTERS[v.correct]}: ${esc(v.question.choices[v.correct])} · ${r.right || 0} of ${r.answered || 0} got it</span></div>`
+        : `<div class="tq-verdict ${right ? 'ok' : 'no'}"><b>${right ? 'Correct!' : 'Not this time'}</b><span>${right ? 'Points plus your speed bonus' : `It was ${LETTERS[v.correct]}: ${esc(v.question.choices[v.correct])}`} · ${r.right || 0} of ${r.answered || 0} got it${r.fastest && app.me && r.fastest === app.me.id ? ' · ⚡ you were the fastest!' : ''}</span></div>`
+    } else {
+      html = `<div class="tq-cap-other">${myVote === null ? '<b>Tap your answer</b><span class="muted tq-hint">Faster answers earn a bigger bonus.</span>' : `<b>Your answer: ${LETTERS[myVote]}</b><span class="muted tq-hint">You can change it until time runs out.</span>`}</div>
+        <span class="chip tq-count"></span>`
+    }
+    if (status.dataset.html !== html) { status.dataset.html = html; status.innerHTML = html }
+    paintCount()
+
+    // the reveal: once per question
+    if (phase === 'reveal' && revealed !== qn) {
+      revealed = qn
+      const tile = $(`.tq-tile[data-i="${v.correct}"]`, el)
+      announce('The answer is ' + LETTERS[v.correct] + ': ' + v.question.choices[v.correct])
+      // on a short phone the verdict may sit below the fold: bring it up
+      const sb = status.getBoundingClientRect()
+      if (sb.bottom > innerHeight) status.scrollIntoView({ block: 'end', behavior: 'smooth' })
+      if (myVote !== null && myVote === v.correct) {
+        Sound.play('correct'); haptic([20, 40, 20])
+        const c = centerOf(tile)
+        burst(c.x, c.y)
+        floatEmoji(pointsHint(app), c.x, c.y, { size: 54, rise: 180 })
+        callout('Correct!', { sub: 'Points plus a speed bonus', kind: 'green', ms: 1800 })
+      } else if (myVote !== null) {
+        Sound.play('wrong'); shake($('.tq-tiles', el), 0.7)
+      }
+    }
+  }
+
+  async function vote (i) {
+    const v = view(app)
+    if (app.event.stage.phase !== 'question' || myVote === i) return
+    const before = myVote
+    myVote = i; votedAt = Date.now()
+    Sound.play('tap', { pitch: 0.9 + i * 0.1 }); haptic(8)
+    const b = $(`.tq-tile[data-i="${i}"]`, el)
+    if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop') }
+    paint(v, 'question')
+    const r = await app.act('vote', { choice: i })
+    if (!r) { myVote = before; paint(view(app), app.event.stage.phase) }
+  }
+  el.addEventListener('click', e => {
+    const t = e.target.closest('.tq-tile')
+    if (t && !t.disabled) vote(Number(t.dataset.i))
+  })
+  const onKey = e => {
+    if (e.target.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return
+    const v = view(app)
+    if (!v.question) return
+    const k = e.key.toLowerCase()
+    let i = '1234'.indexOf(k); if (i < 0) i = 'abcd'.indexOf(k)
+    if (i >= 0 && i < v.question.choices.length) { e.preventDefault(); vote(i) }
+  }
+  addEventListener('keydown', onKey)
+
+  return {
+    update (c) {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      if (!v.question) { el.innerHTML = '<div class="empty"><div class="waiting">The first question is coming<i></i><i></i><i></i></div></div>'; qn = 0; return }
+      const g = (app.me && app.me.game) || {}
+      if (v.n !== qn) {
+        qn = v.n; app.answered = 0
+        myVote = g.vote !== null && g.vote !== undefined ? g.vote : null
+        build(v)
+        if (!c.first) Sound.play('whoosh')
+      } else if (g.vote !== null && g.vote !== undefined && Date.now() - votedAt > 3000) myVote = g.vote
+      app.sync.q = phase === 'question' ? v.n : 0
+      app.sync.fast = phase === 'question'
+      rg.set(phase === 'question' ? ev.stage.deadline : 0, v.seconds * 1000)
+      rg.paused(ev.status === 'paused')
+      paint(v, phase)
+    },
+    destroy () { removeEventListener('keydown', onKey); unwrap(); app.sync.q = 0; app.sync.fast = false }
+  }
+}
+
+// ---- the main stage ------------------------------------------------------------------------------------------------
+export function stage (root, app) {
+  let qn = 0; let revealed = 0
+  const rg = ring(120)
+  root.innerHTML = '<div class="tq tq--stage"></div>'
+  const el = $('.tq', root)
+  const paintCount = () => {
+    const c = $('.tq-big-count', el)
+    if (!c) return
+    const n = app.answered || 0; const total = players(app)
+    c.innerHTML = `<b>${n}</b><span>of ${total} answered</span><div class="tq-meter"><i style="width:${pct(n, total)}%"></i></div>`
+  }
+  const unwrap = answeredCounter(app, paintCount)
+  return {
+    update () {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      if (!v.question) { el.innerHTML = '<div class="empty"><div class="waiting">The first question is coming<i></i><i></i><i></i></div></div>'; qn = 0; return }
+      if (v.n !== qn) {
+        qn = v.n; app.answered = 0
+        el.innerHTML = `<div class="tq-stage-main">${questionCard(v)}${tiles(v.question, 'div')}</div>
+          <aside class="tq-stage-side"><h3>The room</h3><div class="tq-big-count"></div><div class="tq-side-res"></div><div class="tq-history"></div></aside>`
+        $('.tq-ring', el).appendChild(rg)
+        Sound.play('whoosh')
+      }
+      app.sync.q = phase === 'question' ? v.n : 0
+      rg.set(phase === 'question' ? ev.stage.deadline : 0, v.seconds * 1000)
+      rg.paused(ev.status === 'paused')
+      const r = v.results || {}
+      const total = Math.max(1, r.answered || 0)
+      $$('.tq-tile', el).forEach(t => {
+        const i = Number(t.dataset.i)
+        t.classList.toggle('is-correct', phase === 'reveal' && v.correct === i)
+        t.classList.toggle('is-wrong', phase === 'reveal' && v.correct !== i)
+        const n = phase === 'reveal' ? tallyOf(v, i) : 0
+        $('.tq-meta', t).innerHTML = phase === 'reveal' ? `<span class="tq-vbar"><i style="width:${pct(n, total)}%"></i></span><span class="tq-count-pill">${n}</span>` : ''
+        $('.tq-mark', t).textContent = phase === 'reveal' && v.correct === i ? '✓' : ''
+      })
+      if (phase === 'reveal') {
+        const fast = r.fastest ? app.player(r.fastest) : null
+        $('.tq-big-count', el).innerHTML = `<b>${r.right || 0}</b><span>of ${r.answered || 0} got it right</span><div class="tq-meter ok"><i style="width:${pct(r.right || 0, r.answered || 0)}%"></i></div>`
+        $('.tq-side-res', el).innerHTML = fast ? `<div class="tq-fastest">${avatar(fast.a, 44)}<div><span class="muted">⚡ Fastest right answer</span><b>${esc(fast.n)}</b></div></div>` : ''
+      } else { paintCount(); $('.tq-side-res', el).innerHTML = '' }
+      const hist = v.history || []
+      $('.tq-history', el).innerHTML = hist.length ? `<div class="tq-hist-row">${hist.map((h, k) => { const p = pct(h.right, h.answered); return `<span class="tq-hist ${p >= 50 ? 'ok' : 'no'}" title="Q${k + 1}: ${h.right} of ${h.answered} right">${p}%</span>` }).join('')}</div>` : ''
+      if (phase === 'reveal' && revealed !== qn) {
+        revealed = qn
+        Sound.play('reveal')
+        const tile = $(`.tq-tile[data-i="${v.correct}"]`, el)
+        setTimeout(() => { const c = centerOf(tile); burst(c.x, c.y, undefined, 90) }, 250)
+        toast(r.right ? `🎉 <b>${r.right}</b> player${r.right === 1 ? '' : 's'} got it right!` : '😱 Nobody got this one!')
+      }
+    },
+    destroy () { unwrap(); app.sync.q = 0 }
+  }
+}
+
+// ---- the host's panel ------------------------------------------------------------------------------------------------
+export function host (root, app) {
+  root.innerHTML = '<div class="hq"></div>'
+  const el = $('.hq', root)
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-cmd]')
+    if (!b || b.disabled) return
+    b.disabled = true
+    try { await app.command(b.dataset.cmd, {}); Sound.play('pop') } catch (err) { toast(esc(message(err)), { kind: 'bad' }) }
+    b.disabled = false
+  })
+  return {
+    update () {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      const hg = (app.host && app.host.host_game) || {}
+      if (!v.question) { el.innerHTML = '<p class="muted">Start the game to open the first question.</p>'; return }
+      const correct = phase === 'reveal' ? v.correct : hg.correct
+      const counts = v.question.choices.map((c, i) => {
+        if (phase === 'reveal') return tallyOf(v, i)
+        const r = (hg.votes || []).find(x => Number(x.val) === i); return r ? Number(r.n) : 0
+      })
+      const total = counts.reduce((a, b) => a + b, 0)
+      const max = Math.max(1, ...counts)
+      const isHost = app.role === 'host'
+      const left = phase === 'question' ? secondsLeft(ev.stage.deadline) : null
+      el.innerHTML = `<div class="hq-top"><span class="chip">Q${v.n} of ${v.total}</span><span class="chip chip--gold">${esc(v.question.category)}</span>
+        <span class="chip ${phase === 'question' ? 'chip--live' : ''}">${phase === 'question' ? `Open · ${left}s` : 'Revealed'}</span>
+        <span class="chip">🗳️ ${total} of ${players(app)} answered</span></div>
+        <p class="hq-q">${esc(v.question.text)}${v.question.picture ? ` <span class="hq-pic">${esc(v.question.picture)}</span>` : ''}</p>
+        <ol class="hq-choices">${v.question.choices.map((c, i) => `<li class="${i === correct ? 'is-correct' : ''}"><b>${SHAPES[i]} ${LETTERS[i]}</b> ${esc(c)}${i === correct ? ' <span class="chip chip--gold">answer</span>' : ''}
+          <span class="hq-bar ${i === correct ? 'ok' : ''}"><i style="width:${Math.round(counts[i] / max * 100)}%"></i></span><span class="hq-n">${counts[i]}</span></li>`).join('')}</ol>
+        <div class="row hq-actions">
+          ${phase === 'question' ? '<button type="button" class="btn btn--small btn--gold" data-cmd="trivia_reveal">Reveal now</button>' : ''}
+          ${isHost ? `<button type="button" class="btn btn--small btn--green" data-cmd="trivia_next">${v.n >= v.total ? 'Finish trivia' : 'Next question'}</button>
+          <button type="button" class="btn btn--small btn--ghost" data-cmd="trivia_skip">Skip (no points)</button>` : ''}
+        </div>`
+    }
+  }
+}
+
+// ---- the wrap-up -----------------------------------------------------------------------------------------------------
+export function results (app) {
+  const r = app.event.stage.results && app.event.stage.results.trivia
+  if (!r || !(r.top || []).length) return ''
+  const max = Math.max(1, ...r.top.map(t => t.points))
+  return `<div class="tq-wrap"><h2>🧠 Trivia's top brains <small class="muted">${r.questions} questions</small></h2><div class="tq-wrap-list">${r.top.map((t, k) => {
+    const p = app.player(t.id)
+    return `<div class="tq-wrap-row"><span>${['🥇', '🥈', '🥉'][k] || k + 1} ${p ? avatar(p.a, 28) + ' ' + esc(p.n) : 'Player'}</span><span class="tq-wrap-bar"><i style="width:${Math.round(t.points / max * 100)}%"></i></span><b>${t.points}</b></div>`
+  }).join('')}</div></div>`
+}
+#!/usr/bin/env node
+// Holly Jolly Game Day: the 70-player load test, and an end-to-end run of every game.
+//
+//   node tests/load/simulate.mjs [--url http://localhost:8241] [--players 70] [--games bingo,trivia,truths,draw,minds,awards] [--fast]
+//
+// Each bot is a browser session of its own (cookie + CSRF token, as the pages do), polls event_pulse like a real
+// screen (about once a second, faster in the drawing room) and plays: daubs and claims bingo, answers trivia, writes
+// two truths and a lie and spots the others', draws and guesses, answers Great Minds, votes for the People's Choice. A host bot
+// runs the show with host_command. At the end it prints latency percentiles per capability and every error seen.
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
+  if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true])
+  return acc
+}, []))
+const BASE = (args.url || 'http://localhost:8241').replace(/\/$/, '')
+const N = Number(args.players || 70)
+const GAMES = String(args.games || 'bingo,trivia,truths,draw,minds,awards').split(',')
+const FAST = !!args.fast
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const rand = list => list[Math.floor(Math.random() * list.length)]
+
+// ---- measurements --------------------------------------------------------------------------------------------------
+const stats = {}
+const errors = {}
+const slow = []
+const T0 = performance.now()
+function measure (name, ms, ok, err) {
+  const s = stats[name] || (stats[name] = { n: 0, fail: 0, times: [] })
+  s.n++
+  s.times.push(ms)
+  if (!ok) {
+    s.fail++
+    const key = name + ': ' + err
+    errors[key] = (errors[key] || 0) + 1
+  }
+}
+const pct = (arr, p) => { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * p))] }
+
+// ---- a browser session ----------------------------------------------------------------------------------------------
+class Session {
+  constructor () { this.cookie = ''; this.csrf = null }
+  async init () {
+    const r = await fetch(BASE + '/capabilities', { headers: { Accept: 'application/json' } })
+    const set = r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]
+    this.cookie = set.filter(Boolean).map(c => c.split(';')[0]).join('; ')
+    this.csrf = (await r.json()).csrf
+  }
+  // expected: refusals that are part of the game (too slow to buzz, not your turn...) are not counted as failures
+  async call (name, input, expected = []) {
+    const t = performance.now()
+    let res, json
+    try {
+      res = await fetch(BASE + '/capabilities/' + name, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf, Cookie: this.cookie },
+        body: JSON.stringify(input)
+      })
+      const text = await res.text()
+      try { json = JSON.parse(text) } catch (e) { json = null; throw new Error('not JSON: ' + text.replace(/<[^>]+>/g, '').slice(0, 160)) }
+    } catch (e) {
+      measure(name, performance.now() - t, false, e.message)
+      throw e
+    }
+    const ms = performance.now() - t
+    if (ms > 1000) slow.push(`${Math.round(ms)}ms ${name} ${input.command || input.action || ''} at +${Math.round((t - T0) / 1000)}s`)
+    if (!res.ok) {
+      const code = json && json.error ? json.error.code : res.status
+      const ok = expected.includes(code) || expected.includes(res.status)
+      measure(name, ms, ok, res.status + ' ' + (json && json.error ? json.error.message : ''))
+      const err = new Error(json && json.error ? json.error.message : 'HTTP ' + res.status)
+      err.status = res.status
+      err.code = code
+      throw err
+    }
+    measure(name, ms, true)
+    return json.data
+  }
+}
+
+// ---- the host ------------------------------------------------------------------------------------------------------
+class Host {
+  constructor (code, key, session) { this.code = code; this.key = key; this.s = session; this.state = null; this.v = 0; this.fid = 0; this.rooms = [] }
+  cmd (command, data = {}, expected = []) { return this.s.call('host_command', { code: this.code, key: this.key, command, data }, expected) }
+  async pulse () {
+    const d = await this.s.call('event_pulse', { code: this.code, key: this.key, v: this.v, fid: this.fid, view: 'host' })
+    this.v = d.v; this.fid = d.fid
+    if (d.event) this.state = d.event
+    this.rooms = d.rooms || []
+    this.host = d
+    return d
+  }
+  get stage () { return this.state.stage }
+  async until (cond, timeoutMs, label) {
+    const end = Date.now() + timeoutMs
+    while (Date.now() < end) {
+      await this.pulse()
+      if (cond(this)) return true
+      await sleep(700)
+    }
+    console.log('  ! timed out waiting for', label, '(phase:', this.stage.phase + ')')
+    return false
+  }
+}
+
+// ---- a player bot --------------------------------------------------------------------------------------------------
+const TRUTHS = ['I have never seen Home Alone', 'I build a gingerbread house every year', 'I once met Santa at an airport', 'I can knit a scarf',
+  'I open one present on Christmas Eve', 'I have been ice skating on a frozen lake', 'I make latkes from scratch', 'I own six ugly sweaters']
+const LIES = ['I have been to the North Pole', 'I once ate 40 candy canes in a day', 'I sang in a choir on live TV', 'My dog is named Rudolph', 'I hate cookies']
+const MINDS_ANSWERS = ['rudolph', 'Rudolph', 'dasher', 'socks', 'sock', 'coal', 'cookies', 'milk', 'candy cane', 'candy canes', 'fruitcake', 'tinsel', 'snow']
+const DRAW_WORDS = ['snowman', 'candy cane', 'star', 'present', 'tree', 'snowflake', 'bell', 'stocking', 'mitten', 'candle', 'cookie', 'scarf', 'igloo',
+  'penguin', 'moon', 'hat', 'sled', 'ornament', 'reindeer', 'gingerbread man', 'fireplace', 'hot cocoa', 'wreath', 'elf', 'mistletoe', 'menorah']
+
+class Bot {
+  constructor (i, code, session) {
+    this.i = i; this.code = code; this.s = session; this.name = 'Elf ' + String(i + 1).padStart(2, '0')
+    this.v = 0; this.rv = 0; this.fid = 0; this.turn = 0; this.sid = 0
+    this.event = null; this.me = null; this.room = null; this.busy = false; this.stopped = false
+    this.claimedRound = -1; this.lastQ = -1; this.lastVote = null
+  }
+  async join () {
+    const d = await this.s.call('join_event', { code: this.code, name: this.name, avatar: JSON.stringify({ s: rand(['red', 'green', 'navy', 'gold']), k: 'dots', t: 'elf' }) })
+    this.token = d.token
+    this.id = d.player.id
+  }
+  act (action, data = {}, expected = ['conflict', 'forbidden', 'invalid']) {
+    return this.s.call('game_action', { code: this.code, token: this.token, action, data }, expected).catch(() => null)
+  }
+  async pulse () {
+    const input = { code: this.code, token: this.token, v: this.v, rv: this.rv, fid: this.fid }
+    const g = this.event && this.event.stage
+    if (g && g.game === 'draw' && this.turn) { input.turn = this.turn; input.sid = this.sid }
+    if (g && g.game === 'trivia' && g.phase === 'question') input.q = g.view.n
+    const d = await this.s.call('event_pulse', input)
+    this.v = d.v; this.fid = d.fid
+    if (d.event) this.event = d.event
+    if (d.me) this.me = d.me
+    if (d.rv !== undefined) this.rv = d.rv
+    if (d.room) {
+      this.room = d.room
+      if (d.room.kind === 'draw' && d.room.summary.turn !== this.turn) { this.turn = d.room.summary.turn; this.sid = 0 }
+    }
+    if (d.strokes && d.strokes.length) this.sid = d.strokes[d.strokes.length - 1].id
+    return d
+  }
+  async loop () {
+    while (!this.stopped) {
+      const started = Date.now()
+      try {
+        await this.pulse()
+        await this.play()
+      } catch (e) { /* counted in the stats */ }
+      const inRoom = this.room && this.event && this.event.stage.game === 'draw'
+      const wait = (inRoom ? 450 : 900) + Math.random() * 300
+      await sleep(Math.max(50, wait - (Date.now() - started)))
+    }
+  }
+  async play () {
+    const st = this.event && this.event.stage
+    if (!st || this.event.status === 'paused') return
+    const view = st.view || {}
+    const mine = (this.me && this.me.game) || {}
+    switch (st.game) {
+      case 'bingo': {
+        if (st.phase !== 'play' || mine.won || !mine.card) return
+        const called = new Set(view.called)
+        const done = view.pattern.cells.some(alt => alt.every(i => mine.card[i] === -1 || called.has(mine.card[i])))
+        const key = view.round + ':' + view.called.length
+        if (done && this.claimedRound !== key && Math.random() < 0.7) {
+          this.claimedRound = key
+          await sleep(Math.random() * 1500)
+          await this.act('claim')
+        } else if (!done && Math.random() < 0.002) {
+          await this.act('claim')   // a false alarm now and then: the server must refuse it
+        }
+        return
+      }
+      case 'trivia': {
+        if (st.phase !== 'question' || !view.question) return
+        if (this.lastQ !== view.n) {
+          this.lastQ = view.n
+          await sleep(500 + Math.random() * 3000)
+          this.lastVote = Math.floor(Math.random() * view.question.choices.length)
+          await this.act('vote', { choice: this.lastVote })
+        } else if (Math.random() < 0.03) {
+          await this.act('vote', { choice: Math.floor(Math.random() * view.question.choices.length) })   // a change of heart
+        }
+        return
+      }
+      case 'draw': {
+        const r = this.room
+        if (!r || r.kind !== 'draw' || st.phase !== 'play' || r.summary.phase !== 'drawing') return
+        if (r.mine && r.mine.artist) {
+          const strokes = [{ c: '#c0392b', w: 6, p: Array.from({ length: 40 }, () => Math.floor(Math.random() * 1000)) }]
+          await this.act('strokes', { strokes })
+        } else if (Math.random() < 0.25) {
+          await this.act('guess', { text: rand(DRAW_WORDS) })
+        }
+        return
+      }
+      case 'truths': {
+        if (st.phase === 'write' && !this.wrote) {
+          this.wrote = true
+          await sleep(1000 + Math.random() * 4000)
+          await this.act('write', { truths: [rand(TRUTHS), rand(TRUTHS) + ' (really)'], lie: rand(LIES) })
+        } else if (st.phase === 'vote' && this.lastTruthsVote !== view.n && !mine.featured) {
+          this.lastTruthsVote = view.n
+          await sleep(500 + Math.random() * 3000)
+          await this.act('vote', { choice: Math.floor(Math.random() * 3) })
+        }
+        return
+      }
+      case 'minds': {
+        if (st.phase === 'answer' && this.lastMinds !== view.n) {
+          this.lastMinds = view.n
+          await sleep(800 + Math.random() * 4000)
+          await this.act('answer', { text: rand(MINDS_ANSWERS) })
+        }
+        return
+      }
+      case 'awards': {
+        if (st.phase === 'vote' && !this.voted && Math.random() < 0.3) {
+          const others = this.event.players.filter(p => p.id !== this.id)
+          this.voted = true
+          await this.act('vote', { player: rand(others.slice(0, 5)).id })
+        }
+      }
+    }
+    if (Math.random() < 0.01) await this.act('react', { emoji: rand(['🎉', '😂', '🔥', '🎄']) })
+  }
+}
+
+// ---- the show ------------------------------------------------------------------------------------------------------
+async function main () {
+  console.log(`Holly Jolly load test: ${N} players on ${BASE}, games: ${GAMES.join(', ')}`)
+  const hs = new Session(); await hs.init()
+  const created = await hs.call('create_event', { title: 'Load test ' + new Date().toISOString().slice(11, 19), starts_in: 0 })
+  const host = new Host(created.code, created.host_key, hs)
+  console.log('Event', created.code)
+  await host.cmd('settings', { settings: {
+    bingo: { patterns: ['line', 'corners'], auto_call: FAST ? 2 : 3, grace: 2 },
+    trivia: { count: FAST ? 3 : 4, seconds: 8, auto: true },
+    truths: { write_seconds: 30, vote_seconds: 10, rounds: FAST ? 3 : 5 },
+    draw: { rounds: 3, seconds: 20 },
+    minds: { rounds: FAST ? 2 : 3, seconds: 12 }
+  } })
+
+  // everyone joins within a few seconds, as when the link is posted in the chat
+  const t0 = Date.now()
+  const bots = []
+  await Promise.all(Array.from({ length: N }, async (_, i) => {
+    await sleep(Math.random() * 4000)
+    const s = new Session(); await s.init()
+    const b = new Bot(i, created.code, s)
+    await b.join()
+    bots.push(b)
+  }))
+  console.log(`  ${bots.length} joined in ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+  bots.forEach(b => b.loop())
+  await host.cmd('event_start')
+  await sleep(3000)
+
+  const results = {}
+  for (const game of GAMES) {
+    const started = Date.now()
+    await host.cmd('game_start', { game })
+    await sleep(1500)
+    if (game === 'awards') {
+      await sleep(6000)                                    // the People's Choice vote
+      for (let i = 0; i < 7; i++) { await host.cmd('awards_reveal'); await sleep(400) }
+      await host.cmd('awards_final')
+      await host.pulse()
+      results.awards = host.stage.view.awards.map(a => a.title + ': ' + (a.winners || []).map(w => w.name).join(' & '))
+      continue
+    }
+    await host.cmd('game_begin')
+    if (game === 'bingo') {
+      await host.until(h => h.stage.phase === 'over', 240000, 'bingo over')
+      results.bingo = host.stage.results.bingo.rounds.map(r => r.pattern + ' → ' + r.winners.map(w => w.name).join(', '))
+    } else if (game === 'trivia') {
+      await host.until(h => h.stage.phase === 'over', 180000, 'trivia over')
+      results.trivia = host.stage.results.trivia
+    } else if (game === 'truths') {
+      await host.until(h => h.stage.phase === 'over', 400000, 'two truths over')
+      results.truths = host.stage.results.truths
+    } else if (game === 'draw') {
+      await host.until(h => h.stage.phase === 'over', 200000, 'pictionary over')
+      results.draw = host.stage.results.draw
+    } else if (game === 'minds') {
+      await host.until(h => h.stage.phase === 'over', 300000, 'great minds over')
+      results.minds = host.stage.results.minds
+    }
+    console.log(`  ${game} done in ${((Date.now() - started) / 1000).toFixed(0)}s`)
+    await host.cmd('lobby')
+    await sleep(2000)
+  }
+
+  await host.pulse()
+  bots.forEach(b => { b.stopped = true })
+  await sleep(1500)
+
+  // ---- checks: the scores add up, nobody lost their state --------------------------------------------------------
+  const report = await hs.call('event_results', { code: created.code, key: created.host_key })
+  const ledgerPlayers = {}
+  for (const row of report.ledger) if (row.player) ledgerPlayers[row.player] = (ledgerPlayers[row.player] || 0) + Number(row.points)
+  const mismatch = report.players.filter(p => (ledgerPlayers[p.name] || 0) !== p.score)
+
+  console.log('\nResults')
+  console.log(JSON.stringify(results, null, 2))
+  console.log('\nTop 5:', report.players.slice(0, 5).map(p => `${p.name} ${p.score}`).join(', '))
+  console.log(`Ledger: ${report.ledger.length} entries; player totals ${mismatch.length ? 'MISMATCH ' + mismatch.map(p => p.name).join(',') : 'match'}`)
+
+  console.log('\nLatency (ms)          calls   p50   p95   p99   max  refused/failed')
+  let total = 0
+  for (const [name, s] of Object.entries(stats)) {
+    total += s.n
+    console.log(`  ${name.padEnd(18)} ${String(s.n).padStart(7)} ${pct(s.times, 0.5).toFixed(0).padStart(5)} ${pct(s.times, 0.95).toFixed(0).padStart(5)} ${pct(s.times, 0.99).toFixed(0).padStart(5)} ${Math.max(...s.times).toFixed(0).padStart(5)}  ${s.fail}`)
+  }
+  const secs = (Date.now() - t0) / 1000
+  console.log(`  ${total} calls in ${secs.toFixed(0)}s: ${(total / secs).toFixed(0)} calls/s on average`)
+  const errs = Object.entries(errors).sort((a, b) => b[1] - a[1])
+  console.log(errs.length ? '\nUnexpected errors:\n' + errs.slice(0, 25).map(([k, n]) => `  ${n} × ${k}`).join('\n') : '\nNo unexpected errors.')
+  if (slow.length) console.log('\nSlowest calls (over 1s):\n  ' + slow.slice(0, 30).join('\n  '))
+  process.exit(mismatch.length ? 1 : 0)
+}
+
+main().catch(e => { console.error('FAILED', e); process.exit(1) })

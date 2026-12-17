@@ -1,0 +1,271 @@
+# Button Component Specification
+
+## Overview
+
+The `rad-button` component is a flexible, accessible button web component built with Lit. It supports multiple visual variants (primary, secondary, tertiary, shadow) and size options (compact, short, small, medium), optional leading and trailing icons, an icon-only mode, an optional badge overlay (avatar-parity `badge-*` props and `badge` slot), form association via `ElementInternals`, and emits both local and global custom events on click.
+
+**Element:** `rad-button`
+**Last Updated:** 2026-12-11 (RAD-13691: badge anchor −2/−2, 16×16 circle, nested + aria-hidden)
+
+---
+
+## Component API
+
+### Input Properties
+
+| Property         | Type                              | Default                      | Attribute          | Description                                                                                                                                               |
+| ---------------- | --------------------------------- | ---------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ariaLabel`      | `string \| null`                  | `null`                       | `aria-label`       | Accessible name forwarded to the inner `<button>`. Required for icon-only mode: without it `iconName` is ignored and the regular labelled layout renders. |
+| `badgeColor`     | `BadgeColor \| undefined`         | `undefined`                  | `badge-color`      | Badge color (`info`, `in-progress`, `success`, `error`). Defaults to `error` when shown (Figma alert). Forwarded unchanged to `rad-badge`.                |
+| `badgeCount`     | `string \| undefined`             | `undefined`                  | `badge-count`      | Badge counter text. Setting any of `badgeColor`, `badgeCount` or `badgeEmphasis` shows the internal badge.                                                |
+| `badgeEmphasis`  | `BadgeEmphasis \| undefined`      | `undefined`                  | `badge-emphasis`   | Badge emphasis (`low`, `medium`, `high`). Defaults to `high` when shown. Forwarded unchanged to `rad-badge`.                                              |
+| `disabled`       | `boolean`                         | `false`                      | `disabled`         | When true, prevents user interaction and applies disabled styling.                                                                                        |
+| `form`           | `string \| undefined`             | `undefined`                  | `form`             | ID of the `<form>` element to associate with this button.                                                                                                 |
+| `iconName`       | `string \| null`                  | `null`                       | `icon-name`        | Icon name for an icon-only button. Setting it (even to `''` when the icon comes from the `icon` slot) hides the label and renders only the icon.          |
+| `iconNameAfter`  | `string \| null`                  | `null`                       | `icon-name-after`  | Name of the icon rendered in the trailing (end) slot.                                                                                                     |
+| `iconNameBefore` | `string \| null`                  | `null`                       | `icon-name-before` | Name of the icon rendered in the leading (start) slot.                                                                                                    |
+| `light`          | `boolean`                         | `false`                      | `light`            | When true, applies light-theme variant styling.                                                                                                           |
+| `name`           | `string \| undefined`             | `undefined`                  | `name`             | Name submitted with form data.                                                                                                                            |
+| `size`           | `RadButtonSize`                   | `RadButtonSize.Medium`       | `size`             | Controls the button size: `compact`, `short`, `small` or `medium`.                                                                                        |
+| `type`           | `'submit' \| 'reset' \| 'button'` | `'button'`                   | `type`             | HTML button type; controls form submission behaviour.                                                                                                     |
+| `value`          | `string \| undefined`             | `undefined`                  | `value`            | Value submitted with form data.                                                                                                                           |
+| `variant`        | `RadButtonVariant`                | `RadButtonVariant.Secondary` | `variant`          | Controls the visual variant (primary, secondary, tertiary, shadow).                                                                                       |
+
+### Output Events
+
+| Event                | Type          | Description                                           | Detail Properties                                                                                                                     |
+| -------------------- | ------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `btnClick`           | `CustomEvent` | Emitted when the button is clicked and not disabled.  | `componentId`, `disabled`, `form`, `iconName`, `iconNameAfter`, `iconNameBefore`, `light`, `name`, `size`, `type`, `value`, `variant` |
+| `RADButton:btnClick` | `CustomEvent` | Global counterpart of `btnClick`; bubbles up the DOM. | Same as `btnClick`.                                                                                                                   |
+
+### Public Methods
+
+| Method        | Parameters | Return Type               | Description                                                            |
+| ------------- | ---------- | ------------------------- | ---------------------------------------------------------------------- |
+| `formValue`   | none       | `string`                  | Read-only getter returning the current form value (`value` or `''`).   |
+| `formElement` | none       | `HTMLFormElement \| null` | Read-only getter returning the associated `<form>` element, or `null`. |
+
+---
+
+## Usage Example
+
+```html
+<!-- Default secondary button -->
+<rad-button>Click me</rad-button>
+
+<!-- Primary button with a leading icon -->
+<rad-button variant="primary" size="medium" icon-name-before="checkmark"> Save </rad-button>
+
+<!-- Icon-only buttons need an accessible name -->
+<rad-button variant="secondary" icon-name="plus" aria-label="Add item"></rad-button>
+<rad-button variant="shadow" icon-name="plus" aria-label="Add item"></rad-button>
+
+<!-- Flush (no horizontal padding) tertiary button -->
+<rad-button variant="tertiary" size="short">Action</rad-button>
+
+<!-- Global header control (Figma emphasis "global header"): light tertiary, small -->
+<rad-button variant="tertiary" light size="small" icon-name="search" aria-label="Search"></rad-button>
+
+<!-- Badge overlay (decorative; put count/status in aria-label) -->
+<rad-button badge-count="3" badge-color="error" aria-label="Notifications, 3 unread">Notifications</rad-button>
+<rad-button icon-name="bell" aria-label="Notifications, 3 unread" badge-count="3" badge-color="error"></rad-button>
+<rad-button badge-color="error" badge-count="9" aria-label="Alerts, 1 unread">
+  Custom
+  <rad-badge slot="badge" badge-color="success" badge-count="1" aria-hidden="true"></rad-badge>
+</rad-button>
+
+<!-- Disabled tertiary button -->
+<rad-button variant="tertiary" disabled> Unavailable </rad-button>
+
+<!-- Submit button inside a form -->
+<form id="my-form">
+  <rad-button type="submit" form="my-form">Submit</rad-button>
+</form>
+```
+
+---
+
+## Core Functionality
+
+### 1. Variant Rendering
+
+The `variant` property (attribute: `variant`) maps to a BEM modifier class applied to the inner `<button>` element:
+
+The Figma "emphasis" levels map onto `variant`; there is no separate emphasis property.
+
+| Variant     | Class                | Figma emphasis | Look                                                                                                                                                                                                                                                                                   |
+| ----------- | -------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `primary`   | `rad-btn--primary`   | high           | Solid `#426aeb` fill (hover `#1148c5`, pressed `#0a379e`), white label.                                                                                                                                                                                                                |
+| `secondary` | `rad-btn--secondary` | med            | Transparent with a 1px border; border and label `#225de6` (hover `#1148c5`, pressed `#0a379e`). No hover or pressed fill.                                                                                                                                                              |
+| `tertiary`  | `rad-btn--tertiary`  | low paired     | No fill or border, `#225de6` label; hover fills `#f5f8ff` with a `#1148c5` label; pressed fills `#ebf1ff` with a `#0a379e` label.                                                                                                                                                      |
+| `shadow`    | `rad-btn--shadow`    | very low       | No fill, `#4a4f59` icon (`component-shape-strong-secondary`); hover fills `#f5f8ff` (`shape-subtle-hover-primary`), pressed fills `#ebf1ff` (`shape-subtle-press-primary`), icon `#242936` (`shape-strong-hover-secondary`). With `iconName` it is a fixed 20x20 circle at every size. |
+
+**Light tertiary (Figma emphasis "global header", RAD-13695).** `light` + `variant="tertiary"` is the look of the Global header controls on the header gradient. The former `global-header` variant (RAD-13635) was removed from `RadButtonVariant`; `variant="global-header"` now throws like any unknown value.
+
+| State    | Look                                                                                    |
+| -------- | --------------------------------------------------------------------------------------- |
+| rest     | No fill and no border, white label and icon, Inter Medium 14px                          |
+| hover    | White 15% fill (`--rad-button-background-light-tertiary-hover`)                         |
+| pressed  | White 25% fill (`--rad-button-background-light-tertiary-pressed`), white label and icon |
+| disabled | The resting style at 20% opacity                                                        |
+| focus    | Browser default ring on keyboard focus; no ring or fill after a pointer click           |
+
+The look applies at every size; Figma only draws it at `size="small"`, so pass it. The `rad-header-navigation` product title and menu trigger use it, and the header's skip link shares its values through `shared/styles/_light-tertiary-button.mixins.scss`.
+
+Invalid variant values cause a runtime error thrown in `willUpdate()`.
+
+#### Figma naming to code
+
+Figma describes a button with four properties: `emphasis`, `size`, `label` and `state`. Code has no `emphasis` property; emphasis is the `variant`.
+
+| Figma property | Figma value     | Code                                                                                                                 |
+| -------------- | --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `emphasis`     | `high`          | `variant="primary"`                                                                                                  |
+| `emphasis`     | `medium`        | `variant="secondary"`                                                                                                |
+| `emphasis`     | `low paired`    | `variant="tertiary"`                                                                                                 |
+| `emphasis`     | `low flush`     | `variant="tertiary" size="short"` (small only; see the gap below)                                                    |
+| `emphasis`     | `very low`      | `variant="shadow"` with `icon-name` and `aria-label`: a 20x20 icon-only button, 16px icon                            |
+| `emphasis`     | `global header` | `variant="tertiary" light size="small"` (RAD-13695): white on the Global header gradient, no `global-header` variant |
+| `size`         | `medium`        | `size="medium"`: 44px tall, 16px label, 20px icon                                                                    |
+| `size`         | `small`         | `size="small"`: 32px tall, 14px label, 20px icon                                                                     |
+| `label`        | `text only`     | Default slot                                                                                                         |
+| `label`        | `leading icon`  | `icon-name-before`, or the `start` slot                                                                              |
+| `label`        | `trailing icon` | `icon-name-after`, or the `end` slot                                                                                 |
+| `label`        | `icon only`     | `icon-name` with `aria-label`, or the `icon` slot                                                                    |
+| `state`        | `default`       | Resting style                                                                                                        |
+| `state`        | `hovered`       | `:hover`                                                                                                             |
+| `state`        | `pressed`       | `:active`                                                                                                            |
+| `state`        | `disabled`      | `disabled` attribute                                                                                                 |
+
+- The Figma frame (`button`, node `2010:1257`) only defines two sizes, `medium` and `small`. `size="compact"` is not in the Figma spec; it is a code-only size.
+- Emphasis and size are independent in code. Every variant except `shadow` (primary, secondary, tertiary) can be used at any size (`compact`, `short`, `small`, `medium`) with any label configuration, so code allows combinations Figma does not draw, such as `variant="primary" size="short"`.
+- Figma "global header" is not a variant. It maps onto `light` + `variant="tertiary"` (RAD-13695), drawn at `size="small"`, icon-only (32x32) or text-only (32px high). `light` tertiary has no pinned geometry or minimum width: consumers pass `size="small"`.
+- `shadow` is the exception. Figma only defines it as small and icon only, and code renders an icon-only `shadow` as a fixed 20x20 button at every size. A `shadow` button with a label is not in Figma and follows the chosen size.
+- Gap: Figma "low flush" also exists at `size=medium` (44px, no horizontal padding). Code has no flush medium: `size="short"` is always 32px.
+- Icons are 20px (`md`) at every size. The `shadow` variant is the exception: its 20x20 button holds a 16px (`sm`) icon.
+
+### 2. Size Variants
+
+The `size` property (attribute: `size`) maps to:
+
+| Size value | Class              | Height / min-height | Font size | Horizontal padding               | Figma                                     |
+| ---------- | ------------------ | ------------------- | --------- | -------------------------------- | ----------------------------------------- |
+| `small`    | `rad-btn--small`   | 32px                | 0.875rem  | 12px                             | size = small                              |
+| `medium`   | `rad-btn--medium`  | 44px                | 1rem      | 16px                             | size = medium                             |
+| `short`    | `rad-btn--short`   | 32px                | 0.875rem  | none (flush)                     | emphasis = low flush (small)              |
+| `compact`  | `rad-btn--compact` | content height      | 0.875rem  | 12px (`spacing-space-1-5` token) | not in the Figma spec; tighter than small |
+
+`large` and `extra-large` were removed. All four sizes work with every variant, including `shadow` (an icon-only `shadow` button is always 20x20; see the Figma naming notes above). Figma only specifies `medium` and `small`; `compact` is code-only.
+
+`small`, `short` and `medium` render at exactly 32px, 32px and 44px for every variant and every icon configuration (text only, leading icon, trailing icon), and the `rad-button` host is exactly as tall as the inner button. Two things used to break this: the host was `display: inline-block`, whose line-box strut made it up to 4px taller than the button for text-only and trailing-icon buttons, and the tertiary variant's 1px transparent border added to the layout height (33.6px small, 45.2px medium). The host is now `display: inline-flex` and the tertiary border is drawn on `::before` like the secondary border. The label wrapper keeps a 4px inline padding and the gap between icon and label is `0`, so a 20px icon plus label measures the same as in Figma.
+
+Invalid size values (including the removed `large` and `extra-large`) cause a runtime error thrown in `willUpdate()`.
+
+### 3. Disabled State
+
+When `disabled` is `true`:
+
+- The `rad-btn--disabled` BEM modifier class is added.
+- The `disabled` attribute is reflected to the host element.
+- The inner `<button>` receives `?disabled` and `aria-disabled="true"`.
+- Click events are swallowed in `_onClick`; no `btnClick` event is emitted.
+- CSS opacity is reduced via `--rad-button-opacity-disabled` (default `0.2`, per Figma: the resting style at 20% opacity).
+- `pointer-events: none` prevents hover/active states.
+
+### 4. Icon Slots
+
+The component supports inline icons via two mechanisms:
+
+- **Slot-based**: Consumers can place any element in the `start` or `end` named slots.
+- **Property-based**: Setting `icon-name-before` or `icon-name-after` renders a `rad-icon` inside the respective slot wrapper. The icon is 20px (`md`) in every size. The `shadow` variant keeps the 16px (`sm`) icon.
+
+The icon tag is resolved through `getComponentTag.call(this, 'rad-icon')` in the constructor to support whitelabel custom-prefix registration.
+
+### 4a. Icon-only (`iconName`)
+
+Setting `iconName` switches the button to icon-only mode (class `rad-btn--icon`, part `icon-only`):
+
+- Only the icon is rendered, inside `part="icon-content"`. The label and the `start`/`end` content wrappers are not rendered.
+- The icon comes from the `iconName` property (a `rad-icon` with `class="rad-btn__icon rad-btn__icon--only"`) or, as a fallback, the `icon` named slot. `icon-name=""` with a slotted icon opts into the mode without naming an icon.
+- The button is a square: 44x44 at `medium`, 32x32 at `small` and `short`, 24x24 at `compact`. `variant="shadow"` is a 20x20 circle at every size (Figma "very low").
+- **Accessible name:** the host `aria-label` is forwarded to the inner `<button>`. `aria-label` is reactive (it is a declared property). Icon-only mode **fails closed** (WCAG 4.1.2): it activates only when `iconName` is set **and** `aria-label` is non-blank. Without a name the component keeps the regular labelled layout (the slotted label names the control), ignores `iconName` visually and logs one `console.warn` when `iconName` or `aria-label` changes.
+- Dimensions are exposed as `--rad-button-icon-only-size-{compact,medium,small,shadow}`.
+
+### 5. Badge Overlay (RAD-13691)
+
+The button composes `rad-badge` with the same property names as avatar (`badge-color`, `badge-count`, `badge-emphasis`). There is no `show-badge` boolean.
+
+1. If the `badge` slot has light-DOM content, that content is shown and the internal badge is suppressed (`part="badge"` is absent).
+2. Otherwise, if any of `badgeColor`, `badgeCount` or `badgeEmphasis` is set, the button composes an internal `<rad-badge part="badge" aria-hidden="true">` with defaults `badge-color="error"` (Figma alert) and `badge-emphasis="high"` when those props are unset. Props are forwarded unchanged (no translation). Do not pass `size="small"` — that forces the status dot on `rad-badge` and hides the count.
+3. Otherwise, no badge is shown.
+
+`_handleBadgeSlotChange` tracks slot assignment via `slotchange` **without** `{ flatten: true }` so fallback content does not look assigned and loop (RAD-13530).
+
+The badge region is nested inside the native `<button>` (avatar pattern) so clicks hit the badge and bubble to `_onClick`. Positioning (Figma button Spec → Badge): host and inner button use `position: relative` with `overflow: visible`. Spec text “top-left anchor: right edge −14 px, top −2 px” places the badge’s top-left 14px left of the button’s right edge — for the default 16×16 bounds that is CSS `top: -2px; right: -2px` (matches the Figma instance). Very low (`variant="shadow"`): top-left at −10/−6 → `top: -6px; right: -6px`. Bounds are 16×16 via `--rad-badge-height-default` / `--rad-badge-min-width-default`, with `--rad-badge-padding-horizontal-default: 4px` so a single digit stays circular under `border-box`. `--rad-badge-position-default: static` disables absolute positioning inside `rad-badge`.
+
+Works on both labelled (text / leading / trailing) and icon-only layouts.
+
+**Accessible name:** the badge is decorative chrome. The internal badge is always `aria-hidden="true"`. Consumers must put count/status meaning in the button's accessible name (`aria-label`, e.g. `"Notifications, 3 unread"`), matching the avatar contract. Slotted badges should also set `aria-hidden="true"` so explorers do not hear orphan counter text beside the control name.
+
+### 6. Form Association
+
+The component is a form-associated custom element (`static formAssociated = true`). It uses `ElementInternals` when available to:
+
+- Associate itself with the nearest ancestor `<form>` or the form specified by the `form` attribute (ID lookup).
+- Set the form value via `internals.setFormValue(value)`.
+- Handle `type="submit"` by calling `form.reportValidity()` then dispatching a `submit` event and invoking `form.submit()` if not cancelled.
+- Handle `type="reset"` by calling `form.reset()`.
+
+Form association is re-established in `connectedCallback` and whenever `form`, `value`, or `type` properties change.
+
+### 7. Focus Management
+
+The component renders a native `<button>` element in its shadow DOM; it is the focusable element and the Tab stop (see Reachability below). Keyboard focus shows the **browser default focus ring** (RAD-13505; Figma has no focus variant, so no custom ring is drawn). `all: unset` in `button-base` clears the UA outline, so the `:focus-visible` rule restores it with `outline: revert` and `outline-offset: revert`. Pointer focus never matches `:focus-visible`, so a mouse click leaves no ring. There is no `:active` or `:focus:not(:focus-visible)` rule.
+
+- **Deviation from `focus-interaction-standards.mdc`.** That rule prefers the growing `box-shadow` ring for buttons. This component uses the browser default ring for every variant except `light` (primary, secondary and shadow), because the Figma spec has no focus variant (RAD-13505). Each control uses one approved style: browser default for primary, secondary, tertiary, shadow and `light` tertiary; the growing box-shadow ring for the other `light` variants.
+- **Light tertiary (Figma "global header", RAD-13695).** `light` + `tertiary` is the one light variant that does not use the growing white ring: keyboard focus is the browser default ring on `:focus-visible` (Figma has no focus variant), keyboard focus alone adds no fill, and a pointer click leaves neither ring nor fill. Unit tests assert the browser outline, the white 15% hover and 25% pressed fills, the transparent borderless rest state and the 20% disabled opacity. The header's skip link is not a `rad-button`; it shares the light tertiary look through `shared/styles/_light-tertiary-button.mixins.scss` and also uses the browser default focus ring (no growing ring).
+- **Light variant.** The `light` primary, secondary and shadow variants are on a dark background and keeps its own white `box-shadow` ring (`--rad-button-border-color-focus-light`, `--rad-button-border-width-fat`), suppressing the browser outline on `:focus-visible`. It still uses the once-per-focus ring transition (RAD-13336): the ring's `box-shadow` transition reads its timing from two private custom properties (`--_rad-button-ring-duration`, `--_rad-button-ring-easing`), the exit pair `Faster`/`SmoothIn` on `button-base` and the entry pair `Fast`/`SmoothOut` on the light `:focus-visible` rule. The v4 theme sets `--rad-button-transition` as a literal list, so under the theme the ring uses the entry pair for both directions.
+- **Light shadow (icon-only).** On a dark surface the `shadow` variant renders a white icon with a transparent rest state, a 10% white hover fill and a 20% white pressed fill. It opts out of the generic light `:active` rule (gradient fill and inset ring).
+- **`--rad-button-outline-color-focus`** is no longer read by any variant and the v4 theme no longer sets it. It is documented as deprecated so existing overrides do not break.
+- **Reachability.** The inner `<button>` is the Tab stop. The host forwards `focus()` and `blur()` to the inner button. Consumers must not add `tabindex` to the host: it creates a second Tab stop. The shadow root does not use `delegatesFocus`, because Firefox re-enters a `delegatesFocus` host on every Tab and traps sequential navigation on it.
+
+### 8. Motion
+
+Hover, press and focus feedback is a CSS transition on the inner button (`button-base` in `internal/styles/mixins.scss`): `background-color`, `border-color`, `box-shadow` and `color` at the `Fast` duration with `SmoothOut` easing from `@radiance-design-core/animation`, guarded by `rad-reduced-motion`.
+
+- **Primary** fades `background-color` for its solid fills. Its fallback list is `$button-fill-transition` plus the base list. The v4 theme supplies the same four properties at the `Fast`/`SmoothOut` tokens through `--rad-button-transition`.
+- **Secondary** draws its 1px border on `::before`. Pseudo-elements do not inherit the host transition, so `border-color` is transitioned on `::before` itself. Without this the label fades on hover while the border snaps.
+- **Tertiary** draws its 1px (transparent at rest) border on `::before` too, so the border never adds to the button's height. `--rad-button-border-color-tertiary-hover` is applied to the pseudo-element. `light` tertiary draws no border at all (RAD-13695).
+- Consumers may replace the whole list through `--rad-button-transition`.
+- `rad-reduced-motion` sets `transition: none !important` on the button and on the secondary `::before`.
+
+The button never changes `transform` on hover or press: the `translateY(-1px)` lift and the `--rad-button-transform-hover` / `--rad-button-transform-active` custom properties were removed (RAD-13322), and `transform` is not on the transition list. The button has no loading state: the unreferenced `loading.button.scss` and the shared `loading-state/` scaffold were removed under RAD-13326, so a loading API would be a new product feature with its own ticket.
+
+---
+
+## Accessibility
+
+- Uses native `<button>` element for correct implicit `role="button"` semantics.
+- `aria-disabled` reflects the `disabled` property for screen readers even when the button's pointer events are suppressed.
+- `aria-label` set on the host is forwarded to the inner `<button>` and takes precedence. Without it, `aria-label="Submit form"` is set automatically when `type="submit"`.
+- Icon-only buttons (`iconName`) must have an accessible name (`aria-label`); otherwise icon-only mode is not entered (labelled layout is kept) and a console warning is logged.
+- Badge overlays are decorative: the internal badge is `aria-hidden="true"`, and slotted badges should set `aria-hidden="true"` as well. Put count/status in `aria-label` (e.g. `"Notifications, 3 unread"`).
+- Focus follows the browser-default keyboard ring on `:focus-visible` only; Figma has no focus variant, so no extra ring is invented for the new variants.
+- TODO(accessibility): verify icon-only buttons with a screen reader (VoiceOver/NVDA) and keyboard navigation.
+- Pointer focus never matches `:focus-visible`, so a mouse click leaves no ring.
+- Keyboard activation (Enter / Space) is handled natively by the `<button>` element.
+
+---
+
+## Testing Considerations
+
+- Default values for every `@property` should be verified in an "Input Defaults" group.
+- Disabled state: verify class, attribute, `aria-disabled`, and that `btnClick` is NOT emitted.
+- Form submission: mock a parent `<form>` and assert `form.submit()` is called when `type="submit"` and the form is valid.
+- Icon rendering: verify `rad-icon` (or custom-prefix equivalent) appears in the shadow DOM when `icon-name-before`/`icon-name-after` are set.
+- Validate that invalid `size` and `variant` values (including removed `large`/`extra-large`) throw errors in `willUpdate`.
+- Icon-only: class/part, icon rendering, `icon` slot, `aria-label` forwarding, the fail-closed fallback to the labelled layout without a name and the missing-name warning, square geometry (44/32/20px), `btnClick` detail includes `iconName`.
+- Badge: each `badge-color` value forwarded; `badge-count` and `badge-emphasis` forwarded; defaults `error`/`high`; CSS anchor −2/−2 (spec top-left −14/−2) and shadow −6/−6; single-digit counter is 16×16; slotted badge replaces internal; works in icon-only and labelled modes; absent props → no badge; internal badge is `aria-hidden`; nested under `<button>` so `sendMouse` on the badge still fires `btnClick`.
+- Figma geometry: 44/32px heights, zero horizontal padding at `short`, zero icon gap, 20% disabled opacity, no secondary hover fill.
+- Light tertiary (RAD-13695): transparent borderless rest state with a white label and white icon (including while pressed — the shared tertiary `:active` icon colour must not win), white 15% hover and 25% pressed fills, 20% disabled opacity, 32px geometry at `size="small"` (icon-only 32x32, text-only 32px high), browser default ring on keyboard focus with no ring after a pointer click, and a removed `global-header` variant (enum has no such value and the attribute value throws).
+- Accessibility audit via `@open-wc/testing` `expect(element).shadowDom.to.be.accessible()`.

@@ -1,0 +1,413 @@
+######## about-templates.md
+---
+title: About templates
+introduction: Templates are prebuilt full-page layouts that give every Illumina product the same wayfinding, the same places for actions and the same page grammar.
+status: draft
+updated: 2026-11-03
+figma: https://www.figma.com/design/F8V34zAn43POpRutyAKJ6K/-WORKING--Radiance-4-Software?node-id=14003-30211
+v3_source: page-templates/about-templates.md
+---
+<callout background="1">
+**Changed in Radiance 4.** Radiance 3 had one template per use case: inventory, object details, object explorer and overview. Radiance 4 merges them into a single **workspace** template, because their page shell was the same and only their content differed. Self-contained tasks no longer use modal wizards: they use the **guided task** template, preferably hosted in a sidecar.
+</callout>
+**The Radiance 4 templates**
+## Purpose
+A template is a semantic layout for a whole page. It places the global header, the local navigation, the page header, the banner and the content in fixed positions, following the [grid and grammar](../foundation/grid-and-grammar.md). Because every template follows the same rules, pages built from different templates still feel like one product, and users find actions and messages where they expect them.
+Templates are the default way to design a product view. Most views of a product should start from a template rather than from a manual composition of components.
+A template doesn't provide your content. In every template, the content is a slot that belongs to the product team. The Figma templates fill it with a couple of sheets as guidance and boilerplate, but what goes in it is up to you.
+## The templates
+| Template | Use it for | Replaces in Radiance 3 |
+| --- | --- | --- |
+| [Workspace](workspace.md) | Any sovereign view of a product: a collection of objects (samples, runs), one object and its details, a container object with several facets, or an overview of statuses | Inventory, Object details, Object explorer, Overview |
+| [Guided task](guided-task.md) | Creating, configuring or editing a complex object step by step, for example planning a run or creating an analysis | The wizard pattern |
+| [Editable details](editable-details.md) | Editing the details of one object in a dedicated page, for example editing a sample | Editable details (planned in V3, never documented) |
+## The app shell
+**App shell**
+Every template is built in the 1440 x 1024 px baseline viewport and sits in the same app shell:
+1. **Announcement banner (optional).** A full-width message above everything else, for example scheduled maintenance. See [Announcement banner](../feedback/announcement-banner.md).
+2. **Global header.** 48 px tall, with the app name on the left, the Illumina logo in the center, and the domain and workgroup selector, app switcher, search, notifications, help and user avatar on the right. See [Header](../navigation/header.md).
+3. **Local navigation.** An 80 px column on the left of the page. See [Local navigation](../navigation/local-navigation.md).
+4. **Page.** The template itself: breadcrumb, page header, banner, summary, tabs and content.
+### Local navigation
+**Collapsed**
+The `local nav` has a `visibility` property. Collapsed, it shows only its toggle and keeps an 80 px column on the left of the page.
+**Expanded**
+Expanded, it is 220 px wide and lists its items. First-level items always have an icon, second-level items never do. The selected item has a 4 px `border/accent-selected` bar and a `label/accent-selected` label.
+The workspace template shows the local navigation. The editable details and guided task templates don't: they focus the user on one task.
+## Page grammar
+**Order of page elements**
+All templates, and all views that don't use a template, follow the same locked order of elements. Items marked optional can be turned off; the others are always present:
+1. Announcement banner (optional)
+2. Global header
+3. Breadcrumb (optional)
+4. Page header: page heading, page actions (optional) and page instructions (optional)
+5. Banner (optional)
+6. Summary (optional)
+7. Tabs (optional)
+8. Content. It can hold its own tabs, as many sections as needed, actions and data.
+Don't add elements outside these blocks, and don't change their order. See [Grid and grammar](../foundation/grid-and-grammar.md).
+## Choosing a template
+1. **Check that the view needs a template.** Use a template for sovereign views, meaning views that fill the screen and that users work in for a long time. Transient views, such as a [sidecar](../overlay/sidecar.md) or a [popover](../overlay/popover.md), don't use a page template, although a sidecar can host a guided task.
+2. **Pick the template whose purpose matches the task**, not the one that looks closest.
+| If the user needs to… | Use |
+| --- | --- |
+| Browse, find and act on objects, look at one object in detail, or monitor statuses | [Workspace](workspace.md) |
+| Create, configure or edit a complex object through several steps | [Guided task](guided-task.md), in a sidecar if possible |
+| Edit the details of one object in a dedicated page | [Editable details](editable-details.md), or a sidecar |
+3. **Configure the template** with its Figma properties, then design the content.
+* Pick a template for the purpose it states. Don't pick one because it looks close to your sketch, and don't reorder its blocks to make it fit.
+Views built without a template must still follow the grid and grammar: the same positions for page actions, content actions, banners and view controls.
+## Conventions
+| Term | Meaning |
+| --- | --- |
+| Template | A full-page layout with design and development support, governed by rules. It is made of blocks. |
+| Block | A functional area of a template, for example the page header or the footer. |
+| Slot | A part of a template that you fill with your own content, for example the content slot or the footer trailing slot. |
+| Sovereign view | A view that takes the whole screen and that users work in for long periods. |
+| Transient view | A view needed briefly for one function, such as a sidecar or a popover. |
+| Homogeneous | Objects of the same type with the same attributes, for example a list of samples. |
+| Heterogeneous | Objects of different types, for example samples, runs and instruments. |
+## Accessibility
+* Templates are built from Radiance components, which carry their own accessibility support. Product teams will need to perform the usual accessibility checks on the page content they add to make sure pages are accessible.
+* The content isn't provided by the template. Product teams own its accessibility.
+* Templates contain no keyboard interactions. Product teams add the keyboard interactions for the content they put in the template.
+* Put the content in a `main` element (or `role="main"`), and wrap each section that users should be able to jump to in a `section` with a heading.
+* Templates must support browser zoom from 25% to 400%, and degrade gracefully down to a 360 px viewport.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+## Figma file
+**Templates and app shell in Figma**
+## Related topics
+**Workspace**
+**Guided task**
+**Editable details**
+**Grid and grammar**
+######## editable-details.md
+---
+title: Editable details
+introduction: Use the editable details template to edit the properties of one object, such as a sample, in a dedicated page with a fixed footer for saving or canceling.
+status: draft
+updated: 2026-11-03
+figma: https://www.figma.com/design/F8V34zAn43POpRutyAKJ6K/-WORKING--Radiance-4-Software?node-id=16818-7890
+---
+<callout background="1">
+**New in Radiance 4.** In Radiance 3, editable details was planned but never documented. Radiance 4 provides it as `editable details (template)`.
+</callout>
+## Purpose
+Editing an object often means changing many fields at once, with validation, dependencies and fields that lock as the object moves through the lab. The editable details template gives that form a full page: the page heading says what's being edited, a summary identifies the object, the content holds the form in sheets, and a footer that stays visible holds Cancel and Save.
+## When to use
+* The user edits the properties of one existing object, for example a sample's general information and custom properties.
+* The form is too long or too rich for a sidecar.
+## When not to use
+| If… | Then… |
+| --- | --- |
+| The edit is short, a few fields | Use a [sidecar](../overlay/sidecar.md) with a [form](../patterns/form.md) |
+| The user fixes one value, such as a typo in a name | Offer an inline edit in the [workspace](workspace.md), on top of the full edit flow |
+| The user creates a complex object through several steps | Use a [guided task](guided-task.md) |
+| The user only views details | Use the [workspace](workspace.md) |
+## Usage example
+**Edit sample**
+The summary identifies the sample and its statuses, read-only. The General sheet holds the fields of one section; a longer form would use one sheet per section. Specimen type is read-only because the sample is already being processed. The footer keeps Cancel and Save sample in view while the form scrolls.
+## Anatomy of the view
+**Anatomy**
+1. **Announcement banner (optional).** See [Announcement banner](../feedback/announcement-banner.md).
+2. **Global header.** See [Header](../navigation/header.md). There is no local navigation: the page area has a 20 px padding on every side.
+3. **Page heading.** "Edit <object type>". `display title` (Inter 32), `header and copy/primary`. A `page heading slot` on the same 44 px row can hold extra controls.
+4. **Page subheading (optional).** `body` (Inter 16), `header and copy/tertiary`.
+5. **Banner (optional).** A page-level [banner](../feedback/banner-notification.md), for example a warning about the consequences of an edit.
+6. **Summary (optional).** A [sheet](../layout-and-display/sheet.md) that identifies the object being edited: its name or ID, key metadata and statuses.
+7. **Content.** One or more sheets, with or without tabs, holding the form. A slot owned by the product team.
+8. **Footer leading slot.** Cancel, low paired ([see open question](guided-task.md#keyboard-interactions); the Figma template uses medium emphasis).
+9. **Footer trailing slot.** Save, preceded by optional actions. The footer is on the page background, 8 px under the content, and stays visible while the content scrolls.
+Blocks are separated by `spacing/between-components` (16 px).
+| **Property** | **Values** | **Default values** |
+| --- | --- | --- |
+| announcement banner | on, off | on |
+| page subheading | on, off | on |
+| banner | on, off | on |
+The page heading slot, page subheading slot, content and footer trailing slot take your own content.
+### Footer
+**Default**
+**With optional actions**
+The Figma template marks "Save draft" and "Save and edit next" as optional. Use "Save and edit next" when users edit a series of objects, for example the samples of a batch. The last button is the only high emphasis one: "Save <object type>".
+## Interactions
+* Open the template from the object's details page, for example from an "Edit sample" page action. Saving or canceling returns the user there.
+* If the user cancels after changing values, confirm with an [alert dialog](../overlay/alert-dialog.md) before discarding the changes.
+* Warn the user when a value is out of the expected range, such as a low extracted concentration, without blocking the save when the value is allowed.
+* As the object moves through the lab, some fields stop being editable so they don't compromise its processing. Show them as read-only values, not hidden.
+### Edit in a sidecar
+**The same edit in a sidecar**
+For a few fields, a sidecar keeps the user on the details page. See the open question at the top of this page.
+### Keyboard interactions
+The template adds no keyboard interactions of its own. Focus moves through the form fields in reading order, then to the footer buttons. Each component keeps its own keyboard behavior.
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+* Make as few fields required as possible, so each lab can set what's required in its own SOPs.
+* Use side labels and `medium` inputs. Between sections, use sheets, not separators; separators are fine inside a read-only list of label-value pairs. See [Form](../patterns/form.md).
+## UI text
+* Write the page heading as "Edit <object type>": "Edit sample", "Edit workflow".
+* Name the save button with the object type: "Save sample".
+* Use "Cancel" for the leading action.
+* Write hints that say what's accepted: "Max 50 alphanumeric characters".
+## Accessibility
+* Use one `h1` for the page heading, and an `h2` for each sheet.
+* Put the form in a `main` element, and associate each label, hint and error with its field.
+* Mark required fields with both the asterisk and `aria-required`.
+* Keep the footer after the form in the tab order.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+## Figma file
+**Editable details (template) in Figma**
+**Edit sample mockup**
+## Related topics
+**Workspace**
+**Form**
+**Sidecar**
+**Text field**
+<callout background="4">
+**Open question for the design system team.** A designer note next to the Figma template asks: "should be a sidecar? add optional-and-on-by-default padding to match the spot occupied by the local nav, so as to have a smoother transition?" The [interaction and navigation principles](../foundation/interaction-and-navigation.md) list both a sidecar and a child page for editing a child object. Until this is decided, prefer a [sidecar](../overlay/sidecar.md) for short edits and use this template for long forms, as in the Edit sample mockup.
+</callout>
+######## guided-task.md
+---
+title: Guided task
+introduction: Use the guided task template when users create, configure or edit a complex object, such as a run, an analysis or a workflow, through a few clear steps.
+status: draft
+updated: 2026-11-03
+figma: https://www.figma.com/design/F8V34zAn43POpRutyAKJ6K/-WORKING--Radiance-4-Software?node-id=17784-4947
+v3_source: patterns/wizard.md
+---
+<callout background="1">
+**New in Radiance 4.** The guided task template replaces the Radiance 3 wizard pattern. Self-contained tasks no longer open in modals: host a guided task in a [sidecar](../overlay/sidecar.md) when you can, or in a full page when the flow is complex enough to need its own sidecars. The V3 progress steps are replaced by the `progress stepper` component.
+</callout>
+## Purpose
+Complex, unfamiliar or infrequent tasks are hard to complete in one long form. A guided task breaks the task into discrete steps, ordered by their dependencies, by conditions, or by how the scientist or operator thinks about the work. It shows where the user is, what's left, and ends with a review of everything before saving.
+## When to use
+* The goal is to create, configure or edit a complex object, meaning one with lots of inputs. For example: planning a run, creating an analysis, running a pipeline or setting up a workflow.
+* The task can be split into logical steps.
+## When not to use
+| If… | Then… |
+| --- | --- |
+| The task is a simple edit of an object's details | Use the [editable details](editable-details.md) template or a sidecar with a [form](../patterns/form.md) |
+| The user only needs to confirm or acknowledge something, such as "Archive run?" | Use an [alert dialog](../overlay/alert-dialog.md). Dialogs are for messages, not for tasks. |
+| The user browses or monitors objects | Use the [workspace](workspace.md) template |
+## Usage example
+**Full page: Plan run**
+Planning a run involves a workflow, batches of samples, plates and consumables, so it gets a full page. The step indicator under the subheading shows the first of three steps. The footer keeps Cancel on the left, and Save draft and Next on the right.
+**In a sidecar: Add samples**
+A sidecar is the preferred host: it's cognitively lighter than a dedicated page, and the user keeps the context of the page they started from. Use a full page only when the flow is so complex that it needs its own sidecars.
+## Anatomy of the view
+**Anatomy, step by step**
+1. **Task name.** `display title` (Inter 32), `header and copy/primary`, centered. The page header has an 80 px top padding (40 px in `all steps at once`) and 40 px side padding.
+2. **Subheading (optional).** Inter 20, `header and copy/tertiary`, centered, 8 px under the task name. Describe the task or the current step.
+3. **Progress stepper.** 20 px under the subheading. Labeled steps in `step-by-step (long)`, indicator-only dots in `step-by-step (short)`, none in `all steps at once`.
+4. **Context carry-over (optional).** A [sheet](../layout-and-display/sheet.md) with only the information from the parent page or from previous steps that is absolutely needed to complete the current step.
+5. **Current step.** One or more sheets. The heading names the step and the subheading usually gives instructions. Sheets are keylined to `keyline/lg` (1160 px), centered, with `spacing/between-sections` (20 px) between them.
+6. **Footer leading slot.** Actions that leave the task, such as Cancel (low paired, [see open question](#keyboard-interactions); the Figma template uses medium emphasis). 20 px padding.
+7. **Footer trailing slot.** Actions that keep the user in the task or complete it: Save draft, Back, Next, and the final "<verb> <object>" button. The footer stays visible while the content scrolls.
+The content is a slot that belongs to the product team. The Figma template fills it with a couple of sheets as guidance and boilerplate.
+### Styles
+The `guided task (template)` has three styles. In order of complexity:
+**All steps at once**
+All steps are on one page. Completed steps collapse to a summary with an "Edit" button, the active step is expanded with a "Continue" button, and planned steps show only their heading. Use it for few steps ([see open question](#styles)) with compact data (no large tables, no long inputs). It suits expert users, such as admins.
+**Step by step (short)**
+One step at a time, with an indicator-only stepper. Use it for few steps ([see open question](#styles)) with complex data or inputs. Showing one step at a time suits regular users, such as lab technicians.
+**Step by step (long)**
+One step at a time, with a labeled stepper. Use it for many steps ([see open question](#styles)).
+Pick the simplest style that fits. In every style, the view scrolls when the content overflows the viewport.
+| **Property** | **Values** | **Default values** |
+| --- | --- | --- |
+| style | all steps at once, step-by-step (short), step-by-step (long) | all steps at once |
+| page subheading | on, off | on |
+The content slot, the page subheading slot and the footer leading and trailing slots take your own content.
+### Steps in all steps at once
+**Step sheets**
+1. **Completed step.** The sheet shows the step heading and its key information as subheading or content.
+2. **Edit.** A small low-emphasis button in the sheet header that reopens the step.
+3. **Active step.** The expanded sheet with the step's inputs.
+4. **Continue.** A small medium-emphasis button at the end of the active step. It completes the step and expands the next one.
+5. **Planned step.** Only the heading, in `header and copy/tertiary`. Users see it's coming but can't open it yet.
+### Progress stepper
+**Horizontal, labeled**
+Each `progress step` is at least 160 px wide with a 4 px track. Completed steps have a `border/accent` track, a checkmark and a `label/accent` label. The active step has an accent track and a medium-weight accent label. Planned steps have a `border/secondary` track and a `label/quaternary` label. Steps are 12 px apart.
+**Horizontal, indicator only**
+8 px dots; the active step is a 24 px pill. The `progress stepper` also has a vertical orientation, which the guided task template doesn't use.
+Steps go from `planned` (not started) to `active` (editable) to `completed`. Planned steps can't be opened. Completed steps are out of view but can be edited again if the user changes their mind.
+## Interactions
+### Starting and leaving
+* Name the guided task like the action that opens it: "Plan run" opens "Plan run".
+* Cancel leaves the task and returns to the page it was started from. If the user has entered data, confirm with an [alert dialog](../overlay/alert-dialog.md) before discarding it.
+* Save draft keeps the user in the task. When possible, save automatically.
+### Moving between steps
+* Next goes to the next step; on the last step it becomes the completion button, named with a verb and the object: "Save run", "Create analysis".
+* Keep the footer buttons enabled (from Radiance 3). If required information is missing when the user selects Next, say what's missing at the field.
+* If a choice makes a later step unnecessary, tell the user before they make it.
+### Review step
+**Review**
+In step-by-step styles, the last step is always a review of all the steps. Let users fix things inline when possible; otherwise "Edit" goes back to the step, showing the values they entered. A change can invalidate later steps, which then have to be redone. The review can also hold meta actions, such as "Print run checklist" or "Create another".
+### Completion
+**Back to the starting page, with a toast**
+When the task succeeds, send the user back to the view they started it from, and confirm with a [toast](../feedback/toast-notification.md).
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus through the step's inputs, then the footer buttons |
+| Shift + Tab | Moves focus back |
+| Enter or Space | Activates the focused button, such as Next or Edit |
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+* Prefer a sidecar host. Don't open a guided task in a modal.
+* Don't use sub-steps (from Radiance 3).
+* Use one high emphasis button in the footer, for the action that moves forward or completes the task.
+## UI text
+* Write the task name as a verb and an object, in sentence case: "Plan run", "Create analysis".
+* Write step labels in sentence case, without punctuation, in one to three words. Be consistent: all nouns ("Run info", "Workflow") or all verbs ("Select samples", "Review run").
+* Don't use "&" for "and".
+* Use the subheading for instructions about the current step.
+* Name the completion button with a verb: "Save run", "Create workgroup", "Submit analysis". "Done" isn't a verb.
+## Accessibility
+* Give the task name an `h1` and each step sheet an `h2`.
+* Mark the active step in the stepper with `aria-current="step"`, and give completed steps an accessible "completed" state, not just a checkmark.
+* Give the indicator-only stepper a text alternative, such as "Step 2 of 3: Workflow".
+* When the step changes, move focus to the new step's heading.
+* Keep the footer in the tab order after the step content.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+## Figma file
+**Guided task (template) in Figma**
+**Progress stepper in Figma**
+**Plan run mockups**
+## Related topics
+**Sidecar**
+**Progress steps**
+**Form**
+**Toast**
+<callout background="4">
+**Open question for the design system team.** The designer notes set the limits at "fewer than 3 steps" for `all steps at once` and `step-by-step (short)`, and "more than 3 steps" for `step-by-step (long)`. The Figma template subheadings say "fewer than 3-4 steps" and "more than 3-4 steps". Exactly 3 steps isn't covered. Confirm the threshold.
+</callout>
+<callout background="4">
+**Open question for the design system team.** The designer notes list points that are still undecided: whether to recommend a descriptive subheading on each step, a "Skip" option, Previous / Save draft / Next guidance, whether Cancel is always needed, tooltips on collapsed steps, and when to say "Add" versus "Select". The Figma footers also use medium emphasis for Cancel, while the guidance pairs Cancel with the primary action as a low paired button (see [Button](../buttons/button.md)). These pages say "low paired" until it's settled.
+</callout>
+######## workspace.md
+---
+title: Workspace
+introduction: Use the workspace template for the main views of a product, where users browse collections, look at objects in detail, monitor statuses and act on them.
+status: draft
+updated: 2026-11-03
+figma: https://www.figma.com/design/F8V34zAn43POpRutyAKJ6K/-WORKING--Radiance-4-Software?node-id=4902-37721
+v3_source: page-templates/inventory.md
+---
+<callout background="1">
+**New in Radiance 4.** The workspace template replaces four Radiance 3 templates: **Inventory**, **Object details**, **Object explorer** and **Overview**. Their page shell (header, title, page actions, banner and so on) was the same; only their content differed. In Radiance 4 you use one template and design the content for the use case. The guidance of those four templates now lives on this page, under "Content by use case".
+</callout>
+## Purpose
+The workspace is where work happens. It gives every sovereign view of a product the same shell: global header, local navigation, breadcrumb, page header, banner, summary and tabs, in that order. You fill the content slot with what the task needs: a table of samples, the details of one run, the facets of a study or a set of status cards.
+## When to use
+Use the workspace for any full-page view that isn't a guided task or an edit form, for example:
+* A collection of objects of the same type, such as samples, runs or cases: browse, search, filter, sort, group, view details and act on one or several objects.
+* One object and its details, such as a sample or a run: identity, quality, history, provenance and related objects.
+* A container object with several facets, such as a study or a case, where each tab can have its own content and shape.
+* An overview of statuses, such as the home page of a lab app: what needs attention today, at a glance.
+## When not to use
+| If… | Then… |
+| --- | --- |
+| The user creates, configures or edits a complex object with lots of inputs | Use a [guided task](guided-task.md), in a sidecar if possible |
+| The user edits the details of one object | Use the [editable details](editable-details.md) template, or a [sidecar](../overlay/sidecar.md) |
+| Details are needed often but don't need a page of their own | Show them in a [sidecar](../overlay/sidecar.md) or a [popover](../overlay/popover.md) from the workspace |
+| The view is transient, such as a confirmation | Use an [alert dialog](../overlay/alert-dialog.md) or a sidecar, not a page |
+## Usage example
+**A collection: Samples**
+The page is about many objects of the same type. Sheet-level tabs split the samples by lifecycle, with counters. The toolbar puts view actions (search, filter, group, columns) on the left and the transactional "Export" on the right. "Add samples" is the only page action. The sheet fills the remaining height of the viewport.
+**One object: Sample details**
+The page is about one sample. The breadcrumb names the object, the heading is generic ("Sample details") and the summary repeats the sample ID with its key metadata and statuses. Tabs follow the lifecycle of the sample: General, Library prep, Sequencing, Analysis, Reporting.
+**An overview: Home**
+The page summarizes the lab's situation. A spotlight sheet highlights what needs attention, and each sheet holds cards that count runs, instruments and samples by status. Each card leads to the matching filtered view.
+## Anatomy of the view
+**Anatomy**
+App shell:
+1. **Announcement banner (optional).** Full width, above the global header. See [Announcement banner](../feedback/announcement-banner.md).
+2. **Global header.** 48 px. See [Header](../navigation/header.md).
+3. **Local navigation.** 80 px wide when collapsed. See [Local navigation](../navigation/local-navigation.md).
+Page header (the page area has a 20 px padding on the top, right and bottom, and `spacing/between-components` (16 px) between blocks):
+4. **Breadcrumb (optional).** `data` (Inter 14). Links in `label/accent`, separators in `label/quaternary`, the current page read-only. 12 px above it.
+5. **Page heading.** `display title` (Inter 32), `header and copy/primary`.
+6. **Page actions (optional).** A slot at the top right, on the same 44 px row as the heading. Medium-size buttons, high or low emphasis.
+7. **Page subheading (optional).** `body` (Inter 16), `header and copy/tertiary`. 8 px under the heading row.
+8. **Banner (optional).** A page-level [banner](../feedback/banner-notification.md) on `surface/elevation-2`, full width.
+Content (a slot owned by the product team):
+9. **Summary (optional).** A [sheet](../layout-and-display/sheet.md) with the key facts about the object.
+10. **Tabs (optional).** A sheet-level tab bar with counters, at the top of a sheet. See [Tabs](../navigation/tabs.md).
+11. **Toolbar (optional).** View actions on the left, transactional actions on the right. See [Toolbar](../layout-and-display/toolbar.md).
+12. **Content.** Any components: [data grid](../layout-and-display/data-grid-ag-grid.md), [cards](../layout-and-display/card.md), lists, [label-value pairs](../layout-and-display/label-value-pair.md), charts.
+### Options
+**All optional blocks on**
+**All optional blocks off**
+The global header, the page heading and the content are always there. Turn the other blocks on only when the page needs them: no empty action slots, no banner without a message.
+| **Property** | **Values** | **Default values** |
+| --- | --- | --- |
+| announcement banner | on, off | on |
+| breadcrumb | on, off | on |
+| page actions | on, off | on |
+| page subheading | on, off | on |
+| banner | on, off | on |
+The page actions, page subheading and content are slots: swap in your own buttons, text and sheets.
+### Local navigation
+**Collapsed**
+**Expanded**
+The template uses the collapsed `local nav`. When the user expands it, it takes 220 px and the page area gets narrower.
+## Content by use case
+The shell is the same in every workspace, but the content differs a lot from one use case to the next. These rules come from the four Radiance 3 templates the workspace replaces.
+### A collection of objects (formerly Inventory)
+* Use one data array per section: a [data grid](../layout-and-display/data-grid-ag-grid.md), [cards](../layout-and-display/card.md) or a list. Prefer cards when the data is one-dimensional and the task is mostly selecting an object; prefer a table when users compare and analyze data in rows and columns.
+* Put search, filter, sort, group and column controls on the leading side of the toolbar, and transactional actions (export, add, archive) on the trailing side.
+* For bulk actions, let users select objects, then act with the [selection toolbar](../layout-and-display/selection-toolbar.md).
+* Use sheet-level tabs when lenses have different columns or actions; use filters when only the rows change.
+* The toolbar search only searches the current section. Cross-section search goes through the global search in the header (from Radiance 3).
+* The bottom sheet, usually the one with the data array, fills the remaining height of the viewport when there is little content.
+### One object (formerly Object details)
+* Follow the wayfinding pattern: breadcrumb item = name or ID of the object, page heading = generic title such as "Sample details", subheading or summary = name or ID again. In Radiance 4 the breadcrumb is optional ([grid and grammar](../foundation/grid-and-grammar.md)); when the page has one, it follows this pattern. Radiance 3 always showed it on object details pages, except when opened from a search result.
+* Break the information into balanced, digestible sections that follow the user's mental model, usually the lifecycle or the workflow steps.
+* Actions are comparatively rare here: links to related information, view controls, ancillary tasks such as print or download, and error recovery such as "Requeue run". Adding or editing data belongs to [editable details](editable-details.md) or a sidecar.
+* Provide an [empty state](../patterns/empty-state.md) for each section that can fail or be empty on its own. Don't disable the tab of a lifecycle step that hasn't happened yet: show an empty state such as "When the analysis is complete, it will appear here."
+### A container object with several facets (formerly Object explorer)
+* Use it for a study, a case or a project, where users do their main job, not just look up details.
+* Each tab can have its own content and shape: label-value pairs and cards in an Overview tab, a table of analyses in the next one.
+### An overview (formerly Overview)
+* Summarize a collection by its operational statuses (to do, in progress, failed, done), so users see the situation at a glance and drill down.
+* Use cards or a spotlight sheet. Keep the overview within one viewport where possible, without tabs or accordions that hide information.
+* Don't put selection or toolbar actions on an overview. Actions can be in the cards themselves.
+## Interactions
+### Drilling down
+**From a collection to an object**
+Link the object name in a table row, card or list item to its details page, with a trailing chevron in tables. The details page is a child of the collection: its breadcrumb leads back. Links to pages of the same app open in the same tab.
+### Showing more details on demand
+**Details in a sidecar**
+Don't show non-critical information upfront. Show it on demand in a sidecar or a popover, or in a details page. Prefer progressive disclosure over a child page when you can: it keeps the user in context. Use a child page when the information stands on its own, is rarely needed, or doesn't fit in a container.
+### Keyboard interactions
+The template adds no keyboard interactions of its own. The tab order follows the page grammar: global header, local navigation, breadcrumb, page actions, banner, summary, tabs, then the content. Each component keeps its own keyboard behavior.
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+* Keep page actions identical across pages for the same object type, for example "Plan run" wherever runs are listed.
+* Avoid more than two buttons or menu buttons in the page actions (from Radiance 3).
+* Don't add a "Refresh" button. If legacy data requires one, put it last in the page actions.
+* Use `small` buttons inside sheets. Inputs stay `medium`, except in toolbars, where they're `small`.
+## UI text
+* Write the page heading as a short noun phrase in sentence case: "Samples", "Run details", "QC status".
+* Use "<object type> details" for the page of one object, and repeat the object's name in the subheading or summary.
+* Write breadcrumb items with the human-readable name of the object rather than a system ID when there is one.
+* Write tab labels as nouns, with a counter when it helps: "Unbatched 17".
+* Show "--" for a value that could exist later, and nothing for a value that never applies. Don't write "N/A".
+* Follow the [Instructions](../patterns/instructions.md) pattern for page instructions.
+## Accessibility
+* Use one `h1` per page, for the page heading. Give each sheet heading an `h2`.
+* Put the content in a `main` element (or `role="main"`), and each section in a `section` element labeled by its heading.
+* Give the local navigation a `nav` landmark and the breadcrumb a `nav` with `aria-label="Breadcrumb"`.
+* The content isn't provided by the template: product teams own its accessibility.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+## Figma file
+**Workspace (template) in Figma**
+**Samples mockups**
+## Related topics
+**About templates**
+**Sheet**
+**Sidecar**
+**Grid and grammar**

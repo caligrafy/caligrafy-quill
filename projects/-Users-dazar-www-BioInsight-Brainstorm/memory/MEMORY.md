@@ -1,0 +1,2 @@
+- [Always give the local URL](always-give-local-url.md) — end concept work with http://localhost:5178 links
+- [GenOS concepts setup](genos-concepts-setup.md) — where concepts live, how they're served and exported

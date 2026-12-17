@@ -1,0 +1,1 @@
+- [Booth group size](booth-group-size.md) — groups of max 4-5 people; 6+ perf work declined

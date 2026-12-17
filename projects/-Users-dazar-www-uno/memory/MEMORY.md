@@ -1,0 +1,1 @@
+- [Game visual quality bar](game-visual-quality-bar.md) — games: familiar bright genre look at AAA rendering quality, not muted stylized art

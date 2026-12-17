@@ -1,0 +1,3 @@
+- [ici-future rebuild](ici-future-rebuild.md) — Caligrafy rebuild of Connected Insights: ports 8170/8171/3416, demo login, never ship without approval
+- [Prototype source is the design truth](prototype-source-is-truth.md) — port ~/www/ici/src class-for-class, never old screenshots/dist
+- [Framework fixes go to Cali](framework-fixes-go-to-cali.md) — framework bugs: diagnose and report only, never fix inside ici-future

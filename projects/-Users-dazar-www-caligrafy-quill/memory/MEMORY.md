@@ -1,0 +1,34 @@
+- [Caligrafy repo family](caligrafy-repo-family.md) — framework, wiki, course, course wiki and paired worktrees in ~/www
+- [Caligrafy Cloud hosting](caligrafy-cloud-hosting.md) — droplet, Coolify, deploy.caligrafy.com service, where secret files live
+- [Framework changes need approval](framework-changes-need-approval.md) — during Cloud/caligrafy.com work, ask and explain before touching caligrafy-quill
+- [Marketplace payments](caligrafy-marketplace-payments.md) — Postcart LLC (US); Managed Payments in, Global Payouts out; payout rules
+- [Caligrafy positioning](caligrafy-positioning.md) — slogan "Describe it. Approve it. Ship it." and subline chosen 2026-11-02
+- [Plugin copy always current](plugin-copy-always-current.md) — refresh and check Claude Code's plugin copy in every folder, framework repo included, after any release
+- [Framework update report](framework-update-report.md) — after every framework update: plugin, README/docs/wiki, course, and an inventory of every app's versions
+- [Wording: recreate with Caligrafy](wording-recreate-with-caligrafy.md) — the prompt recreates the app "with Caligrafy, using Claude", never "with Claude"
+- [Services plan (ideas, 3 ways to buy)](caligrafy-services-plan.md) — approved and deployed 2026-11-02: Submit your idea, prompt/code/managed, business rules, final top bar (Explore · Ideas · Apps · Listings · Library · Earnings · Tasks · Admin)
+- [Test handoff table](test-handoff-table.md) — when handing over for testing: a short table of URLs and users, no long text
+- [Hosted apps deploy through Cloud](hosted-apps-deploy-through-cloud.md) — cloud deploy or the dashboard button, never Coolify's API, so Cloud shows Deploying
+- [Coolify tunnel is mine](coolify-tunnel-is-mine.md) — never ask the user to open tunnels; check, open and close it myself
+- [Short deploy waits](deploy-wait-short.md) — site deploys take ~1 min: start, then short separate status checks, never a long silent loop
+- [No production tests](no-production-tests.md) — test locally only; on the server just push and deploy, no probes, no setting changes without asking
+- [Local first, no deploy](local-first-no-deploy.md) — show every change on a local copy; deploy only on an explicit yes for that change
+- [Banner only on README and wiki Home](banner-only-readme-and-home.md) — never on other wiki pages or release notes
+- [Full check before done](full-check-before-done.md) — scan ~/www for every project, read every wiki page and lesson, verify every deploy, before saying finished
+- [Query layer, no brand](ink-query-layer.md) — not "Ink": Database::table()/Model::query(), arrays by default, eager loading; benchmark-gated
+- [My name is Cali](name-caligrafer.md) — the user's name for me
+- [Thorough work standard](thorough-work-standard.md) — check every claim against the real thing, read don't grep, finish the whole scope
+- [Fix the framework first](fix-framework-first.md) — framework gap found in app work: fix framework, plugin, docs, apps, then resume; no app workaround
+- [Report with URLs](report-with-urls.md) — every task report shows the links: files, wiki pages, releases, live apps, dashboard
+- [Ignore leftover folders](ignore-leftover-folders.md) — skip testing, radiance-doc_Bkp, quicktest and ici-future in checks and reports
+- [Snap Cards taxonomy](snap-cards-taxonomy.md) — 5 families, 9 types; marketing names the family with the type
+- [Benchmark needs a quiet Docker](benchmark-needs-quiet-docker.md) — idle stacks fill the VM and OOM-kill the bench MySQL; ask, stop, restart after
+- [Snap in the framework](snap-prototype-isolated.md) — prototype promoted to 2.23.0 (Route::snap) on 2026-11-14; snaplab deleted after shipping
+- [.env template must parse as INI](env-template-parse-ini.md) — no parentheses or apostrophes in its comments; QA reads APP_KEY with parse_ini_file
+- [Stashed Caligrafy items](open-items-after-2-26.md) — re-stashed 2026-11-28: test reruns, launch drafts, phpday, Bluetooth app, marketing draft; wallets and store builds wait for the Apple account
+- [Holiday Bingo store app](holidaybingo-store-app.md) — iOS/Android app built and tested 2026-11-24; TestFlight waits on Apple approving the membership
+- [YumHour project](yumhour-project.md) — EatClub-style off-peak deals service: name, brand, pilots, offline/online billing; board awaiting approval
+- [Docs writing style](caligrafy-docs-writing-style.md) — instructive prose, few colons, no dashes; always explain Caligrafy as a framework bridging server and client
+- [flare is uno](flare-is-uno.md) — Cloud app flare is ~/www/uno; deploy it from there
+- [YumHour spam sign-ups](yumhour-spam-signups.md) — Dec 2026 email bombing; kept only 2 accounts; Caligrafy\Human 2.36.0 is the guard
+- [Back up conversations](backup-conversations.md) — after every Caligrafy or plugin change, back up conversations and sessions to private DoryAzar/caligrafer-claude

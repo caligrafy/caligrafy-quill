@@ -1,0 +1,2 @@
+- [Spark plugin project](spark-plugin-project.md) — Design in Code plugin layout, Radiance 4 has no code lib, Prism/uxp ports, open items
+- [SSH first for git](ssh-first-git.md) — git.illumina.com: SSH URLs by default, HTTPS only as fallback

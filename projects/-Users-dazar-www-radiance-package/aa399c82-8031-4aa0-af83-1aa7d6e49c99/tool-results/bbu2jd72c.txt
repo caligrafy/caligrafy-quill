@@ -1,0 +1,459 @@
+######## inline-alert.md
+title: Inline alert
+introduction: Show a short message about one section of a page, right where it applies, with a content-level banner.
+<callout background="1">
+**Changed in Radiance 4.** There is no separate inline alert component in Radiance 4. The `banner` component covers it with `level=content-level`: the same icon, title, body, and actions as a page-level banner, without the white container, placed at the top of the section it is about. For the status of a single item, such as a table row, use a [status chip](../layout-and-display/chip.md).
+</callout>
+## Usage
+**About a section**
+The content-level banner summarizes the problem for the section and offers a way to act on it. Each affected row also shows a status chip, so users can find the samples in the table.
+**Result of a process**
+When users test a connection or validate a file, show the result under the controls that started it. Show an activity indicator while the process runs.
+**Status of an item**
+The V3 inline alert in a grid row becomes a `chip (status)` in Radiance 4.
+## Use when
+- You need to warn about, or explain an error in, one section of a page — use a content-level [banner](../feedback/banner-notification.md) at the top of that section.
+- You need to show the result of an action that runs inside a section, such as testing a connection.
+- You need to give section-level information that users need before they act, such as a suggestion from AI.
+- Several items in a section are affected — summarize with a content-level banner and mark each item with a [status chip](../layout-and-display/chip.md).
+## Do not use when
+- The message is about the whole page — use a page-level [banner](../feedback/banner-notification.md) under the page header.
+- The message confirms that an action is done — use a [toast](../feedback/toast-notification.md). There is no `success` theme on banner.
+- The message is about one field — use the field's error text (see [Form](../patterns/form.md)).
+- The message is the status of one row or card — use a [status chip](../layout-and-display/chip.md), not a banner inside the row or card.
+## Anatomy
+**Content-level banner**
+1. **Indicator.** A 20 px `solid` messaging icon in the theme color: `info-circle` (`messaging/info/label-primary`), `messaging-warning` (`messaging/warning/label-accent`), `messaging-error` (`messaging/error/label-accent`), or `ai-star` (`ai/accent`).
+2. **Title.** `title 4 emphasis` (Inter Medium 16). `messaging/info/label-primary-strong` for info, `label-accent-strong` for warning and error, `ai/label` for AI.
+3. **Body (optional).** `body` (Inter Regular 16), `header and copy/primary`.
+4. **Actions (optional).** Up to two small low emphasis buttons, `spacing/between atoms` (8 px) apart.
+5. **Close button (optional).** A 24 px icon-only shadow button with a 16 px `line/x-close` icon. Only `info` and `warning` banners have it.
+Parts are separated by `spacing/between components` (16 px); the indicator and the text by `spacing/between atoms` (8 px), as in the [page-level banner](../feedback/banner-notification.md#anatomy). A content-level banner has no fill, padding, or corners: it sits directly on the sheet.
+## Options
+### Theme
+**Info**
+**Warning**
+**Error**
+Error banners can't be closed: they stay until the problem is fixed.
+**AI**
+### Level
+**Page-level and content-level**
+The page-level banner has a white container and sits on the page background, under the page header. The content-level banner has no container and sits inside the sheet it is about.
+The full list of `banner` properties is on the [Banner](../feedback/banner-notification.md) page.
+## Guidelines
+* Show one content-level banner per section. If a section has several problems, summarize them in one banner.
+* In small spaces where a status chip only shows an icon, add a tooltip with the full text, and repeat the message elsewhere on the page.
+## Interactions
+* A content-level banner appears inline and pushes the content below it down. It never floats over content.
+* Info and warning banners stay until users close them or the situation changes. Error banners stay until the problem is fixed.
+* Actions in the banner act on the section: "Show samples" filters the table, "Test again" reruns the test.
+* Content-level banners and field errors work together: the banner summarizes, the fields give the details.
+## UI text
+* Write the title as a short statement in sentence case, without end punctuation: "Lane 2 failed QC".
+* Write the body as one or two full sentences with punctuation. Say what users should do.
+* Label actions with a verb: "Show samples", "Test again".
+## Accessibility
+* The theme icons have different shapes, so color is never the only signal.
+* When a banner appears without a page load, for example after a test, announce it: `role="alert"` for errors, `role="status"` for info, warning, and AI.
+* Make the actions and the close control reachable with the keyboard. When users close a banner, move focus to the next logical element.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Banner**
+**Status chip**
+**Toast**
+**Form**
+######## instructions.md
+title: Instructions
+introduction: Use short, contextual instructions to guide users through a task, explain how the system works, and set expectations about the result of their choices.
+<callout background="1">
+**Changed in Radiance 4.** Page instructions are now a named part of the page header in the [grid and grammar](../foundation/grid-and-grammar.md), right under the page heading. Section instructions use the [sheet](../layout-and-display/sheet.md) subheading, and field instructions use the hint text of [inputs](../inputs/text-field.md). Links use the V4 [link](../navigation/link.md) component.
+</callout>
+## Problem
+Users sometimes need guidance to complete a task and to understand how the system works.
+## Solution
+Give contextual instructions when they're needed, to direct users and set expectations. Use instructions to:
+* guide users through a task,
+* give information that matters for the current task,
+* help users understand the possible outcome or impact of their choices.
+## Use when
+* A task is done rarely, for example first-time setup.
+* Users need a reminder of how the system works. For example: if I copy this data into my project, will I need more storage?
+## Do not use when
+* You would add the same boilerplate to every page.
+* You would only explain how to use common UI elements such as tables, filters, and inputs — users already know them.
+## Usage examples
+**Help users understand**
+Gain the user's trust by explaining why the system needs their time or their data.
+**Set expectations**
+Explain how the system works, especially its known limitations. Here the lab manager learns, before archiving, that archived templates can't be restored and that existing workflows keep working.
+**Guide new users**
+Guide new users and give them the key facts the first time they set up the application, for example in an [empty state](empty-state.md).
+## Anatomy
+**Anatomy**
+1. **Page instructions.** Under the page heading, in `body` (Inter 16), `header and copy/tertiary`. They apply to the whole page.
+2. **Section instructions.** The sheet subheading, in `body`, `header and copy/tertiary`. They apply to one sheet. The Figma `sheet` subheading still uses `header and copy/secondary`: see the [open question on Sheet](../layout-and-display/sheet.md#anatomy).
+3. **Field instructions.** The hint text of the input, in Inter 14, `header and copy/tertiary`. They apply to one field.
+4. **Link (optional).** A `type=in running text` [link](../navigation/link.md) to more information, with the external link indicator when it opens another site.
+## Interactions
+Put instructions in the most contextual place possible.
+**Under the page heading**
+Instructions about the whole page go under the page heading. The [grid and grammar](../foundation/grid-and-grammar.md) calls them page instructions, part of the page header.
+**Under a sheet heading**
+Instructions about one section go under the sheet heading, as its subheading.
+**Under a field**
+Instructions about one field, checkbox, or radio button go in its hint text. See [Text field](../inputs/text-field.md) and the other inputs.
+**Links to more information**
+Instructions can link to more information. Use the `type=in running text` link, with `external indicator` when the link opens another site or the help. V3 didn't allow links in modal dialogs, which block the view and focus users on the task at hand.
+## Guidelines
+## UI text
+Explain how the system works in a matter-of-fact tone.
+<callout background="3">
+Presets are locked and read-only by default.
+</callout>
+Write instructions in an active, direct voice. You can use "you" and "your".
+<callout background="3">
+You must reset your password.
+</callout>
+<callout background="3">
+Data will be copied into the root folder of your project.
+</callout>
+You can often remove "you" to make the sentence shorter. You're telling users what to do.
+<callout background="3">
+Import a sample sheet to continue.
+</callout>
+Keep "that" and "who". They make the sentence structure clearer.
+<callout background="3">
+Check the sample sheet to make sure that all data was imported correctly.
+</callout>
+Keep articles like "the". They help users and translators read the sentence.
+<callout background="3">
+The TLS certificate will expire in 30 days.
+</callout>
+Don't use "please".
+<callout background="4">
+Please reset your password.
+</callout>
+## Accessibility
+* Give each link a unique, meaningful text. Don't use "Learn more" or "Click here".
+* Associate field instructions with their field (`aria-describedby`), so screen readers read them with the label.
+* Don't rely on color alone to show a link in running text: the `type=in running text` link is also underlined.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Text field**
+**Link**
+**Inline alert**
+**Empty state**
+######## list-detail.md
+title: List detail
+introduction: Show a list of objects and the details of the selected one at the same time, so users can move through the list without losing their place.
+<callout background="1">
+**Changed in Radiance 4.** The list and the detail view are now two [sheets](../layout-and-display/sheet.md) laid out side by side: "inline side panels" are sheets next to other sheets. When the details are only opened from time to time, they open in a [sidecar](../overlay/sidecar.md), which is always an overlay. The list is usually a set of single-select [cards](../layout-and-display/card.md).
+</callout>
+## Problem
+Users often work through a list of objects one by one: they read comments, review samples that failed QC, or check the instruments of a lab. Opening each object on its own page and coming back to the list is slow, and users lose their place.
+## Solution
+Show the list and the details of the selected object together. Selecting an object in the list shows its details next to it. The list stays in view, so users can move to the next object in one click.
+## Use when
+- Users go through a list item by item, as in an inbox.
+- Users switch between items often.
+- Users need the context of the list while they read or edit the details.
+## Do not use when
+- The details need most of the page width, for example a wide table — open the object on its own page instead.
+- Users open details only once in a while — open them in a [sidecar](../overlay/sidecar.md).
+- The screen is too narrow for a comfortable side-by-side layout. Prefer screens at least 1024 px wide (from Radiance 3).
+## Usage examples
+**Persistent detail view**
+When users look at details all the time, show the detail sheet permanently next to the list sheet. The selected card is highlighted and its details fill the detail sheet. "Open run" goes to the full run page.
+**Details in a sidecar**
+When users open details only sometimes, keep the list full width and open the details in a sidecar. In tables, the "Details" link has a trailing chevron. Closing the sidecar brings users back to the list where they were.
+## Anatomy
+**Anatomy**
+1. **List sheet.** A [sheet](../layout-and-display/sheet.md) holding the list, usually single-select [cards](../layout-and-display/card.md) or a table. It comes first in the reading order.
+2. **List heading.** The sheet heading names the collection: "Instruments".
+3. **Selected item.** A single-select card with `state & selection=single-select selected`: `border/accent-selected` and a `fill/accent-selected-alpha` tint over the card fill.
+4. **Detail sheet.** A second sheet, `spacing/between sections` (20 px) from the list sheet. It takes the remaining width.
+5. **Detail heading.** The name or ID of the selected object.
+6. **Detail actions (optional).** Actions on the selected object, such as "Edit", in the sheet header slot, as `small` buttons.
+## Interactions
+### Selecting an item
+Selecting an item in the list shows its details in the detail sheet. Users can select an item by clicking anywhere on the card or row, except on its own links and buttons.
+**Nothing selected**
+By default nothing is selected, and the detail sheet holds a sheet-level [empty state](../patterns/empty-state.md) that tells users what to do: "No comment selected. Select a comment to read it." This explicit selection is preferred.
+**Selected by default**
+You can also select the first item when the page opens, so the detail sheet is never empty. Do this when users almost always start with the first item, for example the newest comment.
+### Editing details
+The detail sheet can be read-only or editable. If users have unsaved changes and select another item, ask them with an [alert dialog](../overlay/alert-dialog.md) whether to save or discard their changes, for example "Save changes to Interstellar east lab?". For larger edits, open the object in a [sidecar](../overlay/sidecar.md) or on an [editable details](../page-templates/editable-details.md) page.
+### Scrolling
+The list sheet and the detail sheet scroll independently, so the list stays in view while users read long details.
+### States
+The list items follow the `card` states. Any state except disabled can also have keyboard focus.
+**Default**
+**Hover**
+The border changes to `border/accent-hover`.
+**Focus**
+**Selected**
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus into the list, then to the detail sheet |
+| Shift + Tab | Moves focus back to the previous element |
+| Up and down arrows | Move focus between the items of the list |
+| Space or Enter | Selects the focused item and shows its details |
+## Guidelines
+* Keep the list simple: name, one line of metadata and, if useful, a status. The details are next to it.
+* Don't nest a list detail inside a sidecar.
+## UI text
+* The detail heading matches the name of the selected item in the list.
+* Write the empty-state message of the detail sheet with your object type: "No <item> selected. Select a <item> to see its details."
+## Accessibility
+* Give each sheet a real heading so screen reader users can jump between the list and the details.
+* Mark the list as a list box with single selection (`role="listbox"` with `aria-selected`), or use radio semantics for single-select cards.
+* When the details change, don't move focus away from the list. Announce the change politely, for example by labelling the detail region with the object name (`aria-labelledby` on its heading).
+**Sheet**
+**Card**
+**Sidecar**
+**Empty state**
+**Workspace**
+<callout background="4">
+**Open question for the design system team.** Radiance 3 had a resize handle between the list and the detail panels. The [resizable panels](../layout-and-display/resizable-panels.md) component isn't in Radiance 4 yet, so these examples use fixed widths. Should the list sheet sit on a keyline, such as `keylines/sm` (400 px)?
+</callout>
+######## settings.md
+title: Settings
+introduction: Settings are the parameters that define how an application works for a lab, grouped in the local navigation and viewed read-only before they are edited.
+<callout background="1">
+**Changed in Radiance 4.** The V3 header is replaced by the V4 [global header](../navigation/header.md) and the settings menu lives in the V4 [local navigation](../navigation/local-navigation.md): "Settings" is a first-level item with an icon, and each settings page is a second-level item without an icon. Adding an item to a settings list now happens in a [sidecar](../overlay/sidecar.md), not in a modal, and the "Save changes?" prompt is an [alert dialog](../overlay/alert-dialog.md).
+</callout>
+## Problem
+Users want to find and edit the settings of an application in the same way across Illumina software.
+## Solution
+Put all settings under one "Settings" item in the local navigation. Group them into pages by related functionality, with the most frequently used pages first. To decide how to group settings, consider who edits them, how often, and when. For example, a lab manager edits lab info and workflow templates during setup, and a lab operator edits folder locations to support daily lab operations.
+Each settings page opens read-only. Users with permission to edit go to an editable view, save, and come back to the read-only view, which confirms the change.
+## Use when
+- You need editable content that changes how the current application works. Who can see and edit each setting depends on the user's role and permissions.
+- Parameters can be edited in any order.
+- Editing is occasional, not first-time setup.
+## Do not use when
+- An application is first installed — guide users through setup with a [guided task](../page-templates/guided-task.md). After setup, show the same settings with this pattern, keeping the same grouping.
+## Usage examples
+**A single page**
+When there are only a few settings, put them on one Settings page. Each group is a [sheet](../layout-and-display/sheet.md) with its own heading and its own "Edit" action. "Settings" is a first-level item of the local navigation, without children.
+**A group of pages**
+When there are more settings, "Settings" expands in the local navigation to list its pages: here Lab info, Instruments and servers, Workflow templates, and Folder locations, as in the Interstellar lab software mockups. Selecting "Settings" opens its first page. Page instructions under the page heading explain what the page is for.
+## Anatomy
+**Anatomy**
+1. **[Global header](../navigation/header.md).** The same header as every other page of the application.
+2. **[Local navigation](../navigation/local-navigation.md).** "Settings" is a first-level item with the `gear` icon. Its pages are second-level items, without icons. The current page uses the selected style (`border/accent-selected` 4 px bar, `label/accent-selected`).
+3. **Page heading.** The name of the settings page, the same as the navigation item.
+4. **Page action.** "Edit info", a low emphasis [button](../buttons/button.md) with the `pencil` icon, at the top right. It's only shown to users who can edit.
+5. **[Sheet](../layout-and-display/sheet.md).** Holds the settings. Group related settings in several sheets. Inside a read-only list of label-value pairs, separators are fine; in the editable view, use one sheet per section (see [Form](../patterns/form.md)).
+6. **[Label-value pairs](../layout-and-display/label-value-pair.md).** `orientation=horizontal`, `size=medium`: labels on the `md` form-label keyline (200 px; `sm` is 160 px and `lg` is 320 px) in `data emphasis` (Inter Medium 14), values in `body` (Inter 16).
+## Interactions
+### Edit a group of settings
+The first view of a settings page is read-only. Users can look at settings without the risk of changing them by mistake, and coming back to the read-only view after saving confirms that the change was saved.
+**1. Read-only view**
+If the user has permission to edit, the page has an "Edit info" page action.
+**2. Editable view**
+"Edit info" opens the editable view, built on the editable details template: the page heading says what's being edited ("Edit lab info"), the form follows the [form pattern](../patterns/form.md), "Cancel" is at the bottom left, and the save action is at the bottom right. In the mockups this view hides the local navigation.
+**3. Unsaved changes**
+If the user changed something and selects "Cancel" or tries to leave the page, an [alert dialog](../overlay/alert-dialog.md) with `theme=warning` asks whether to save the changes.
+**4. Back to the read-only view**
+After saving, the user comes back to the read-only view. Seeing the new value in place is the confirmation that the change was saved: no toast is needed.
+### Add an item to a list
+**1. List view**
+Some settings are lists, for example folder locations. The first view is the list, or an empty state when there's nothing yet. "Add folder location" is a page action.
+**2. Add in a sidecar**
+Adding an item is a self-contained task: it opens in a [sidecar](../overlay/sidecar.md). "Cancel" and the action that completes the task sit together on the trailing side of the footer ("Cancel", "Add folder location"), as in the Figma `sidecar`. Cancel is low paired emphasis (see the [open question on the Guided task page](../page-templates/guided-task.md#keyboard-interactions)).
+**3. Back to the list**
+When the user saves, the sidecar closes and the new item is in the list. Because the sidecar closed, the user didn't see the save happen: a `theme=success` [toast](../feedback/toast-notification.md) at the top center of the screen confirms it.
+### Empty settings
+**Empty state**
+When a settings page has nothing to show yet, show an [empty state](../patterns/empty-state.md) on the page background with an action to add the first values.
+### Hidden settings
+**Settings by role**
+If the user can view or edit a settings page, it's listed in the navigation. If they can't, it isn't listed at all. Don't show disabled navigation items for settings the user has no access to.
+### Actions
+| **Action** | **Use it to** |
+| --- | --- |
+| Edit | Go from a read-only view to an editable view. Name the object when it helps, for example "Edit info". |
+| Add | Add an item to a list, for example "Add folder location". |
+| Save | Save the changes of a form. Name the object when it helps, for example "Save lab info". |
+| Cancel | Leave the editable view or the sidecar without saving, and go back to the read-only view. |
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus to the next interactive element: the local navigation, then the page actions, then the page content |
+| Shift + Tab | Moves focus to the previous interactive element |
+| Space or Enter | Opens the navigation item or activates the button in focus |
+| Esc | Closes the sidecar. If there are unsaved changes, the "Save changes?" alert dialog opens first |
+## Guidelines
+* When you add or edit settings, follow the [form pattern](../patterns/form.md).
+* Put the most frequently used settings pages first.
+* Hide settings pages the user can't view or edit, rather than disabling them.
+## UI text
+* Use the term "Settings". Don't use customization, configuration, personalization, or preferences for this pattern.
+* Name settings pages with short noun phrases in sentence case, for example "Lab info", "Folder locations".
+* Use the same name for the navigation item and the page heading.
+* Start the editable page heading with "Edit", for example "Edit lab info".
+## Accessibility
+* Users can move in and out of the local navigation and the page content with the keyboard.
+* The selected navigation item is not shown by color alone: it also has the 4 px selection bar. Mark it with `aria-current="page"`.
+* Give each sheet heading a real heading level under the page `h1`.
+* When the sidecar closes, move focus back to the action that opened it.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Local navigation**
+**Form**
+**List detail**
+**Sidecar**
+**Alert dialog**
+<callout background="4">
+**Open question for the design system team.** The local navigation component doesn't document keyboard behavior yet, and the mockups don't say whether Esc closes a sidecar with unsaved changes directly or through the "Save changes?" alert dialog. The keyboard table on this page follows the V3 settings pattern; confirm it with engineering.
+</callout>
+######## sign-in.md
+title: Sign in
+introduction: Use the sign-in pattern to give users a consistent, distraction-free way to get into Illumina applications and to recover a forgotten password.
+<callout background="1">
+**Changed in Radiance 4.** The V3 one-tier product header is replaced by the V4 [global header](../navigation/header.md), with the application name and the Illumina logo and without its controls. The form sits on a [sheet](../layout-and-display/sheet.md) on the page background and uses V4 [text fields](../inputs/text-field.md), [button](../buttons/button.md), [link](../navigation/link.md), and [banner](../feedback/banner-notification.md).
+</callout>
+## Problem
+Customers want to make sure that only authorized users can get into their applications.
+## Solution
+Provide one sign-in experience across applications, with the same words, the same steps, and nothing that distracts from signing in.
+## Use when
+- Users want to get into one or more applications.
+- Users sign out of an application.
+- The system signs users out after a period of inactivity set by the system policy. See [Timeout](timeout.md).
+## Usage examples
+**Application sign in**
+A user signs in to an application with their user name and password.
+## Anatomy
+**Anatomy**
+1. **[Global header](../navigation/header.md).** Application name and Illumina logo only. No workgroup selector, search, notifications, help, or avatar: the user isn't signed in yet.
+2. **Product name.** The application name, in title case.
+3. **Page heading.** "Sign in", in `display title` (Inter 32), `header and copy/primary`.
+4. **User name field.** A [text field](../inputs/text-field.md) with its label on top.
+5. **Password field.** A text field with its label on top, and a control to show or hide the password.
+6. **Sign in button.** A high emphasis [button](../buttons/button.md), the only one on the screen.
+7. **Forgot password link.** A stand-alone [link](../navigation/link.md) under the button.
+## Interactions
+### Sign in
+**Sign-in screen**
+* The fields are validated when the user selects "Sign in".
+* If sign-in succeeds, the user sees the application home page, or the page they were on when the session timed out.
+**Show or hide the password**
+When the password field is in focus or the user is typing, it shows a control to show or hide the password.
+**Missing password**
+If the user selects "Sign in" without a password, the password field shows an error.
+**Incorrect user name or password**
+If the user name or the password is wrong, a content-level error [banner](../feedback/banner-notification.md) (`theme=error`, `level=content-level`) shows above the fields.
+### Forgot password
+Users who forget their password first prove who they are, then choose a new password.
+**Cloud: forgot password**
+Cloud users enter their email address, follow the captcha verification flow, and select the reset link in the email they receive.
+**On premises: forgot password**
+Users without an email address in the system enter their user name, then answer their security questions.
+**Security questions**
+**Wrong answer**
+### Reset password
+**Reset password**
+The last step is to choose a new password. Show the password rules as hint text before the user types.
+**Reset password with errors**
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus to the next field, button, or link |
+| Shift + Tab | Moves focus to the previous field, button, or link |
+| Enter | In a field, submits the form, like "Sign in" or "Continue" |
+| Space or Enter | Activates the button or link in focus |
+## Guidelines
+* Put labels above the fields. Don't use placeholders as labels.
+* Use one high emphasis button per screen: "Sign in", "Continue", or "Reset password".
+## UI text
+* Use "Sign in" and "Sign out", not "Login" or "Logout".
+* Write page headings and labels in sentence case, for example "Reset password".
+* Write the product name in title case, for example "Connected Insights".
+## Accessibility
+* Every field, button, and link can be reached and used with the keyboard.
+* Give the show or hide password control an accessible name ("Show password", "Hide password") and update it when it toggles.
+* Use `autocomplete="username"` and `autocomplete="current-password"` (or `new-password` when resetting) so password managers can fill the fields.
+* Don't block pasting into password fields, so password managers work (WCAG 2.2 success criterion 3.3.8, Accessible authentication).
+* Move focus to the error banner or to the first field in error after a failed attempt.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Header**
+**Text field**
+**Timeout**
+**EULA**
+<callout background="4">
+**Open question for the design system team.** There is no V4 sign-in screen in the library or in the product mockups yet: the readiness audit lists the 16 V3 sign-in artboards as blocked by the V3 header, now mapped to the V4 global header. The screens on this page are compositions of V4 components that follow the V3 pattern. Two points are undecided:
+* The `global header` component has no property to hide its controls (workgroup selector, search, notifications, help, avatar). Signed-out screens need a header without them.
+* The layout of the form (a centered sheet, about 480 px wide in these compositions) isn't specified anywhere.
+</callout>
+######## timeout.md
+title: Timeout
+introduction: Use the timeout pattern to warn users well before they are signed out for inactivity, let them stay signed in, and tell them afterwards why they were signed out.
+<callout background="1">
+**Changed in Radiance 4.** The warning is a V4 [alert dialog](../overlay/alert-dialog.md) with `theme=warning`, shown over the V4 [global header](../navigation/header.md) and page. After the session expires, the [sign-in](sign-in.md) screen shows a page-level [banner](../feedback/banner-notification.md).
+</callout>
+## Problem
+Users can lose work they haven't saved when they are signed out for inactivity.
+## Solution
+Warn users before they are signed out for inactivity, and let them stay signed in with one action. When they are signed out, tell them why on the sign-in screen.
+## Use when
+- Long inactivity can sign users out.
+- You need to tell users that they were signed out for inactivity.
+## Do not use when
+- The session warning is framed as a task in a [modal dialog](../overlay/modal-dialog.md) — use an [alert dialog](../overlay/alert-dialog.md) with `theme=warning`. A timeout warning is a message that needs a decision, not a task.
+## Usage examples
+**Warning**
+An alert dialog warns users that they'll soon be signed out because they've been inactive. This application saves changes automatically, so signing out doesn't lose data, and the message says so.
+**Work not saved**
+In applications without autosave, the warning also says that changes that aren't saved may be lost.
+**After the session expires**
+A page-level `theme=info` banner on the sign-in screen tells users that they were signed out for inactivity, that recent changes may not have been saved, and that they can sign in again to continue.
+## Anatomy
+**Anatomy**
+1. **Illustration.** `theme=warning`: the orange `messaging-warning` badge (56 px, 2 px white border) on a 160 px light blue panel. Use it as it comes from the [alert dialog](../overlay/alert-dialog.md). In the library, these colors are bound to primitives rather than semantic tokens ([Colors](../foundation/colors.md)): see the open question below.
+2. **Title.** `title 2` (Inter 24), centered: "Your session is about to expire".
+3. **Body.** `body` (Inter 16). It says when the session expires, why, and what happens to the user's changes. The remaining time updates as it counts down.
+4. **Actions.** "Sign out" and "Stay signed in", centered.
+The dialog is 680 px wide, with `corners/elevation-1` (24 px), `spacing/container-padding` (20 px), `surface/elevation-4`, and the `surface 4 elevation` effect style. It sits on the `overlay/scrim` with the scrim blur.
+## Interactions
+Activity is tracked across browser tabs that share the session, and inactivity ends the session. Applications handle unsaved work differently, so use a generic message about possible data loss, and reassure users that they can continue after signing in again.
+**Countdown**
+The message gives the time left before the session expires, and updates it as time passes.
+**Focus**
+When the dialog opens, focus is on "Stay signed in".
+**Stay signed in**
+The alert dialog closes and the user is back on the page they were on, as they left it.
+**Sign out, or the session expires**
+If the user selects "Sign out", they go to the sign-in screen, without the inactivity banner. If they don't act before the time runs out, they go to the sign-in screen with the inactivity banner (see [After the session expires](#usage-examples)).
+**Over other overlays**
+A session can time out at any time, so a sidecar, popover, or other dialog may already be open. The timeout alert dialog is always on top.
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus to the next button. Focus stays inside the alert dialog |
+| Shift + Tab | Moves focus to the previous button. Focus stays inside the alert dialog |
+| Space or Enter | Activates the button in focus |
+## Guidelines
+* Give users the longest session time the application allows.
+* Don't overwhelm users with frequent inactivity warnings.
+* Don't set timeouts so strict that they rush users or interrupt an important task.
+* After sign-in, bring users back to the last page they were working on.
+## UI text
+* Follow the UI text guidelines of [alert dialogs](../overlay/alert-dialog.md) and [banners](../feedback/banner-notification.md).
+* Give the time left, for example "2 minutes", and update it as it counts down.
+* Use "Sign out" and "Stay signed in". Don't use "Log out".
+* Say what happens to the user's work: "Your changes are saved automatically" or "Changes you haven't saved may be lost".
+## Accessibility
+* Warn users before the session expires and give them at least 20 seconds to extend it with a simple action (WCAG 2.2.1 Timing adjustable, level A).
+* If signing out can lose data, tell users about the risk (WCAG 2.2.6 Timeouts, level AAA). This isn't required when data is kept for more than 20 hours of inactivity.
+* People with disabilities may need more time to complete actions.
+* Use `role="alertdialog"`, label the dialog with its title, and describe it with its body.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Alert dialog**
+**Banner**
+**Sign in**
+<callout background="4">
+**Open question for the design system team.**
+* **Warning button emphasis.** In Figma, `theme=warning` shows two medium emphasis buttons, while `theme=info` and `theme=error` pair a medium and a high emphasis button. The notes say the theme "changes the illustration and the emphasis of buttons", but not what the rule is. V3 put focus on "Stay signed in" without making it the high emphasis action. Confirm whether "Stay signed in" can be high emphasis in a warning alert dialog.
+* **Illustration primitives.** The `theme=warning` illustration colors are bound to primitives (`orange-50`, `blue-99`) rather than semantic tokens. Should they be?
+* **Extend timed tasks.** V3 lists letting users extend timed tasks as a future consideration, with no use case yet. It's still undecided for V4.
+</callout>

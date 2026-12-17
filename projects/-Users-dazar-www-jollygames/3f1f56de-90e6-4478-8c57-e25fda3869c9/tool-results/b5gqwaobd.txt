@@ -1,0 +1,806 @@
+<?php
+
+use Caligrafy\Database;
+use Caligrafy\ServiceError;
+
+/**
+ * Great Minds: think like the crowd. A holiday prompt goes up ("Name one of Santa's reindeer"); everyone answers in
+ * secret before the clock runs out (and may change their answer until it closes). At the reveal, answers that mean the
+ * same thing (same words once normalized, a typo, a plural) gather into one cluster, biggest first: each player scores
+ * for every other player in their cluster, and the biggest cluster earns a bonus. Every player for themselves.
+ *
+ * Answers are rows of jg_inputs (rkey gm<round>, one per player), written without the event's lock; a player's first
+ * answer of a round republishes the event so the big screen's "answered" count moves, edits never do.
+ */
+class JollyMinds
+{
+    const PROMPTS = array(
+        "Name one of Santa's reindeer",
+        'The worst gift to get from a coworker',
+        'A cookie you leave out for Santa',
+        "Something you'd find in a stocking",
+        'A Christmas song everyone knows the words to',
+        'Something that always goes wrong at a holiday party',
+        'A holiday movie you could watch every year',
+        'The first thing you do on a day off in December',
+        'Something people put on top of a Christmas tree',
+        'A food that has to be on the holiday table',
+        'Something you say on a video call more than once a day',
+        'The best excuse for leaving the office party early',
+        'A word that rhymes with "snow"',
+        'Something Santa does on December 26th'
+    );
+    const REVEAL_MS = 9000;
+    const BOARD = 8;      // clusters shown on the board
+    const FACES = 14;     // faces shown per cluster
+
+    public static function start(array &$ev)
+    {
+        // a new run forgets the last run's answers (they are keyed by round number)
+        Database::execute("DELETE FROM jg_inputs WHERE event_id = ? AND rkey LIKE 'gm%'", array($ev['id']));
+        $s = $ev['settings']['minds'];
+        $rounds = max(1, min(count(self::PROMPTS), (int) $s['rounds']));
+        $ev['stage']['game'] = 'minds';
+        $ev['stage']['phase'] = 'intro';
+        $ev['stage']['deadline'] = 0;
+        $ev['stage']['data'] = array('run' => bin2hex(random_bytes(4)), 'order' => array_slice(Jolly::shuffle(array_keys(self::PROMPTS)), 0, $rounds),
+            'r' => -1, 'seconds' => (int) $s['seconds'], 'opened_at' => 0, 'board' => array(), 'singles' => 0, 'answered' => 0,
+            'earned' => array(), 'sync' => array(), 'history' => array());
+    }
+
+    public static function begin(array &$ev)
+    {
+        self::open($ev, 0);
+    }
+
+    private static function open(array &$ev, $r)
+    {
+        $d = &$ev['stage']['data'];
+        if ($r >= count($d['order'])) {
+            self::finish($ev);
+            return;
+        }
+        $d['r'] = $r;
+        $d['board'] = array();
+        $d['singles'] = 0;
+        $d['answered'] = 0;
+        $d['earned'] = array();
+        $d['opened_at'] = Jolly::now();
+        $ev['stage']['phase'] = 'answer';
+        $ev['stage']['deadline'] = $d['opened_at'] + $d['seconds'] * 1000;
+    }
+
+    public static function tick(array &$ev, $now)
+    {
+        $deadline = (int) $ev['stage']['deadline'];
+        if ($deadline <= 0 || $now < $deadline) {
+            return;
+        }
+        if ($ev['stage']['phase'] === 'answer') {
+            self::reveal($ev);
+        } elseif ($ev['stage']['phase'] === 'reveal') {
+            self::open($ev, $ev['stage']['data']['r'] + 1);
+        }
+    }
+
+    private static function rkey(array $d)
+    {
+        return 'gm' . (int) $d['r'];
+    }
+
+    /** Groups answers that mean the same: equal once normalized, or a typo or a plural away (Jolly::match) */
+    public static function cluster(array $rows)
+    {
+        $clusters = array();
+        foreach ($rows as $row) {
+            $text = Jolly::clean($row['val'], 60);
+            $key = Jolly::norm($text);
+            if ($key === '') {
+                continue;
+            }
+            $found = null;
+            foreach ($clusters as $i => $c) {
+                if ($c['key'] === $key || str_replace(' ', '', $c['key']) === str_replace(' ', '', $key) || Jolly::match($text, array($c['rep'])) === 'exact'
+                    || self::soundAlike($c['key'], $key)) {
+                    $found = $i;
+                    break;
+                }
+            }
+            if ($found === null) {
+                $clusters[] = array('key' => $key, 'rep' => $text, 'spellings' => array(), 'ids' => array(), 'first' => (int) $row['at']);
+                $found = count($clusters) - 1;
+            }
+            $sp = mb_strtolower($text);
+            if (!isset($clusters[$found]['spellings'][$sp])) {
+                $clusters[$found]['spellings'][$sp] = array('text' => $text, 'n' => 0);
+            }
+            $clusters[$found]['spellings'][$sp]['n']++;
+            $clusters[$found]['ids'][] = (int) $row['player_id'];
+        }
+        $out = array();
+        foreach ($clusters as $c) {
+            // the label: the most common spelling, the first one seen on a tie
+            $best = null;
+            foreach ($c['spellings'] as $s) {
+                if ($best === null || $s['n'] > $best['n']) {
+                    $best = $s;
+                }
+            }
+            $label = $best['text'];
+            $label = mb_strtoupper(mb_substr($label, 0, 1)) . mb_substr($label, 1);
+            $out[] = array('label' => $label, 'n' => count($c['ids']), 'ids' => $c['ids'], 'first' => $c['first']);
+        }
+        usort($out, function ($a, $b) { return $b['n'] <=> $a['n'] ?: $a['first'] <=> $b['first']; });
+        return $out;
+    }
+
+    /** Rudolf and Rudolph: spelled two letters apart but said the same (Dasher and Dancer are not) */
+    private static function soundAlike($a, $b)
+    {
+        $x = str_replace(' ', '', $a);
+        $y = str_replace(' ', '', $b);
+        if (strlen($x) < 5 || strlen($y) < 5 || levenshtein($x, $y) > 2) {
+            return false;
+        }
+        $mx = metaphone($x);
+        return $mx !== '' && $mx === metaphone($y);
+    }
+
+    /** Closes the round: the clusters, the points, then a pause on the board */
+    private static function reveal(array &$ev, $score = true)
+    {
+        $d = &$ev['stage']['data'];
+        $rows = Database::execute('SELECT player_id, val, at FROM jg_inputs WHERE event_id = ? AND rkey = ? ORDER BY at, id', array($ev['id'], self::rkey($d)));
+        $board = self::cluster($rows);
+        $pts = $ev['settings']['points'];
+        $top = $board ? $board[0]['n'] : 0;
+        $earned = array();
+        foreach ($board as $i => $c) {
+            $matches = $c['n'] - 1;
+            $isTop = $top >= 2 && $c['n'] === $top;
+            $board[$i]['top'] = $isTop;
+            if (!$score || $matches < 1) {
+                continue;
+            }
+            $p = (int) $pts['minds_match'] * $matches + ($isTop ? (int) $pts['minds_top'] : 0);
+            foreach ($c['ids'] as $pid) {
+                $d['sync'][$pid] = ($d['sync'][$pid] ?? 0) + $matches;
+                Jolly::stat($pid, 'minds_matches', $matches);
+                if ($isTop) {
+                    Jolly::stat($pid, 'minds_top');
+                }
+                if ($p > 0) {
+                    Jolly::award($ev['id'], $pid, null, $p, 'minds', 'Great Minds R' . ($d['r'] + 1) . ': ' . $matches . ' matched "' . $c['label'] . '"' . ($isTop ? ' (top answer)' : ''),
+                        'minds:' . $d['run'] . ':' . $d['r'] . ':p' . $pid);
+                    $earned[$pid] = $p;
+                }
+            }
+        }
+        $d['board'] = $board;
+        $d['singles'] = count(array_filter($board, function ($c) { return $c['n'] === 1; }));
+        $d['answered'] = count($rows);
+        $d['earned'] = $earned;
+        $d['history'][] = array('prompt' => self::PROMPTS[$d['order'][$d['r']]], 'top' => $top >= 2 ? array_values(array_map(function ($c) { return $c['label']; },
+            array_filter($board, function ($c) { return !empty($c['top']); }))) : array(), 'n' => $top, 'answered' => count($rows), 'scored' => $score);
+        $ev['stage']['phase'] = 'reveal';
+        $ev['stage']['deadline'] = Jolly::now() + self::REVEAL_MS;
+    }
+
+    /** A light action: an answer is a row of its own, written without the event's lock */
+    public static function light($action)
+    {
+        return $action === 'answer';
+    }
+
+    public static function act(array &$ev, array $player, $action, array $in)
+    {
+        if ($action !== 'answer') {
+            throw ServiceError::invalid(array('action' => 'Great Minds knows: answer'));
+        }
+        $d = $ev['stage']['data'];
+        if ($ev['stage']['phase'] !== 'answer') {
+            throw ServiceError::conflict('Answers are closed for this round');
+        }
+        if (Jolly::now() > (int) $ev['stage']['deadline'] + 500) {
+            throw ServiceError::conflict('Time is up for this round');
+        }
+        $text = Jolly::clean($in['text'] ?? '', 60);
+        if (Jolly::norm($text) === '') {
+            throw ServiceError::invalid(array('text' => 'Type an answer'));
+        }
+        $key = self::rkey($d);
+        $had = Database::execute('SELECT id FROM jg_inputs WHERE event_id = ? AND rkey = ? AND player_id = ?', array($ev['id'], $key, $player['id']));
+        Database::execute('INSERT INTO jg_inputs (event_id, rkey, player_id, team_id, val, at) VALUES (?, ?, ?, NULL, ?, ?)
+            ON DUPLICATE KEY UPDATE val = VALUES(val), at = VALUES(at)', array($ev['id'], $key, $player['id'], $text, Jolly::now()));
+        if (!$had) {
+            // a first answer: the count on every screen moves, and the round closes early once everyone online answered
+            $round = (int) $d['r'];
+            Jolly::mutate($ev['code'], function (array &$e) use ($round) {
+                if ($e['stage']['game'] !== 'minds' || $e['stage']['phase'] !== 'answer' || (int) $e['stage']['data']['r'] !== $round) {
+                    return null;
+                }
+                $now = Jolly::now();
+                $online = 0;
+                foreach (Jolly::players($e['id']) as $p) {
+                    if ($now - (int) $p['seen'] < Jolly::ONLINE_MS) {
+                        $online++;
+                    }
+                }
+                $answered = self::answeredCount($e);
+                $e['stage']['data']['answered'] = $answered;
+                if ($online > 0 && $answered >= $online) {
+                    $e['stage']['deadline'] = min((int) $e['stage']['deadline'], $now + 1500);
+                }
+                return null;
+            });
+        }
+        return array('ok' => true, 'text' => $text);
+    }
+
+    private static function answeredCount(array $ev)
+    {
+        $r = Database::execute('SELECT COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ?', array($ev['id'], self::rkey($ev['stage']['data'])));
+        return (int) ($r[0]['n'] ?? 0);
+    }
+
+    public static function command(array &$ev, $cmd, array $in, $role)
+    {
+        $phase = $ev['stage']['phase'];
+        $d = $ev['stage']['data'];
+        switch ($cmd) {
+            case 'minds_reveal':
+                if ($phase !== 'answer') {
+                    throw ServiceError::conflict('No open round to reveal');
+                }
+                self::reveal($ev);
+                return array('revealed' => true);
+            case 'minds_next':
+                if ($d['r'] < 0) {
+                    throw ServiceError::conflict('Begin the game first');
+                }
+                if ($phase === 'answer') {
+                    self::reveal($ev);
+                }
+                self::open($ev, $ev['stage']['data']['r'] + 1);
+                return array('r' => $ev['stage']['data']['r']);
+            case 'minds_skip':
+                if ($d['r'] < 0) {
+                    throw ServiceError::conflict('Begin the game first');
+                }
+                // a round skipped scores nothing
+                if ($phase === 'answer') {
+                    self::reveal($ev, false);
+                }
+                self::open($ev, $ev['stage']['data']['r'] + 1);
+                return array('r' => $ev['stage']['data']['r']);
+        }
+        throw ServiceError::invalid(array('command' => 'Unknown Great Minds command'));
+    }
+
+    public static function finish(array &$ev)
+    {
+        $d = &$ev['stage']['data'];
+        $names = array();
+        foreach (Jolly::players($ev['id']) as $p) {
+            $names[(int) $p['id']] = $p['name'];
+        }
+        $sync = $d['sync'] ?? array();
+        arsort($sync);
+        $leaders = array();
+        foreach (array_slice($sync, 0, 5, true) as $pid => $n) {
+            if ($n > 0 && isset($names[$pid])) {
+                $leaders[] = array('id' => (int) $pid, 'name' => $names[$pid], 'matches' => (int) $n);
+            }
+        }
+        $ev['stage']['phase'] = 'over';
+        $ev['stage']['deadline'] = 0;
+        $ev['stage']['results']['minds'] = array('rounds' => count($d['history']), 'sync' => $leaders,
+            'history' => array_map(function ($h) { return array('prompt' => $h['prompt'], 'top' => $h['top'], 'n' => $h['n']); }, $d['history']));
+    }
+
+    public static function publicView(array $ev)
+    {
+        $d = $ev['stage']['data'];
+        $phase = $ev['stage']['phase'];
+        $view = array('n' => $d['r'] + 1, 'total' => count($d['order']), 'seconds' => $d['seconds'], 'opened_at' => $d['opened_at'],
+            'history' => array_map(function ($h) { return array('top' => $h['top'], 'n' => $h['n']); }, $d['history']));
+        if ($d['r'] >= 0 && isset($d['order'][$d['r']]) && in_array($phase, array('answer', 'reveal'), true)) {
+            $view['prompt'] = self::PROMPTS[$d['order'][$d['r']]];
+            $view['answered'] = $phase === 'answer' ? self::answeredCount($ev) : (int) $d['answered'];
+            if ($phase === 'reveal') {
+                $board = array();
+                foreach (array_slice($d['board'], 0, self::BOARD) as $c) {
+                    $board[] = array('label' => $c['label'], 'n' => $c['n'], 'top' => !empty($c['top']), 'ids' => array_slice($c['ids'], 0, self::FACES));
+                }
+                $view['board'] = $board;
+                $view['clusters'] = count($d['board']);
+                $view['singles'] = (int) $d['singles'];
+                $view['points'] = $ev['settings']['points']['minds_match'];
+                $view['bonus'] = $ev['settings']['points']['minds_top'];
+            }
+        }
+        return $view;
+    }
+
+    public static function privateView(array $ev, array $player)
+    {
+        $d = $ev['stage']['data'];
+        $phase = $ev['stage']['phase'];
+        if ($d['r'] < 0 || !in_array($phase, array('answer', 'reveal'), true)) {
+            return array('answer' => null);
+        }
+        $rows = Database::execute('SELECT val FROM jg_inputs WHERE event_id = ? AND rkey = ? AND player_id = ?', array($ev['id'], self::rkey($d), $player['id']));
+        $out = array('answer' => $rows ? $rows[0]['val'] : null);
+        if ($phase === 'reveal') {
+            foreach ($d['board'] as $i => $c) {
+                if (in_array((int) $player['id'], $c['ids'], true)) {
+                    $out['cluster'] = array('label' => $c['label'], 'n' => $c['n'], 'rank' => $i + 1, 'top' => !empty($c['top']));
+                    break;
+                }
+            }
+            $out['points'] = (int) ($d['earned'][$player['id']] ?? $d['earned'][(string) $player['id']] ?? 0);
+        }
+        return $out;
+    }
+}
+// Great Minds: think like the crowd. The player types a secret answer to a holiday prompt (and may change it until the
+// clock runs out); the reveal gathers answers that mean the same into clusters, biggest first, on a game-show board.
+// The stage shows the prompt, the live "answered" count, then the board bar by bar; the host's panel runs the rounds.
+import {
+  $, esc, ring, Sound, callout, burst, floatEmoji, shake, haptic, avatar, centerOf, toast, announce, message, secondsLeft, confettiRain, calm
+} from '../core.js'
+
+const view = app => (app.event && app.event.stage.view) || {}
+const online = app => ((app.event && app.event.players) || []).filter(p => p.on).length || ((app.event && app.event.players) || []).length
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : /(ch|sh|s|x)$/.test(w) ? 'es' : 's'}`
+
+function promptCard (v, ringSlot = true) {
+  return `<div class="gm-head"><span class="chip">Round ${v.n} of ${v.total}</span>${ringSlot ? '<span class="gm-ring"></span>' : ''}</div>
+    <div class="gm-card"><div class="gm-bubble" aria-hidden="true">💭</div><h2 class="gm-prompt">${esc(v.prompt)}</h2></div>`
+}
+
+/** The board: one bar per answer, biggest first; faces of who said it */
+function board (app, v, { mine = null, faces = 8, animate = true } = {}) {
+  const rows = v.board || []
+  if (!rows.length) return '<p class="gm-none">Nobody answered this one! 🦗</p>'
+  const max = Math.max(...rows.map(c => c.n), 1)
+  const extra = (v.clusters || rows.length) - rows.length
+  return `<ol class="gm-board ${animate && !calm() ? 'is-anim' : ''}">${rows.map((c, i) => {
+    const who = (c.ids || []).slice(0, faces).map(id => { const p = app.player(id); return p ? `<span class="gm-face" title="${esc(p.n)}">${avatar(p.a, 26)}</span>` : '' }).join('')
+    const more = c.n - Math.min(c.n, faces, (c.ids || []).length)
+    return `<li class="gm-row ${c.top ? 'is-top' : ''} ${c.n < 2 ? 'is-single' : ''} ${mine && mine.label === c.label ? 'is-mine' : ''}" style="--i:${i};--w:${Math.max(8, Math.round(c.n / max * 100))}%">
+      <span class="gm-rank">${c.top ? '👑' : i + 1}</span>
+      <span class="gm-bar"><i></i><span class="gm-label">${esc(c.label)}</span><span class="gm-faces">${who}${more > 0 ? `<span class="gm-more">+${more}</span>` : ''}</span></span>
+      <b class="gm-n" aria-label="${plural(c.n, 'player')}">${c.n}</b></li>`
+  }).join('')}</ol>${extra > 0 || v.singles ? `<p class="gm-foot">${extra > 0 ? `+ ${plural(extra, 'more answer')}` : ''}${extra > 0 && v.singles ? ' · ' : ''}${v.singles ? `${plural(v.singles, 'one-of-a-kind answer')} 🦄` : ''}</p>` : ''}`
+}
+
+// ---- the player --------------------------------------------------------------------------------------------------------
+export function player (root, app) {
+  let rn = 0; let mine = null; let revealed = 0; let busy = false
+  const rg = ring(70)
+  root.innerHTML = '<div class="gm gm--player"></div>'
+  const el = $('.gm', root)
+
+  function build (v) {
+    el.innerHTML = `${promptCard(v)}
+      <form class="gm-form glass" autocomplete="off">
+        <label class="sr-only" for="gm-input">Your answer</label>
+        <input id="gm-input" class="input gm-input" name="text" maxlength="60" placeholder="Your answer…" enterkeyhint="send" autocapitalize="sentences">
+        <button type="submit" class="btn btn--gold gm-send">Lock it in</button>
+        <div class="gm-locked" role="status" aria-live="polite"></div>
+      </form>
+      <div class="gm-status"></div><div class="gm-result"></div>`
+    $('.gm-ring', el).appendChild(rg)
+    $('.gm-form', el).addEventListener('submit', e => { e.preventDefault(); send() })
+  }
+
+  async function send () {
+    const input = $('.gm-input', el)
+    const text = input.value.trim()
+    if (!text || busy || app.event.stage.phase !== 'answer') { if (!text) shake(input, 0.4); return }
+    busy = true
+    $('.gm-send', el).disabled = true
+    const r = await app.act('answer', { text })
+    busy = false
+    if (r) {
+      const first = mine === null
+      mine = r.text
+      input.value = ''
+      Sound.play(first ? 'lock' : 'pop'); haptic(first ? [10, 30, 40] : 10)
+      if (first) callout('Locked in!', { kind: 'gold', ms: 1100 })
+      if (app.me && app.me.game) app.me.game.answer = mine
+    }
+    paint(view(app), app.event.stage.phase)
+  }
+
+  function paint (v, phase) {
+    const g = (app.me && app.me.game) || {}
+    if (mine === null && g.answer) mine = g.answer
+    const open = phase === 'answer'
+    const form = $('.gm-form', el)
+    form.hidden = !open
+    $('.gm-send', el).disabled = !open || busy
+    $('.gm-send', el).textContent = mine === null ? 'Lock it in' : 'Change it'
+    $('.gm-input', el).disabled = !open
+    $('.gm-locked', el).innerHTML = mine === null ? '<span class="muted">Answer what you think most people will say.</span>'
+      : `<span class="gm-lock-ic" aria-hidden="true">🔒</span><span>Locked in: <b>${esc(mine)}</b></span><span class="muted">You can change it until time's up</span>`
+    $('.gm-status', el).innerHTML = open ? `<span class="chip">💭 ${v.answered || 0} of ${online(app)} answered</span>` : ''
+    const res = $('.gm-result', el)
+    if (phase !== 'reveal') { res.innerHTML = ''; return }
+    const c = g.cluster
+    const others = c ? c.n - 1 : 0
+    const verdict = !mine && !c ? '<div class="gm-verdict no"><b>No answer this round</b><span>Be quicker next time!</span></div>'
+      : others > 0 ? `<div class="gm-verdict ok"><b>${c.top ? 'Great minds! 👑' : 'In sync!'}</b><span>${plural(others, 'other')} said <q>${esc(c.label)}</q>${g.points ? ` · <strong>+${g.points}</strong>` : ''}</span></div>`
+        : `<div class="gm-verdict no"><b>One of a kind 🦄</b><span>Nobody else said <q>${esc(c ? c.label : mine)}</q></span></div>`
+    if (res.dataset.r !== String(v.n) || res.dataset.p !== String(g.points || 0)) {
+      res.dataset.r = String(v.n); res.dataset.p = String(g.points || 0)
+      res.innerHTML = `${verdict}<div class="glass gm-boardwrap">${board(app, v, { mine: c, faces: 5 })}</div>`
+    }
+    if (revealed !== v.n) {
+      revealed = v.n
+      announce(others > 0 ? `${others} others gave your answer` : 'Nobody else gave your answer')
+      if (others > 0) {
+        Sound.play('correct'); haptic([20, 40, 20])
+        const pt = centerOf($('.gm-verdict', el))
+        burst(pt.x, pt.y)
+        if (g.points) floatEmoji('+' + g.points, pt.x, pt.y, { size: 54, rise: 160 })
+      } else Sound.play('wrong')
+    }
+  }
+
+  return {
+    update (c) {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      if (!v.prompt) { el.innerHTML = '<div class="empty"><div class="waiting">The first prompt is coming<i></i><i></i><i></i></div></div>'; rn = 0; return }
+      if (v.n !== rn) {
+        rn = v.n; mine = null
+        build(v)
+        if (!c.first) Sound.play('whoosh')
+        if (phase === 'answer') setTimeout(() => { const i = $('.gm-input', el); if (i && !i.disabled && matchMedia('(pointer: fine)').matches) i.focus() }, 200)
+      }
+      app.sync.fast = phase === 'answer'
+      rg.set(phase === 'answer' ? ev.stage.deadline : 0, v.seconds * 1000)
+      rg.paused(ev.status === 'paused')
+      paint(v, phase)
+    },
+    destroy () { app.sync.fast = false }
+  }
+}
+
+// ---- the main stage ------------------------------------------------------------------------------------------------
+export function stage (root, app) {
+  let rn = 0; let shownPhase = ''
+  const rg = ring(120)
+  root.innerHTML = '<div class="gm gm--stage"></div>'
+  const el = $('.gm', root)
+  return {
+    update () {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      if (!v.prompt) { el.innerHTML = '<div class="empty"><div class="waiting">The first prompt is coming<i></i><i></i><i></i></div></div>'; rn = 0; return }
+      if (v.n !== rn || phase !== shownPhase) {
+        const fresh = v.n !== rn
+        rn = v.n; shownPhase = phase
+        el.innerHTML = `${promptCard(v)}<div class="gm-stage-body"></div>`
+        $('.gm-ring', el).appendChild(rg)
+        if (fresh) Sound.play('whoosh')
+        if (phase === 'reveal') {
+          $('.gm-stage-body', el).innerHTML = `<div class="gm-boardwrap gm-boardwrap--stage"><div class="gm-bulbs" aria-hidden="true"></div>${board(app, v, { faces: 14 })}</div>`
+          Sound.play('reveal')
+          const top = (v.board || [])[0]
+          if (top && top.n >= 2) {
+            setTimeout(() => { const r = $('.gm-row.is-top', el); if (r) { const c = centerOf(r); burst(c.x, c.y, undefined, 90) } }, 600)
+            toast(`👑 <b>${esc(top.label)}</b>: ${top.n} great minds!`)
+          } else toast('🦄 Everyone went their own way!')
+        } else {
+          $('.gm-stage-body', el).innerHTML = '<div class="gm-count"><div class="gm-count-n"><b></b><span></span></div><div class="gm-count-label">answers locked in</div><div class="gm-dots" aria-hidden="true"></div></div>'
+        }
+      }
+      rg.set(phase === 'answer' ? ev.stage.deadline : 0, v.seconds * 1000)
+      rg.paused(ev.status === 'paused')
+      if (phase === 'answer') {
+        const n = v.answered || 0; const of = online(app)
+        const b = $('.gm-count-n b', el)
+        if (b.textContent !== String(n)) {
+          if (b.textContent !== '' && n > Number(b.textContent)) { Sound.play('tap', { pitch: 1 + Math.min(n, 20) * 0.03 }); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop') }
+          b.textContent = n
+        }
+        $('.gm-count-n span', el).textContent = '/ ' + of
+        $('.gm-dots', el).innerHTML = Array.from({ length: Math.min(of, 80) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')
+      }
+    }
+  }
+}
+
+// ---- the host's panel ------------------------------------------------------------------------------------------------
+export function host (root, app) {
+  root.innerHTML = '<div class="hq gm-host"></div>'
+  const el = $('.hq', root)
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-cmd]')
+    if (!b || b.disabled) return
+    b.disabled = true
+    try { await app.command(b.dataset.cmd, {}); Sound.play('pop') } catch (err) { toast(esc(message(err)), { kind: 'bad' }) }
+    b.disabled = false
+  })
+  return {
+    update () {
+      const ev = app.event; const v = view(app); const phase = ev.stage.phase
+      if (!v.prompt) { el.innerHTML = '<p class="muted">Begin the game to open the first prompt.</p>'; return }
+      const isHost = app.role === 'host'
+      el.innerHTML = `<div class="hq-top"><span class="chip">Round ${v.n} of ${v.total}</span>
+        <span class="chip ${phase === 'answer' ? 'chip--live' : ''}">${phase === 'answer' ? `Open · ${secondsLeft(ev.stage.deadline)}s` : 'Revealed'}</span>
+        <span class="chip">💭 ${v.answered || 0} of ${online(app)} answered</span></div>
+        <p class="hq-q">${esc(v.prompt)}</p>
+        ${phase === 'reveal' ? board(app, v, { faces: 6, animate: false }) : '<p class="muted small">Answers stay secret until the reveal. The round closes by itself when everyone online has answered.</p>'}
+        <div class="row hq-actions">
+          ${phase === 'answer' && isHost ? '<button type="button" class="btn btn--small btn--gold" data-cmd="minds_reveal">Reveal now</button>' : ''}
+          ${isHost ? `<button type="button" class="btn btn--small btn--green" data-cmd="minds_next">${v.n >= v.total ? 'Finish Great Minds' : 'Next prompt'}</button>
+          <button type="button" class="btn btn--small btn--ghost" data-cmd="minds_skip">Skip (no points)</button>` : ''}
+        </div>`
+    }
+  }
+}
+
+// ---- the wrap-up -----------------------------------------------------------------------------------------------------
+export function results (app) {
+  const r = app.event.stage.results && app.event.stage.results.minds
+  if (!r) return ''
+  const best = r.sync || []
+  return `<div class="gm-wrap"><h2>Most in sync with the crowd</h2>
+    ${best.length ? `<ol class="gm-wrap-list">${best.map((p, i) => { const pl = app.player(p.id); return `<li>${i === 0 ? '<span aria-hidden="true">🧠</span>' : `<span>${i + 1}</span>`}${pl ? avatar(pl.a, 34) : ''}<b>${esc(p.name)}</b><small>${plural(p.matches, 'match')}</small></li>` }).join('')}</ol>` : '<p class="muted">Every mind was one of a kind!</p>'}
+    <ul class="gm-wrap-hist">${(r.history || []).map(h => `<li><span>${esc(h.prompt)}</span><b>${h.top && h.top.length ? esc(h.top.join(' / ')) + ` <small>×${h.n}</small>` : '—'}</b></li>`).join('')}</ul></div>`
+}
+/* Great Minds: a thought-bubble prompt card, a secret answer box, and a game-show board of clusters (marquee bulbs,
+   bars that grow biggest first, faces of who said it, a crown on the top answer). */
+
+.gm { display: grid; align-content: start; gap: 14px; max-width: 760px; margin: 0 auto; width: 100%; }
+.gm--stage { max-width: 1180px; gap: 22px; }
+.gm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 70px; }
+.gm--stage .gm-head { min-height: 120px; }
+
+/* the prompt: a cream card with a thought bubble */
+.gm-card { position: relative; padding: 22px 26px 24px; border-radius: 28px; text-align: center; color: var(--ink, #1c1a17);
+  background: radial-gradient(circle at 20% 0, #fffdf6, #f6e8cb 70%); box-shadow: 0 0 0 4px rgba(242, 193, 78, .7), 0 24px 50px -18px rgba(0, 0, 0, .8);
+  animation: gm-in .5s cubic-bezier(.34, 1.56, .64, 1); }
+.gm-card::before, .gm-card::after { content: ''; position: absolute; border-radius: 50%; background: #f6e8cb; box-shadow: 0 0 0 3px rgba(242, 193, 78, .7); }
+.gm-card::before { width: 22px; height: 22px; left: 28px; bottom: -26px; }
+.gm-card::after { width: 12px; height: 12px; left: 14px; bottom: -42px; }
+.gm-bubble { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 40px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .35)); }
+.gm-prompt { margin: 0; font-size: clamp(24px, 6vw, 34px); line-height: 1.15; color: #2a1a10; }
+.gm--stage .gm-card { padding: 40px 48px; }
+.gm--stage .gm-prompt { font-size: clamp(38px, 4.4vw, 64px); }
+.gm--stage .gm-bubble { font-size: 64px; top: -40px; }
+@keyframes gm-in { from { transform: scale(.85) translateY(20px); opacity: 0; } }
+
+/* the answer box */
+.gm-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; margin-top: 18px; }
+.gm-input { font-size: 21px; }
+.gm-send { white-space: nowrap; }
+.gm-locked { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 16px; min-height: 1.4em; }
+.gm-locked b { color: var(--gold); }
+.gm-locked .muted { flex-basis: 100%; font-size: 14px; }
+.gm-lock-ic { font-size: 20px; }
+.gm-status { display: flex; justify-content: center; }
+@media (max-width: 420px) { .gm-form { grid-template-columns: 1fr; } }
+
+/* the verdict */
+.gm-verdict { display: grid; gap: 2px; padding: 14px 18px; border-radius: 20px; text-align: center; animation: gm-in .45s cubic-bezier(.34, 1.56, .64, 1); }
+.gm-verdict b { font-family: var(--font-display); font-weight: 400; font-size: 30px; }
+.gm-verdict.ok { background: linear-gradient(180deg, rgba(47, 191, 113, .35), rgba(12, 70, 40, .6)); border: 2px solid rgba(47, 191, 113, .8); box-shadow: 0 0 30px rgba(47, 191, 113, .35); }
+.gm-verdict.no { background: rgba(255, 255, 255, .08); border: 2px solid var(--line); }
+.gm-verdict strong { color: var(--gold); font-size: 1.15em; }
+.gm-verdict q { font-weight: 700; }
+
+/* the board: a gold frame with marquee bulbs around a dark panel of bars */
+.gm-boardwrap { padding: 12px; margin-top: 12px; }
+.gm-boardwrap--stage { position: relative; padding: 18px; border-radius: 30px; background: linear-gradient(180deg, #f6d27a, #b9851c 50%, #f2c14e);
+  box-shadow: 0 0 0 3px #5c3d00, 0 26px 60px -18px rgba(0, 0, 0, .85), inset 0 2px 0 rgba(255, 255, 255, .6); }
+.gm-boardwrap--stage .gm-board { padding: 14px; border-radius: 18px; background: #050a26; box-shadow: inset 0 0 30px rgba(0, 0, 0, .9); }
+.gm-bulbs { position: absolute; inset: 5px; border-radius: 26px; pointer-events: none; padding: 6px;
+  background: radial-gradient(circle, #fff6c8 0 2.5px, transparent 3.5px) 0 0 / 22px 22px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: gm-bulbs 1.2s steps(2) infinite; filter: drop-shadow(0 0 3px #ffe08a); }
+@keyframes gm-bulbs { 50% { background-position: 11px 0; } }
+
+.gm-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gm-row { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 10px; }
+.gm-rank { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-family: var(--font-display); font-size: 18px;
+  background: radial-gradient(circle at 50% 30%, #4766ff, #0f1a5c); border: 2px solid #b9c6ff; box-shadow: 0 0 10px rgba(120, 150, 255, .6); }
+.gm-row.is-top .gm-rank { background: none; border: 0; box-shadow: none; font-size: 26px; }
+.gm-bar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 6px 12px; border-radius: 12px; overflow: hidden;
+  background: rgba(255, 255, 255, .06); }
+.gm-bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); border-radius: 12px;
+  background: linear-gradient(180deg, #3550c8, #1b2a85 55%, #121d63); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .3); }
+.gm-row.is-top .gm-bar > i { background: linear-gradient(180deg, #ffe08a, #f2c14e 50%, #b9851c); }
+.gm-row.is-single .gm-bar > i { background: rgba(255, 255, 255, .14); box-shadow: none; }
+.gm-row.is-mine .gm-bar { outline: 3px solid var(--mint, #2fbf71); outline-offset: 2px; }
+.gm-label { position: relative; font-weight: 700; font-size: 18px; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gm-row.is-top .gm-label { color: #3a2400; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+.gm-faces { position: relative; display: flex; align-items: center; flex: none; }
+.gm-face { margin-left: -8px; }
+.gm-more { margin-left: 4px; font-size: 13px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: rgba(0, 0, 0, .45); }
+.gm-n { min-width: 40px; text-align: center; font-family: var(--font-display); font-weight: 400; font-size: 26px; color: var(--gold); }
+.gm-foot { margin: 10px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+.gm-boardwrap--stage .gm-foot { color: #3a2400; font-weight: 700; font-size: 18px; margin: 12px 0 0; }
+.gm-none { text-align: center; font-size: 20px; margin: 10px 0; }
+
+/* bars grow one by one, biggest first */
+.gm-board.is-anim .gm-row { animation: gm-row .5s calc(var(--i) * 180ms + 150ms) both cubic-bezier(.34, 1.4, .64, 1); }
+.gm-board.is-anim .gm-bar > i { animation: gm-grow .9s calc(var(--i) * 180ms + 250ms) both cubic-bezier(.3, 1.2, .5, 1); }
+@keyframes gm-row { from { opacity: 0; transform: translateX(-30px); } }
+@keyframes gm-grow { from { width: 0; } }
+
+.gm--stage .gm-row { grid-template-columns: 52px 1fr auto; gap: 14px; }
+.gm--stage .gm-rank { width: 48px; height: 48px; font-size: 24px; }
+.gm--stage .gm-row.is-top .gm-rank { font-size: 38px; }
+.gm--stage .gm-bar { min-height: 62px; padding: 8px 16px; }
+.gm--stage .gm-label { font-size: clamp(22px, 2.2vw, 32px); }
+.gm--stage .gm-n { font-size: 38px; min-width: 60px; }
+.gm--stage .gm-board { gap: 10px; }
+
+/* the stage while answers come in */
+.gm-count { display: grid; justify-items: center; gap: 10px; padding: 20px; }
+.gm-count-n { display: flex; align-items: baseline; gap: 12px; font-family: var(--font-display); }
+.gm-count-n b { font-weight: 400; font-size: clamp(90px, 12vw, 160px); line-height: 1; color: var(--gold); text-shadow: 0 6px 0 rgba(0, 0, 0, .35), 0 0 40px rgba(242, 193, 78, .5); }
+.gm-count-n b.pop { animation: gm-pop .35s cubic-bezier(.34, 1.56, .64, 1); }
+.gm-count-n span { font-size: clamp(36px, 4vw, 56px); color: var(--cream); opacity: .8; }
+.gm-count-label { font-size: 24px; font-weight: 600; letter-spacing: .04em; }
+.gm-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
+.gm-dots i { width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 255, 255, .12); border: 2px solid rgba(255, 255, 255, .2); transition: background .3s, transform .3s; }
+.gm-dots i.on { background: var(--gold); border-color: #fff3c4; transform: scale(1.15); box-shadow: 0 0 12px rgba(242, 193, 78, .8); }
+@keyframes gm-pop { 50% { transform: scale(1.25); } }
+
+/* the wrap-up */
+.gm-wrap { display: grid; gap: 12px; text-align: left; }
+.gm-wrap h2 { font-size: 22px; text-align: center; }
+.gm-wrap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gm-wrap-list li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .07); }
+.gm-wrap-list li:first-child { background: rgba(242, 193, 78, .2); border: 1px solid rgba(242, 193, 78, .5); }
+.gm-wrap-list small { margin-left: auto; color: var(--muted); font-weight: 600; }
+.gm-wrap-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.gm-wrap-hist li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.gm-wrap-hist small { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-card, .gm-verdict, .gm-board.is-anim .gm-row, .gm-board.is-anim .gm-bar > i, .gm-bulbs { animation: none; }
+}
+<?php
+/**
+ * JollyContent: everything players read or guess in Holly Jolly Game Day, written for this game.
+ * Bingo squares, the trivia bank, Pictionary prompts and the Holiday Feud boards (game-created answers, not a survey).
+ */
+class JollyContent
+{
+    /** 40 bingo squares: [label, emoji]. The team's own squares come first. */
+    const BINGO = array(
+        array("You're on mute", '🔇'), array('Figma', '🎨'), array('AI', '🤖'), array('One last revision', '✏️'),
+        array('Santa', '🎅'), array('Ugly sweater', '🧶'), array('Holiday cookies', '🍪'), array('Can you see my screen?', '🖥️'),
+        array('Pixel perfect', '🔍'), array('Sticky notes', '🗒️'), array('Dark mode', '🌙'), array('Design system', '🧩'),
+        array('User research', '🧠'), array('Out of office', '🏝️'), array('Hot cocoa', '☕'), array('Snowman', '⛄'),
+        array('Reindeer', '🦌'), array('Gift wrap', '🎁'), array('Jingle bells', '🔔'), array('Candy cane', '🍬'),
+        array('Mistletoe', '🌿'), array('Gingerbread house', '🏠'), array('Snowflake', '❄️'), array('Stocking', '🧦'),
+        array('Hot take', '🌶️'), array('Prototype', '🧪'), array('Accessibility', '♿'), array('Wireframe', '📐'),
+        array('Coffee refill', '🫖'), array('Pet on camera', '🐈'), array('Fireplace', '🔥'), array('Holiday tree', '🎄'),
+        array('Menorah', '🕎'), array('Diya lamp', '🪔'), array('Party popper', '🎉'), array('Ice skates', '⛸️'),
+        array('Sled', '🛷'), array('Northern lights', '🌌'), array('Penguin', '🐧'), array('Star topper', '⭐')
+    );
+
+    /**
+     * Trivia: [question, choices, index of the correct choice, category, optional picture (emoji rebus)].
+     * Two choices of True/False make a true-or-false question.
+     */
+    const TRIVIA = array(
+        array('In the 1990 film "Home Alone", which city do the McCallisters fly to without Kevin?', array('London', 'Paris', 'Rome', 'Miami'), 1, 'Movies'),
+        array('Which movie is this?', array('Elf', 'The Polar Express', 'Home Alone', 'Jingle All the Way'), 2, 'Picture round', '🏠 + 👦 + 😱 + ✈️'),
+        array('In "Elf", what are the four main food groups of elves?', array('Cookies, cocoa, cake, candy', 'Candy, candy canes, candy corn and syrup', 'Sugar, spice, syrup, sprinkles', 'Gingerbread, eggnog, fudge, pie'), 1, 'Movies'),
+        array('Rudolph the Red-Nosed Reindeer first appeared in a 1939 booklet given away by a department store.', array('True', 'False'), 0, 'Traditions'),
+        array('Which country started the tradition of the Christmas tree as we know it?', array('Germany', 'Norway', 'England', 'Canada'), 0, 'Traditions'),
+        array('How many gifts in total are given in the song "The Twelve Days of Christmas"?', array('78', '144', '364', '12'), 2, 'Music'),
+        array('Which song begins "Dashing through the snow"?', array('Sleigh Ride', 'Jingle Bells', 'Winter Wonderland', 'Let It Snow'), 1, 'Music'),
+        array('Which movie is this?', array('Frozen', 'The Snowman', 'Happy Feet', 'Ice Age'), 0, 'Picture round', '❄️ + 👑 + ⛄ + 🦌'),
+        array('Hanukkah lasts for eight nights.', array('True', 'False'), 0, 'Traditions'),
+        array('What is the name of the Grinch\'s dog?', array('Max', 'Buddy', 'Rex', 'Scout'), 0, 'Movies'),
+        array('In which country did the tradition of eating 12 grapes at midnight on New Year\'s Eve begin?', array('Spain', 'Italy', 'Mexico', 'Portugal'), 0, 'Traditions'),
+        array('Which reindeer is NOT one of Santa\'s classic eight?', array('Comet', 'Cupid', 'Blitzen', 'Rudolph'), 3, 'Traditions'),
+        array('What do people traditionally hang under the doorway to steal a kiss?', array('Holly', 'Mistletoe', 'Ivy', 'Pine'), 1, 'Traditions'),
+        array('Which song is this?', array('Let It Snow', 'Frosty the Snowman', 'Winter Wonderland', 'Baby, It\'s Cold Outside'), 1, 'Picture round', '⛄ + 🎩 + ✨ + 🎶'),
+        array('Mariah Carey\'s "All I Want for Christmas Is You" was first released in which year?', array('1989', '1994', '1999', '2004'), 1, 'Music'),
+        array('Eggnog is traditionally made with milk, cream, sugar and which ingredient?', array('Eggs', 'Butter', 'Honey', 'Yogurt'), 0, 'Food'),
+        array('Panettone, the tall sweet bread of the holidays, comes from which city?', array('Naples', 'Milan', 'Vienna', 'Lyon'), 1, 'Food'),
+        array('Kwanzaa celebrates seven principles over seven days.', array('True', 'False'), 0, 'Traditions'),
+        array('In "The Polar Express", what is the first gift of Christmas?', array('A sled', 'A silver bell', 'A golden ticket', 'A snow globe'), 1, 'Movies'),
+        array('Which film is this?', array('Die Hard', 'The Santa Clause', 'Elf', 'Krampus'), 2, 'Picture round', '🧝 + 🗽 + 🍝 + 🍁'),
+        array('What color are the berries of the holly plant?', array('White', 'Blue', 'Red', 'Black'), 2, 'Traditions'),
+        array('Boxing Day is celebrated on which date?', array('December 24', 'December 26', 'December 31', 'January 6'), 1, 'Traditions'),
+        array('In the Figma world, what do you press to duplicate a layer on a Mac?', array('Cmd + D', 'Cmd + J', 'Option + C', 'Cmd + Shift + V'), 0, 'Design Team bonus'),
+        array('The four basic design principles known as C.R.A.P. are Contrast, Repetition, Alignment and Proximity.', array('True', 'False'), 0, 'Design Team bonus'),
+        array('Which WCAG level asks for a 4.5:1 contrast ratio for regular body text?', array('Level A', 'Level AA', 'Level AAA', 'None'), 1, 'Design Team bonus'),
+        array('The Nutcracker ballet was composed by…', array('Mozart', 'Tchaikovsky', 'Vivaldi', 'Bach'), 1, 'Music'),
+        array('In "A Christmas Carol", how many ghosts visit Scrooge, counting Marley?', array('Three', 'Four', 'Five', 'Two'), 1, 'Movies'),
+        array('Diwali, the festival of lights, is often celebrated with small oil lamps called…', array('Diyas', 'Lanterns', 'Kandils', 'Torches'), 0, 'Traditions'),
+        array('Gingerbread houses became popular in Germany after which fairy tale was published?', array('Cinderella', 'Hansel and Gretel', 'Snow White', 'Rapunzel'), 1, 'Food'),
+        array('Snowflakes almost always have how many sides?', array('Four', 'Five', 'Six', 'Eight'), 2, 'Pop culture')
+    );
+
+    /** Pictionary prompts by difficulty: [word, accepted alternatives] */
+    const DRAW = array(
+        'easy' => array(
+            array('snowman', array('snow man', 'frosty')), array('candy cane', array('candycane')), array('star', array()),
+            array('present', array('gift', 'gifts', 'presents')), array('tree', array('christmas tree', 'holiday tree', 'pine tree')),
+            array('snowflake', array('snow flake')), array('bell', array('bells', 'jingle bell')), array('stocking', array('sock', 'stockings')),
+            array('mitten', array('mittens', 'glove', 'gloves')), array('candle', array('candles')), array('cookie', array('cookies')),
+            array('scarf', array()), array('igloo', array()), array('penguin', array()), array('moon', array()),
+            array('hat', array('santa hat', 'beanie')), array('sled', array('sleigh', 'toboggan')), array('ornament', array('bauble'))
+        ),
+        'medium' => array(
+            array('reindeer', array('rudolph', 'deer')), array('gingerbread man', array('gingerbread')), array('fireplace', array('chimney')),
+            array('hot cocoa', array('hot chocolate', 'cocoa')), array('snowball fight', array('snowball', 'snowballs')),
+            array('ice skating', array('ice skate', 'skating', 'skates')), array('wreath', array()), array('menorah', array()),
+            array('elf', array('elves')), array('mistletoe', array()), array('ugly sweater', array('sweater', 'christmas sweater')),
+            array('north pole', array()), array('advent calendar', array('calendar')), array('snow globe', array('snowglobe')),
+            array('fireworks', array('firework')), array('polar bear', array()), array('lantern', array('lamp')),
+            array('toy train', array('train')), array('nutcracker', array())
+        ),
+        'hard' => array(
+            array('northern lights', array('aurora', 'aurora borealis')), array('secret santa', array()), array('new year countdown', array('countdown', 'new year')),
+            array('carolers', array('caroling', 'carol singers', 'carols')), array('ski lift', array('chairlift')),
+            array('frozen pond', array('frozen lake', 'pond')), array('video call', array('zoom call', 'zoom', 'teams call')),
+            array('wrapping paper', array('gift wrap', 'wrapping')), array('chimney sweep', array()), array('dreidel', array()),
+            array('holiday party', array('party', 'office party')), array('snow angel', array('snow angels')),
+            array('sleigh ride', array('sleigh')), array('kwanzaa candles', array('kinara'))
+        )
+    );
+
+    /**
+     * Holiday Feud boards: [question, [[answer, points, [aliases]], ...]]. The answers and their points are created
+     * for this game: they are not the result of a real survey, and the board says so.
+     */
+    const FEUD = array(
+        array('Name something people forget to buy for Christmas', array(
+            array('Batteries', 34, array('battery', 'aa batteries')), array('Tape', 22, array('scotch tape', 'sellotape')),
+            array('Wrapping paper', 15, array('gift wrap', 'wrapping', 'paper')), array('Gift for a coworker', 11, array('coworker', 'colleague', 'office gift', 'secret santa')),
+            array('Gift cards', 9, array('gift card', 'cards', 'christmas cards')), array('Milk for Santa', 5, array('milk', 'cookies', 'cookies for santa'))
+        )),
+        array('Name a popular Christmas movie', array(
+            array('Home Alone', 31, array('home alone 2')), array('Elf', 24, array()), array('The Grinch', 16, array('grinch', 'how the grinch stole christmas')),
+            array('Die Hard', 12, array()), array('Polar Express', 9, array('the polar express')), array('Love Actually', 8, array())
+        )),
+        array('Name something you might find on an ugly Christmas sweater', array(
+            array('Reindeer', 30, array('rudolph', 'deer')), array('Snowflakes', 21, array('snowflake', 'snow')),
+            array('Santa', 17, array('santa claus', 'father christmas')), array('Christmas tree', 13, array('tree', 'trees')),
+            array('Lights', 11, array('light', 'christmas lights', 'leds')), array('Pom-poms', 8, array('pom pom', 'pompom', 'bells'))
+        )),
+        array('Name a gift people secretly return', array(
+            array('Clothes', 36, array('clothing', 'sweater', 'shirt')), array('Socks', 19, array('sock')),
+            array('Perfume', 15, array('cologne', 'fragrance')), array('Gadgets', 12, array('electronics', 'gadget', 'tech')),
+            array('Kitchen stuff', 10, array('kitchen', 'appliance', 'mug', 'mugs')), array('Books', 8, array('book'))
+        )),
+        array('Name something Santa might put on his naughty list', array(
+            array('Not sharing', 27, array('selfish', 'greedy')), array('Lying', 23, array('lies', 'liar', 'fibbing')),
+            array('Peeking at presents', 18, array('peeking', 'snooping', 'opening gifts early')),
+            array('Being late', 13, array('late', 'late to meetings')), array('Eating his cookies', 11, array('cookies', 'stealing cookies')),
+            array('Staying on mute', 8, array('mute', 'on mute'))
+        )),
+        array('Name a reason a video call goes wrong', array(
+            array('On mute', 33, array('mute', 'muted', 'youre on mute')), array('Bad internet', 25, array('wifi', 'internet', 'connection', 'lag')),
+            array('Wrong link', 14, array('link', 'wrong meeting')), array('Pet interrupts', 12, array('pet', 'dog', 'cat', 'kids')),
+            array('Screen share fails', 10, array('screen share', 'sharing', 'cant see screen')), array('Camera off', 6, array('camera', 'no video'))
+        )),
+        array('Name a food you eat only during the holidays', array(
+            array('Eggnog', 29, array('egg nog')), array('Fruitcake', 20, array('fruit cake')), array('Gingerbread', 17, array('gingerbread cookies')),
+            array('Turkey', 14, array('roast turkey')), array('Candy canes', 12, array('candy cane', 'peppermint')), array('Latkes', 8, array('latke', 'potato pancakes'))
+        ))
+    );
+
+    /** The awards of the ceremony */
+    const AWARDS = array(
+        'champion' => array('Holly Jolly Champion', '🏆', 'Highest overall individual score'),
+        'sync' => array('The Hive Mind', '💭', 'Most in sync with the crowd at Great Minds'),
+        'brainy' => array('The Brainy Reindeer', '🦌', 'Trivia champion'),
+        'picasso' => array('The Picasso Elf', '🎨', 'Pictionary champion'),
+        'liar' => array('The Master of Tinsel', '🎁', 'Fooled the most people at Two Truths & a Tinsel'),
+        'lucky' => array('The Lucky Elf', '🍀', 'Chosen by the host'),
+        'people' => array('The People\'s Choice', '💖', 'Most entertaining participant, voted by everyone')
+    );
+}

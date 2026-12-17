@@ -1,0 +1,877 @@
+== application/services/Jolly/CreateEvent.php
+     1	<?php
+     2	
+     3	use Caligrafy\AuthRoutes;
+     4	use Caligrafy\Capability;
+     5	use Caligrafy\Context;
+     6	use Caligrafy\Database;
+     7	use Caligrafy\Service;
+     8	use Caligrafy\ServiceError;
+     9	use Caligrafy\Throttle;
+    10	
+    11	#[Capability(
+    12	    name: 'create_event',
+    13	    description: 'Creates a Holly Jolly Game Day: a private event with a 6-character join code. Returns the code, the host key (it opens the host dashboard and the presentation view) and the moderator key. Both keys are shown once.',
+    14	    scope: 'events:write',
+    15	    public: true
+    16	)]
+    17	class CreateEvent extends Service
+    18	{
+    19	    public $rules = array('title' => 'max_len,120', 'starts_in' => 'integer|min_numeric,0|max_numeric,10080');
+    20	    public $filters = array('title' => 'trim');
+    21	    public $descriptions = array('title' => 'The name of the event, shown on every screen', 'starts_in' => 'Minutes until the event starts (for the lobby countdown)');
+    22	
+    23	    public function handle(array $input, Context $context)
+    24	    {
+    25	        $ip = AuthRoutes::ip();
+    26	        if ($ip !== '') {
+    27	            $throttle = new Throttle(20, 3600);
+    28	            $key = Throttle::key('jolly-create', $ip, '');
+    29	            if ($throttle->locked($key)) {
+    30	                throw ServiceError::conflict('Many game days were created from here: try again later');
+    31	            }
+    32	            $throttle->fail($key);
+    33	        }
+    34	        $title = Jolly::clean($input['title'] ?? '', 120) ?: 'Holly Jolly Game Day';
+    35	        list($hostPlain, $hostHash) = Jolly::newKey();
+    36	        list($modPlain, $modHash) = Jolly::newKey();
+    37	        $startsIn = (int) ($input['starts_in'] ?? 10);
+    38	        for ($try = 1; ; $try++) {
+    39	            $code = Jolly::newCode();
+    40	            try {
+    41	                $id = (int) Database::table('jg_events')->insert(array('code' => $code, 'title' => $title, 'host_key' => $hostHash, 'mod_key' => $modHash,
+    42	                    'status' => 'lobby', 'settings' => json_encode(Jolly::defaults()), 'stage' => json_encode(Jolly::lobbyStage()),
+    43	                    'snapshot' => '{}', 'version' => 0, 'starts_at' => Jolly::now() + $startsIn * 60000));
+    44	                break;
+    45	            } catch (\PDOException $e) {
+    46	                if ($try >= 3 || $e->getCode() !== '23000') {
+    47	                    throw $e;
+    48	                }
+    49	            }
+    50	        }
+    51	        return Jolly::mutate($code, function (array &$ev) use ($code, $hostPlain, $modPlain) {
+    52	            Jolly::ensureTeams($ev);
+    53	            return array('code' => $code, 'host_key' => $hostPlain, 'mod_key' => $modPlain);
+    54	        });
+    55	    }
+    56	}
+== application/services/Jolly/EventPulse.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'event_pulse',
+    11	    description: 'What changed in a Holly Jolly Game Day since the versions a screen has: the event (lobby, teams, roster, the game on stage, announcements) when its version moved, this player\'s private view (their bingo card, hand of cards, secret prompt...), their room when its version moved, new drawing strokes and the short moments of the feed (reactions, wins). Send the device token of a player, or the host or moderator key for the dashboard and presentation views. Also runs any timer that is due (closing a question, an idle player\'s turn).',
+    12	    scope: 'events:read',
+    13	    public: true
+    14	)]
+    15	class EventPulse extends Service
+    16	{
+    17	    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'token' => 'alpha_numeric|exact_len,32', 'key' => 'alpha_numeric|exact_len,32',
+    18	        'v' => 'integer|min_numeric,0', 'rv' => 'integer|min_numeric,0', 'turn' => 'integer|min_numeric,0', 'sid' => 'integer|min_numeric,0',
+    19	        'fid' => 'integer|min_numeric,0', 'q' => 'integer|min_numeric,0', 'view' => 'alpha|max_len,12', 'watch' => 'integer|min_numeric,0');
+    20	    public $filters = array('code' => 'trim|upper_case', 'token' => 'trim', 'key' => 'trim', 'view' => 'trim|lower_case');
+    21	    public $descriptions = array('code' => 'The event code', 'token' => 'A player device token', 'key' => 'The host or moderator key',
+    22	        'v' => 'The event version this screen has', 'rv' => 'The room version this screen has', 'turn' => 'The drawing turn whose strokes this screen has',
+    23	        'sid' => 'The last stroke this screen has', 'fid' => 'The last feed moment this screen has (0: only the latest id)',
+    24	        'q' => 'The trivia question this screen shows (its huddle comes back)', 'view' => 'host or stage (with the key)',
+    25	        'watch' => 'A room the host or moderator watches (its strokes come back)');
+    26	
+    27	    public function handle(array $input, Context $context)
+    28	    {
+    29	        $now = Jolly::now();
+    30	        $code = $input['code'];
+    31	        $rows = Database::execute('SELECT id, version, tick_at, status FROM jg_events WHERE code = ?', array($code));
+    32	        if (!$rows) {
+    33	            throw ServiceError::notFound('There is no game day with the code ' . $code);
+    34	        }
+    35	        $eventId = (int) $rows[0]['id'];
+    36	        $tickAt = (int) $rows[0]['tick_at'];
+    37	        if ($tickAt > 0 && $now >= $tickAt && $rows[0]['status'] !== 'paused') {
+    38	            self::tickEvent($code, $now);
+    39	        }
+    40	        $out = array('now' => $now);
+    41	
+    42	        // who asks: a player's device, or the host's / a moderator's
+    43	        $player = null;
+    44	        $role = null;
+    45	        if (!empty($input['token'])) {
+    46	            $pr = Database::execute('SELECT * FROM jg_players WHERE token = ? AND event_id = ?', array(Jolly::hashKey($input['token']), $eventId));
+    47	            if (!$pr) {
+    48	                throw ServiceError::forbidden('This device has not joined this game day: join again');
+    49	            }
+    50	            if ((int) $pr[0]['removed'] === 1) {
+    51	                throw ServiceError::forbidden('The host removed this player from the game day');
+    52	            }
+    53	            $player = Jolly::decodePlayer($pr[0]);
+    54	            $seen = (int) $pr[0]['seen'];
+    55	            if ($now - $seen > Jolly::SEEN_EVERY_MS) {
+    56	                Database::table('jg_players')->where('id', $player['id'])->update(array('seen' => $now));
+    57	                if ($now - $seen > Jolly::ONLINE_MS) {
+    58	                    // back after a while: everyone sees them online again
+    59	                    Jolly::mutate($code, function (array &$ev) { return null; });
+    60	                }
+    61	            }
+    62	        } elseif (!empty($input['key'])) {
+    63	            $kr = Database::execute('SELECT host_key, mod_key FROM jg_events WHERE id = ?', array($eventId));
+    64	            $role = Jolly::role(array('host_key' => $kr[0]['host_key'], 'mod_key' => $kr[0]['mod_key']), $input['key']);
+    65	        } else {
+    66	            throw ServiceError::unauthenticated('Send a player token or a host key');
+    67	        }
+    68	
+    69	        $vr = Database::execute('SELECT version FROM jg_events WHERE id = ?', array($eventId));
+    70	        $version = (int) $vr[0]['version'];
+    71	        $out['v'] = $version;
+    72	        $ev = null;
+    73	        if ((int) ($input['v'] ?? 0) !== $version) {
+    74	            // the version and its snapshot in one read; then the player, read after them: a change committed in between
+    75	            // can only make the player newer than the version, and the next look brings it again (never older and stuck)
+    76	            $er = Database::execute('SELECT version, snapshot FROM jg_events WHERE id = ?', array($eventId));
+    77	            $version = (int) $er[0]['version'];
+    78	            $out['v'] = $version;
+    79	            $out['event'] = json_decode((string) $er[0]['snapshot'], true);
+    80	            if ($player) {
+    81	                $fresh = Database::execute('SELECT * FROM jg_players WHERE id = ?', array($player['id']));
+    82	                if ($fresh) {
+    83	                    $player = Jolly::decodePlayer($fresh[0]);
+    84	                }
+    85	                $ev = Jolly::event($code);
+    86	                $engine = Jolly::engine($ev['stage']['game']);
+    87	                $out['me'] = array('id' => $player['id'], 'name' => $player['name'], 'avatar' => $player['avatar'], 'team_id' => $player['team_id'],
+    88	                    'room_id' => $player['room_id'], 'game' => $engine ? $engine::privateView($ev, $player) : null);
+    89	            }
+    90	        }
+    91	
+    92	        // the player's room: a card table (seated or watching) or the team's drawing room
+    93	        $roomId = $player ? $player['room_id'] : (int) ($input['watch'] ?? 0);
+    94	        // a player who sits at no card table may watch any table of the event
+    95	        if ($player && !empty($input['watch']) && (int) $input['watch'] !== (int) $roomId) {
+    96	            $seated = false;
+    97	            if ($roomId) {
+    98	                $own = Database::execute('SELECT kind, status, state FROM jg_rooms WHERE id = ?', array($roomId));
+    99	                if ($own && $own[0]['kind'] === 'cards' && $own[0]['status'] === 'playing') {
+   100	                    $ids = array_column((json_decode((string) $own[0]['state'], true) ?: array())['seats'] ?? array(), 'id');
+   101	                    $seated = in_array((int) $player['id'], array_map('intval', $ids), true);
+   102	                }
+   103	            }
+   104	            $w = Database::execute('SELECT id FROM jg_rooms WHERE id = ? AND event_id = ? AND kind = ?', array((int) $input['watch'], $eventId, 'cards'));
+   105	            if (!$seated && $w) {
+   106	                $roomId = (int) $w[0]['id'];
+   107	            }
+   108	        }
+   109	        if ($roomId) {
+   110	            $rr = Database::execute('SELECT id, kind, status, version, tick_at, event_id FROM jg_rooms WHERE id = ?', array($roomId));
+   111	            if ($rr && (int) $rr[0]['event_id'] === $eventId) {
+   112	                $r = $rr[0];
+   113	                if ((int) $r['tick_at'] > 0 && $now >= (int) $r['tick_at'] && $r['status'] === 'playing') {
+   114	                    self::tickRoom($code, (int) $r['id'], $now);
+   115	                }
+   116	                $rv = Database::execute('SELECT version, summary, state, kind, label FROM jg_rooms WHERE id = ?', array($roomId))[0];
+   117	                $out['rv'] = (int) $rv['version'];
+   118	                if ((int) ($input['rv'] ?? 0) !== (int) $rv['version']) {
+   119	                    $out['room'] = array('id' => (int) $roomId, 'kind' => $rv['kind'], 'label' => $rv['label'], 'summary' => json_decode((string) $rv['summary'], true));
+   120	                    if ($player) {
+   121	                        $room = array('id' => (int) $roomId, 'kind' => $rv['kind'], 'label' => $rv['label'], 'state' => json_decode((string) $rv['state'], true) ?: array(),
+   122	                            'status' => $r['status']);
+   123	                        $engine = Jolly::engine($rv['kind']);
+   124	                        $out['room']['mine'] = $engine::roomPrivate($room, $player);
+   125	                    }
+   126	                }
+   127	                if ($rv['kind'] === 'draw') {
+   128	                    $turn = (int) ($input['turn'] ?? 0);
+   129	                    if ($turn > 0) {
+   130	                        $out['strokes'] = JollyDraw::strokes($roomId, $turn, (int) ($input['sid'] ?? 0));
+   131	                    }
+   132	                }
+   133	            }
+   134	        }
+   135	
+   136	        // the team's huddle during a trivia question
+   137	        if ($player && $player['team_id'] && !empty($input['q'])) {
+   138	            // a team is about ten people: who chose what, so their faces sit on the answers they picked
+   139	            $rows = Database::execute('SELECT val, player_id FROM jg_inputs WHERE event_id = ? AND rkey = ? AND team_id = ? LIMIT 40',
+   140	                array($eventId, 'tq' . ((int) $input['q'] - 1), $player['team_id']));
+   141	            $tally = array();
+   142	            $who = array();
+   143	            foreach ($rows as $row) {
+   144	                $tally[(int) $row['val']] = ($tally[(int) $row['val']] ?? 0) + 1;
+   145	                $who[(int) $row['val']][] = (int) $row['player_id'];
+   146	            }
+   147	            $out['huddle'] = (object) $tally;
+   148	            $out['huddle_who'] = (object) $who;
+   149	        }
+   150	
+   151	        // the family's hive mind during Holiday Feud (only the player's own family)
+   152	        if ($player && $player['team_id'] && ($input['view'] ?? '') === 'hive') {
+   153	            $ev = $ev ?: Jolly::event($code);
+   154	            if ($ev['stage']['game'] === 'feud' && $ev['stage']['data']['r'] >= 0) {
+   155	                $family = JollyFeud::familyOf($ev['stage']['data'], $player['team_id']);
+   156	                if ($family !== null) {
+   157	                    $out['hive'] = JollyFeud::hive($ev, $family);
+   158	                }
+   159	            }
+   160	        }
+   161	
+   162	        // the host's dashboard and the presentation view: every room, the people, the score history
+   163	        if ($role) {
+   164	            $out['role'] = $role;
+   165	            $out['rooms'] = Jolly::roomSummaries($eventId);
+   166	            if (($input['view'] ?? '') === 'host') {
+   167	                $ev = $ev ?: Jolly::event($code);
+   168	                $people = array();
+   169	                foreach (Jolly::players($eventId) as $p) {
+   170	                    $people[] = array('id' => (int) $p['id'], 'name' => $p['name'], 'team' => $p['team_id'] ? (int) $p['team_id'] : null,
+   171	                        'room' => $p['room_id'] ? (int) $p['room_id'] : null, 'score' => (int) $p['score'], 'seen' => (int) $p['seen'],
+   172	                        'stats' => json_decode((string) $p['stats'], true) ?: (object) array());
+   173	                }
+   174	                $out['people'] = $people;
+   175	                $out['ledger'] = Database::execute('SELECT l.id, l.player_id, l.team_id, l.game, l.points, l.reason, l.source, l.created_at FROM jg_ledger l WHERE l.event_id = ? ORDER BY l.id DESC LIMIT 60', array($eventId));
+   176	                $out['settings'] = $ev['settings'];
+   177	                $out['issues'] = array_slice($ev['stage']['issues'] ?? array(), -20);
+   178	                $g = $ev['stage']['game'];
+   179	                if ($g === 'trivia' && $ev['stage']['phase'] === 'question') {
+   180	                    $d = $ev['stage']['data'];
+   181	                    $q = JollyContent::TRIVIA[$d['order'][$d['q']]];
+   182	                    $votes = Database::execute('SELECT team_id, val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? GROUP BY team_id, val', array($eventId, 'tq' . $d['q']));
+   183	                    $out['host_game'] = array('correct' => (int) $q[2], 'votes' => $votes, 'answers' => $d['answers']);
+   184	                } elseif ($g === 'feud' && $ev['stage']['data']['r'] >= 0) {
+   185	                    $d = $ev['stage']['data'];
+   186	                    $board = array();
+   187	                    foreach ($d['board'] as $a) {
+   188	                        $board[] = array('text' => $a['text'], 'points' => $a['points'], 'revealed' => $a['revealed']);
+   189	                    }
+   190	                    $out['host_game'] = array('board' => $board, 'hive' => array(JollyFeud::hive($ev, 0), JollyFeud::hive($ev, 1)));
+   191	                } elseif ($g === 'draw') {
+   192	                    $prompts = array();
+   193	                    $close = array();
+   194	                    foreach (Database::execute('SELECT id, state FROM jg_rooms WHERE event_id = ? AND kind = ? AND status <> ?', array($eventId, 'draw', 'closed')) as $row) {
+   195	                        $st = json_decode((string) $row['state'], true) ?: array();
+   196	                        $prompts[(int) $row['id']] = $st['prompt']['word'] ?? null;
+   197	                        // the text of close guesses, for the moderator who accepts one (players never see it)
+   198	                        $close[(int) $row['id']] = array_values(array_map(function ($g) { return array('id' => $g['id'], 'player' => $g['player'] ?? null, 'name' => $g['name'], 'text' => $g['text']); },
+   199	                            array_filter($st['guesses'] ?? array(), function ($g) { return $g['result'] === 'close'; })));
+   200	                    }
+   201	                    $out['host_game'] = array('prompts' => (object) $prompts, 'close' => (object) $close);
+   202	                } elseif ($g === 'awards') {
+   203	                    $votes = Database::execute('SELECT val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? GROUP BY val ORDER BY n DESC LIMIT 10', array($eventId, 'people'));
+   204	                    $cast = (int) (Database::execute('SELECT COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ?', array($eventId, 'people'))[0]['n'] ?? 0);
+   205	                    $out['host_game'] = array('votes' => $votes, 'cast' => $cast, 'lucky' => $ev['stage']['data']['lucky'] ?? null);
+   206	                }
+   207	            }
+   208	        }
+   209	
+   210	        // the feed: short moments to animate (only the latest id on a first look: no replay of old cheers)
+   211	        $fid = (int) ($input['fid'] ?? 0);
+   212	        if ($fid === 0) {
+   213	            $last = Database::execute('SELECT MAX(id) AS id FROM jg_feed WHERE event_id = ?', array($eventId));
+   214	            $out['fid'] = (int) ($last[0]['id'] ?? 0);
+   215	            $out['feed'] = array();
+   216	        } else {
+   217	            $feed = Database::execute('SELECT id, kind, payload, at FROM jg_feed WHERE event_id = ? AND id > ? ORDER BY id LIMIT 40', array($eventId, $fid));
+   218	            $out['feed'] = array();
+   219	            foreach ($feed as $f) {
+   220	                $out['feed'][] = array('id' => (int) $f['id'], 'kind' => $f['kind'], 'at' => (int) $f['at'], 'p' => json_decode((string) $f['payload'], true));
+   221	            }
+   222	            $out['fid'] = $feed ? (int) end($feed)['id'] : $fid;
+   223	        }
+   224	        return $out;
+   225	    }
+   226	
+   227	    /** A timer of the event is due: the first screen to see it runs the step, under the lock, if it is still due */
+   228	    public static function tickEvent($code, $now)
+   229	    {
+   230	        try {
+   231	            Database::transaction(function () use ($code, $now) {
+   232	                $ev = Jolly::event($code, true);
+   233	                if ($ev['tick_at'] <= 0 || $now < $ev['tick_at'] || $ev['status'] === 'paused') {
+   234	                    return;
+   235	                }
+   236	                $engine = Jolly::engine($ev['stage']['game']);
+   237	                if ($engine) {
+   238	                    $engine::tick($ev, Jolly::now());
+   239	                }
+   240	                if ((int) $ev['stage']['deadline'] === $ev['tick_at'] && $ev['stage']['deadline'] <= Jolly::now()) {
+   241	                    $ev['stage']['deadline'] = 0;   // a deadline nothing handled must not tick forever
+   242	                }
+   243	                Jolly::publish($ev);
+   244	            });
+   245	        } catch (\PDOException $e) {
+   246	            // another screen ran it at the same instant (a deadlock or a lock wait): the next look sees the result
+   247	        }
+   248	    }
+   249	
+   250	    public static function tickRoom($code, $roomId, $now)
+   251	    {
+   252	        $changed = false;
+   253	        try {
+   254	            Database::transaction(function () use ($code, $roomId, $now, &$changed) {
+   255	                $room = Jolly::room($roomId, true);
+   256	                if ($room['tick_at'] <= 0 || $now < $room['tick_at'] || $room['status'] !== 'playing') {
+   257	                    return;
+   258	                }
+   259	                $ev = Jolly::eventById($room['event_id']);
+   260	                if ($ev['status'] === 'paused') {
+   261	                    return;
+   262	                }
+   263	                $engine = Jolly::engine($room['kind']);
+   264	                $changed = $engine::roomTick($room, $ev, Jolly::now());
+   265	                if (!$changed && $room['tick_at'] <= Jolly::now()) {
+   266	                    $room['tick_at'] = 0;
+   267	                }
+   268	                Jolly::saveRoom($room);
+   269	            });
+   270	        } catch (\PDOException $e) {
+   271	        }
+   272	        return $changed;
+   273	    }
+   274	}
+== application/services/Jolly/EventResults.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'event_results',
+    11	    description: 'The results of a Holly Jolly Game Day: final team and individual standings, the awards and each game\'s results. Open to everyone once the host revealed the final standings or ended the event; with the host or moderator key, at any time and with the full score history (every change, its source and reason) for the export.',
+    12	    scope: 'events:read',
+    13	    readOnly: true,
+    14	    public: true
+    15	)]
+    16	class EventResults extends Service
+    17	{
+    18	    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'key' => 'alpha_numeric|exact_len,32');
+    19	    public $filters = array('code' => 'trim|upper_case', 'key' => 'trim');
+    20	    public $descriptions = array('code' => 'The event code', 'key' => 'The host or moderator key (for the full history)');
+    21	
+    22	    public function handle(array $input, Context $context)
+    23	    {
+    24	        $ev = Jolly::event($input['code']);
+    25	        $role = null;
+    26	        if (!empty($input['key'])) {
+    27	            $role = Jolly::role($ev, $input['key']);
+    28	        } elseif ($ev['status'] !== 'ended' && empty($ev['stage']['reveal_final'])) {
+    29	            throw ServiceError::forbidden('The final standings are sealed until the host reveals them');
+    30	        }
+    31	        $teams = array();
+    32	        foreach (Jolly::teams($ev['id']) as $t) {
+    33	            $teams[(int) $t['id']] = array('id' => (int) $t['id'], 'name' => $t['name'], 'score' => (int) $t['score'],
+    34	                'color' => JollyContent::TEAMS[(int) $t['idx'] % count(JollyContent::TEAMS)][1]);
+    35	        }
+    36	        $byGame = array();
+    37	        foreach (Jolly::totals($ev['id']) as $row) {
+    38	            if ($row['player_id']) {
+    39	                $byGame[(int) $row['player_id']][$row['game']] = ($byGame[(int) $row['player_id']][$row['game']] ?? 0) + (int) $row['points'];
+    40	            }
+    41	        }
+    42	        $players = array();
+    43	        foreach (Jolly::players($ev['id']) as $p) {
+    44	            $p = Jolly::decodePlayer($p);
+    45	            $players[] = array('id' => $p['id'], 'name' => $p['name'], 'avatar' => $p['avatar'], 'team' => $p['team_id'],
+    46	                'team_name' => $p['team_id'] && isset($teams[$p['team_id']]) ? $teams[$p['team_id']]['name'] : '',
+    47	                'score' => $p['score'], 'games' => (object) ($byGame[$p['id']] ?? array()), 'stats' => (object) $p['stats']);
+    48	        }
+    49	        usort($players, function ($a, $b) { return $b['score'] <=> $a['score'] ?: strcasecmp($a['name'], $b['name']); });
+    50	        $teamList = array_values($teams);
+    51	        usort($teamList, function ($a, $b) { return $b['score'] <=> $a['score']; });
+    52	        $awards = $ev['stage']['game'] === 'awards' ? ($ev['stage']['data']['awards'] ?? array()) : array();
+    53	        $out = array('code' => $ev['code'], 'title' => $ev['title'], 'status' => $ev['status'], 'teams' => $teamList, 'players' => $players,
+    54	            'awards' => $awards, 'results' => $ev['stage']['results'] ?? array());
+    55	        if ($role) {
+    56	            $out['ledger'] = Database::execute('SELECT l.id, l.created_at, p.name AS player, t.name AS team, l.game, l.points, l.reason, l.source
+    57	                FROM jg_ledger l LEFT JOIN jg_players p ON p.id = l.player_id LEFT JOIN jg_teams t ON t.id = l.team_id WHERE l.event_id = ? ORDER BY l.id', array($ev['id']));
+    58	        }
+    59	        return $out;
+    60	    }
+    61	}
+== application/services/Jolly/GameAction.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	use Caligrafy\Throttle;
+     9	
+    10	#[Capability(
+    11	    name: 'game_action',
+    12	    description: 'A player\'s move in the game on stage, checked by the server. Bingo: claim. Trivia: vote {choice}, lock {choice} (the captain). Jingle Jam (at the player\'s table): play {card, color}, draw, pass, jingle, catch {target}, emote {emote}. Pictionary (in the team\'s room): strokes {strokes}, guess {text}, pass_prompt. Holiday Feud: buzz, answer {text}, suggest {text}. Awards: vote {player}. Any time: react {emoji}.',
+    13	    scope: 'events:write',
+    14	    public: true
+    15	)]
+    16	class GameAction extends Service
+    17	{
+    18	    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'token' => 'required|alpha_numeric|exact_len,32',
+    19	        'action' => 'required|alpha_dash|max_len,16', 'data' => '');
+    20	    public $filters = array('code' => 'trim|upper_case', 'token' => 'trim', 'action' => 'trim|lower_case');
+    21	    public $descriptions = array('code' => 'The event code', 'token' => 'This device\'s token', 'action' => 'The move (see the description)',
+    22	        'data' => 'The move\'s details, an object (choice, card, color, text, strokes, player, emoji...)');
+    23	
+    24	    const ROOM_ACTIONS = array(
+    25	        'cards' => array('play', 'draw', 'pass', 'jingle', 'catch', 'emote'),
+    26	        'draw' => array('strokes', 'guess', 'pass_prompt')
+    27	    );
+    28	    const REACTIONS = array('🎉', '😂', '❤️', '🔥', '👏', '😱', '🎄', '⛄', '🎅', '❄️', '🍪', '🙌');
+    29	
+    30	    public function handle(array $input, Context $context)
+    31	    {
+    32	        $data = $input['data'] ?? array();
+    33	        if (is_string($data)) {
+    34	            $data = json_decode($data, true);
+    35	        }
+    36	        if (!is_array($data)) {
+    37	            $data = array();
+    38	        }
+    39	        $action = $input['action'];
+    40	        $ev = Jolly::event($input['code']);
+    41	        $player = Jolly::player($ev, $input['token']);
+    42	
+    43	        if ($action === 'react') {
+    44	            $emoji = (string) ($data['emoji'] ?? '');
+    45	            if (!in_array($emoji, self::REACTIONS, true)) {
+    46	                throw ServiceError::invalid(array('emoji' => 'Pick one of the reactions'));
+    47	            }
+    48	            $throttle = new Throttle(8, 6);
+    49	            $key = Throttle::key('jolly-react', '', (string) $player['id']);
+    50	            if ($throttle->locked($key)) {
+    51	                return array('ok' => false, 'slow' => true);
+    52	            }
+    53	            $throttle->fail($key);
+    54	            Jolly::feed($ev['id'], 'react', array('id' => $player['id'], 'name' => $player['name'], 'emoji' => $emoji, 'team' => $player['team_id'],
+    55	                'room' => $player['room_id']));
+    56	            return array('ok' => true);
+    57	        }
+    58	
+    59	        Jolly::requireLive($ev);
+    60	        $game = $ev['stage']['game'];
+    61	        $engine = Jolly::engine($game);
+    62	        if (!$engine) {
+    63	            throw ServiceError::conflict('No game is on right now: hang tight in the lobby');
+    64	        }
+    65	
+    66	        // a move at the player's table or in their team's room
+    67	        if (isset(self::ROOM_ACTIONS[$game]) && in_array($action, self::ROOM_ACTIONS[$game], true)) {
+    68	            if (!$player['room_id']) {
+    69	                throw ServiceError::conflict('You are not in a game room right now');
+    70	            }
+    71	            if (method_exists($engine, 'light') && $engine::light($action)) {
+    72	                $room = Jolly::room($player['room_id']);
+    73	                if ($room['kind'] !== $game) {
+    74	                    throw ServiceError::conflict('That room plays another game');
+    75	                }
+    76	                return $engine::roomAct($room, $ev, $player, $action, $data);
+    77	            }
+    78	            $result = Database::transaction(function () use ($player, $ev, $engine, $game, $action, $data) {
+    79	                $room = Jolly::room($player['room_id'], true);
+    80	                if ($room['kind'] !== $game) {
+    81	                    throw ServiceError::conflict('That room plays another game');
+    82	                }
+    83	                if ($room['tick_at'] > 0 && Jolly::now() >= $room['tick_at']) {
+    84	                    $engine::roomTick($room, $ev, Jolly::now());
+    85	                }
+    86	                $result = $engine::roomAct($room, $ev, $player, $action, $data);
+    87	                Jolly::saveRoom($room);
+    88	                return $result;
+    89	            });
+    90	            // a table won or a drawing guessed: the scores moved, everyone's standings follow
+    91	            if ($game === 'cards' && !empty($result['won'])) {
+    92	                JollyCards::roundCheck($ev['code']);   // publishes the new scores, and closes the round when every table is done
+    93	            } elseif ($game === 'draw' && ($result['result'] ?? '') === 'exact') {
+    94	                Jolly::mutate($ev['code'], function (array &$e) { return null; });
+    95	            }
+    96	            return $result;
+    97	        }
+    98	
+    99	        // a whole-group move: light ones never wait on the event's lock
+   100	        if (method_exists($engine, 'light') && $engine::light($action)) {
+   101	            return $engine::act($ev, $player, $action, $data);
+   102	        }
+   103	        return Jolly::mutate($ev['code'], function (array &$ev) use ($engine, $player, $action, $data) {
+   104	            Jolly::requireLive($ev);
+   105	            if (Jolly::engine($ev['stage']['game']) !== $engine) {
+   106	                throw ServiceError::conflict('The game changed: look at your screen again');
+   107	            }
+   108	            return $engine::act($ev, $player, $action, $data);
+   109	        });
+   110	    }
+   111	}
+== application/services/Jolly/HostCommand.php
+     1	<?php
+     2	
+     3	use Caligrafy\Capability;
+     4	use Caligrafy\Context;
+     5	use Caligrafy\Database;
+     6	use Caligrafy\Service;
+     7	use Caligrafy\ServiceError;
+     8	
+     9	#[Capability(
+    10	    name: 'host_command',
+    11	    description: 'Runs the Holly Jolly Game Day from the host dashboard (host key) or helps from a moderator\'s (moderator key). Event: event_start, event_pause, event_resume, event_end, settings {settings}, title {title}, starts_in {minutes}. People: teams_assign {all}, team_rename {team, name}, player_move {player, team}, player_remove {player}. Games: game_start {game}, game_begin, game_end, game_restart, game_skip {game}, lobby, timer_adjust {seconds}, plus each game\'s own (bingo_call, bingo_auto, bingo_next_round, trivia_reveal, trivia_next, trivia_skip, cards_final, cards_end_tables, draw_accept, draw_skip, feud_accept, feud_strike, feud_reps, feud_control, feud_next, awards_lucky, awards_ceremony, awards_reveal, awards_final). Always: announce {text, target}, score_adjust {player or team, points, reason}, report_issue {text}. Moderators may announce to a team or a room, rule on answers, adjust scores (when allowed) and report issues.',
+    12	    scope: 'events:admin',
+    13	    public: true
+    14	)]
+    15	class HostCommand extends Service
+    16	{
+    17	    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'key' => 'required|alpha_numeric|exact_len,32',
+    18	        'command' => 'required|alpha_dash|max_len,24', 'data' => '');
+    19	    public $filters = array('code' => 'trim|upper_case', 'key' => 'trim', 'command' => 'trim|lower_case');
+    20	    public $descriptions = array('code' => 'The event code', 'key' => 'The host or moderator key', 'command' => 'The command (see the description)',
+    21	        'data' => 'The command\'s details, an object');
+    22	
+    23	    /** What a moderator may do: support, never run the show */
+    24	    const MODERATOR = array('announce', 'score_adjust', 'report_issue', 'draw_accept', 'draw_skip', 'feud_accept', 'feud_strike', 'trivia_reveal');
+    25	
+    26	    public function handle(array $input, Context $context)
+    27	    {
+    28	        $data = $input['data'] ?? array();
+    29	        if (is_string($data)) {
+    30	            $data = json_decode($data, true);
+    31	        }
+    32	        if (!is_array($data)) {
+    33	            $data = array();
+    34	        }
+    35	        $cmd = $input['command'];
+    36	        $key = $input['key'];
+    37	        return Jolly::mutate($input['code'], function (array &$ev) use ($cmd, $data, $key) {
+    38	            $role = Jolly::role($ev, $key);
+    39	            if ($role === 'moderator' && !in_array($cmd, self::MODERATOR, true)) {
+    40	                throw ServiceError::forbidden('Only the host can do this: report it to the host instead');
+    41	            }
+    42	            if ($role === 'moderator' && $cmd === 'score_adjust' && !$ev['settings']['mods_can_score']) {
+    43	                throw ServiceError::forbidden('The host keeps score corrections to themselves for this game day');
+    44	            }
+    45	            if ($role === 'moderator' && $cmd === 'announce' && (($data['target'] ?? 'all') === 'all')) {
+    46	                throw ServiceError::forbidden('Moderators announce to a team or a room: the host announces to everyone');
+    47	            }
+    48	            return self::command($ev, $cmd, $data, $role);
+    49	        });
+    50	    }
+    51	
+    52	    private static function command(array &$ev, $cmd, array $data, $role)
+    53	    {
+    54	        $stage = &$ev['stage'];
+    55	        $game = $stage['game'];
+    56	        $engine = Jolly::engine($game);
+    57	        switch ($cmd) {
+    58	            // ---- the event ----------------------------------------------------------------------------------------------
+    59	            case 'event_start':
+    60	                if ($ev['status'] === 'lobby') {
+    61	                    $ev['status'] = 'live';
+    62	                }
+    63	                return array('status' => $ev['status']);
+    64	            case 'event_pause':
+    65	                Jolly::pause($ev);
+    66	                Jolly::feed($ev['id'], 'pause', array());
+    67	                return array('status' => $ev['status']);
+    68	            case 'event_resume':
+    69	                Jolly::resume($ev);
+    70	                Jolly::feed($ev['id'], 'resume', array());
+    71	                return array('status' => $ev['status']);
+    72	            case 'event_end':
+    73	                if ($ev['status'] === 'paused') {
+    74	                    Jolly::resume($ev);
+    75	                }
+    76	                if ($engine && !in_array($stage['phase'], array('over', 'final'), true)) {
+    77	                    $engine::finish($ev);
+    78	                }
+    79	                Jolly::closeRooms($ev);
+    80	                $ev['status'] = 'ended';
+    81	                $stage['reveal_final'] = true;
+    82	                $stage['deadline'] = 0;
+    83	                return array('status' => 'ended');
+    84	            case 'settings':
+    85	                $before = $ev['settings']['team_count'];
+    86	                $ev['settings'] = Jolly::cleanSettings(is_array($data['settings'] ?? null) ? $data['settings'] : array(), $ev['settings']);
+    87	                if ($ev['settings']['team_count'] !== $before) {
+    88	                    Jolly::ensureTeams($ev);
+    89	                }
+    90	                return array('settings' => $ev['settings']);
+    91	            case 'title':
+    92	                $ev['title'] = Jolly::clean($data['title'] ?? '', 120) ?: $ev['title'];
+    93	                return array('title' => $ev['title']);
+    94	            case 'starts_in':
+    95	                $ev['starts_at'] = Jolly::now() + max(0, min(10080, (int) ($data['minutes'] ?? 0))) * 60000;
+    96	                return array('starts_at' => $ev['starts_at']);
+    97	
+    98	            // ---- people -------------------------------------------------------------------------------------------------
+    99	            case 'teams_assign':
+   100	                Jolly::assignTeams($ev, !empty($data['all']));
+   101	                Jolly::feed($ev['id'], 'teams', array());
+   102	                return array('ok' => true);
+   103	            case 'team_rename':
+   104	                $name = Jolly::clean($data['name'] ?? '', 40);
+   105	                if (mb_strlen($name) < 2) {
+   106	                    throw ServiceError::invalid(array('name' => 'A team name needs 2 characters or more'));
+   107	                }
+   108	                Database::table('jg_teams')->where('event_id', $ev['id'])->where('id', (int) ($data['team'] ?? 0))->update(array('name' => $name));
+   109	                return array('ok' => true);
+   110	            case 'player_move':
+   111	                $pid = (int) ($data['player'] ?? 0);
+   112	                $tid = (int) ($data['team'] ?? 0);
+   113	                if (!Database::table('jg_teams')->where('event_id', $ev['id'])->where('id', $tid)->exists()) {
+   114	                    throw ServiceError::invalid(array('team' => 'Pick a team of this game day'));
+   115	                }
+   116	                $changes = array('team_id' => $tid);
+   117	                // in Pictionary the player goes to the new team's room
+   118	                if ($game === 'draw' && isset($stage['data']['rooms'][$tid])) {
+   119	                    $changes['room_id'] = (int) $stage['data']['rooms'][$tid];
+   120	                }
+   121	                Database::table('jg_players')->where('event_id', $ev['id'])->where('id', $pid)->update($changes);
+   122	                return array('ok' => true);
+   123	            case 'player_remove':
+   124	                Database::table('jg_players')->where('event_id', $ev['id'])->where('id', (int) ($data['player'] ?? 0))->update(array('removed' => 1, 'room_id' => null));
+   125	                return array('ok' => true);
+   126	
+   127	            // ---- games --------------------------------------------------------------------------------------------------
+   128	            case 'game_start':
+   129	                $next = (string) ($data['game'] ?? '');
+   130	                if (!Jolly::engine($next)) {
+   131	                    throw ServiceError::invalid(array('game' => 'Pick one of the games'));
+   132	                }
+   133	                if ($engine && !in_array($stage['phase'], array('over', 'final'), true)) {
+   134	                    $engine::finish($ev);
+   135	                }
+   136	                if ($game !== 'lobby' && $game !== $next) {
+   137	                    $stage['done'][$game] = true;
+   138	                }
+   139	                if (!Jolly::teams($ev['id'])) {
+   140	                    Jolly::ensureTeams($ev);
+   141	                }
+   142	                if (in_array($next, array('trivia', 'draw', 'feud'), true)) {
+   143	                    // team games: anyone still without a team gets one
+   144	                    Jolly::assignTeams($ev, false);
+   145	                }
+   146	                if ($ev['status'] === 'lobby') {
+   147	                    $ev['status'] = 'live';
+   148	                }
+   149	                $next === 'awards' ? JollyAwards::start($ev) : Jolly::engine($next)::start($ev);
+   150	                Jolly::feed($ev['id'], 'game', array('game' => $next));
+   151	                return array('game' => $next);
+   152	            case 'game_begin':
+   153	                if (!$engine || $stage['phase'] !== 'intro') {
+   154	                    throw ServiceError::conflict('Open a game first: its instructions show, then begin');
+   155	                }
+   156	                $engine::begin($ev);
+   157	                Jolly::feed($ev['id'], 'begin', array('game' => $game));
+   158	                return array('phase' => $stage['phase']);
+   159	            case 'game_end':
+   160	                if (!$engine) {
+   161	                    throw ServiceError::conflict('No game is on');
+   162	                }
+   163	                $engine::finish($ev);
+   164	                return array('phase' => $stage['phase']);
+   165	            case 'game_restart':
+   166	                if (!$engine) {
+   167	                    throw ServiceError::conflict('No game is on');
+   168	                }
+   169	                $engine::start($ev);
+   170	                return array('phase' => $stage['phase']);
+   171	            case 'game_skip':
+   172	                $skip = (string) ($data['game'] ?? $game);
+   173	                if (Jolly::engine($skip)) {
+   174	                    $stage['done'][$skip] = true;
+   175	                }
+   176	                if ($skip === $game) {
+   177	                    Jolly::closeRooms($ev);
+   178	                    $stage = Jolly::lobbyStage(array('done' => $stage['done'], 'results' => $stage['results'], 'announce' => $stage['announce'],
+   179	                        'issues' => $stage['issues'] ?? array()));
+   180	                }
+   181	                return array('skipped' => $skip);
+   182	            case 'lobby':
+   183	                if ($engine && !in_array($stage['phase'], array('over', 'final'), true)) {
+   184	                    $engine::finish($ev);
+   185	                }
+   186	                if ($engine && $game !== 'awards') {
+   187	                    $stage['done'][$game] = true;
+   188	                }
+   189	                Jolly::closeRooms($ev);
+   190	                $stage = Jolly::lobbyStage(array('done' => $stage['done'], 'results' => $stage['results'], 'announce' => $stage['announce'],
+   191	                    'issues' => $stage['issues'] ?? array(), 'data' => $game === 'awards' ? array('lucky' => $stage['data']['lucky'] ?? null) : array()));
+   192	                return array('game' => 'lobby');
+   193	            case 'timer_adjust':
+   194	                $ms = max(-300, min(600, (int) ($data['seconds'] ?? 0))) * 1000;
+   195	                if ((int) $stage['deadline'] <= 0) {
+   196	                    throw ServiceError::conflict('No timer is running');
+   197	                }
+   198	                $stage['deadline'] = max(Jolly::now() + 1000, (int) $stage['deadline'] + $ms);
+   199	                foreach (array('ends_at', 'next_call', 'grace_until') as $k) {
+   200	                    if (!empty($stage['data'][$k])) {
+   201	                        $stage['data'][$k] = $stage['deadline'];
+   202	                    }
+   203	                }
+   204	                return array('deadline' => $stage['deadline']);
+   205	
+   206	            // ---- always -------------------------------------------------------------------------------------------------
+   207	            case 'announce':
+   208	                $text = Jolly::clean($data['text'] ?? '', 280);
+   209	                if ($text === '') {
+   210	                    throw ServiceError::invalid(array('text' => 'Write the announcement'));
+   211	                }
+   212	                $target = (string) ($data['target'] ?? 'all');
+   213	                if (!preg_match('/^(all|team:\d+|room:\d+)$/', $target)) {
+   214	                    $target = 'all';
+   215	                }
+   216	                $stage['announce'][] = array('id' => bin2hex(random_bytes(4)), 'text' => $text, 'target' => $target, 'by' => $role, 'at' => Jolly::now());
+   217	                $stage['announce'] = array_slice($stage['announce'], -10);
+   218	                return array('ok' => true);
+   219	            case 'score_adjust':
+   220	                $points = max(-500, min(500, (int) ($data['points'] ?? 0)));
+   221	                $reason = Jolly::clean($data['reason'] ?? '', 120);
+   222	                if ($points === 0 || $reason === '') {
+   223	                    throw ServiceError::invalid(array('points' => 'Give the points (not zero) and a reason: every correction is recorded'));
+   224	                }
+   225	                $pid = !empty($data['player']) ? (int) $data['player'] : null;
+   226	                $tid = !empty($data['team']) ? (int) $data['team'] : null;
+   227	                if ($pid && !Database::table('jg_players')->where('event_id', $ev['id'])->where('id', $pid)->exists()) {
+   228	                    throw ServiceError::invalid(array('player' => 'Unknown player'));
+   229	                }
+   230	                if ($tid && !Database::table('jg_teams')->where('event_id', $ev['id'])->where('id', $tid)->exists()) {
+   231	                    throw ServiceError::invalid(array('team' => 'Unknown team'));
+   232	                }
+   233	                if (!$pid && !$tid) {
+   234	                    throw ServiceError::invalid(array('player' => 'Pick a player or a team'));
+   235	                }
+   236	                // a player's correction counts for their team only when asked
+   237	                if ($pid && !empty($data['with_team'])) {
+   238	                    $tid = (int) Database::execute('SELECT team_id FROM jg_players WHERE id = ?', array($pid))[0]['team_id'] ?: null;
+   239	                }
+   240	                Jolly::award($ev['id'], $pid, $tid, $points, $data['game'] ?? 'host', 'Correction: ' . $reason, null, $role);
+   241	                return array('ok' => true);
+   242	            case 'report_issue':
+   243	                $text = Jolly::clean($data['text'] ?? '', 280);
+   244	                if ($text === '') {
+   245	                    throw ServiceError::invalid(array('text' => 'Describe the issue'));
+   246	                }
+   247	                $stage['issues'][] = array('text' => $text, 'by' => $role, 'at' => Jolly::now());
+   248	                return array('ok' => true);
+   249	        }
+   250	        // the game's own commands
+   251	        if ($engine && strpos($cmd, $game === 'draw' ? 'draw_' : $game . '_') === 0) {
+   252	            if ($ev['status'] === 'paused') {
+   253	                throw ServiceError::conflict('Resume the event first');
+   254	            }
+   255	            return $engine::command($ev, $cmd, $data, $role);
+   256	        }
+   257	        throw ServiceError::invalid(array('command' => 'Unknown command, or not for the game on stage'));
+   258	    }
+   259	}
+== application/services/Jolly/JoinEvent.php
+     1	<?php
+     2	
+     3	use Caligrafy\AuthRoutes;
+     4	use Caligrafy\Capability;
+     5	use Caligrafy\Context;
+     6	use Caligrafy\Database;
+     7	use Caligrafy\Service;
+     8	use Caligrafy\ServiceError;
+     9	use Caligrafy\Throttle;
+    10	
+    11	#[Capability(
+    12	    name: 'join_event',
+    13	    description: 'Joins a Holly Jolly Game Day with its code, a display name and an avatar (no account). Returns the player and a device token that every later call sends: shown once. A name already taken is refused with variations to pick from. With the token of this device, it changes the name or avatar instead.',
+    14	    scope: 'events:write',
+    15	    public: true
+    16	)]
+    17	class JoinEvent extends Service
+    18	{
+    19	    public $rules = array('code' => 'required|alpha_numeric|exact_len,6', 'name' => 'required|max_len,40', 'avatar' => 'max_len,200', 'token' => 'alpha_numeric|exact_len,32');
+    20	    public $filters = array('code' => 'trim|upper_case', 'name' => 'trim', 'token' => 'trim');
+    21	    public $descriptions = array('code' => 'The 6-character event code', 'name' => 'The display name others see (24 characters at most)',
+    22	        'avatar' => 'The avatar as JSON: {"s": sweater color, "k": knit, "t": topper}', 'token' => 'This device\'s token, to update its player');
+    23	
+    24	    const SWEATERS = array('red', 'green', 'navy', 'plum', 'gold', 'teal', 'white');
+    25	    const KNITS = array('snowflakes', 'stripes', 'reindeer', 'zigzag', 'dots', 'trees');
+    26	    const TOPPERS = array('santa', 'antlers', 'elf', 'bow', 'crown', 'earmuffs', 'none');
+    27	
+    28	    public function handle(array $input, Context $context)
+    29	    {
+    30	        $name = Jolly::clean($input['name'], 24);
+    31	        if (mb_strlen($name) < 2) {
+    32	            throw ServiceError::invalid(array('name' => 'Pick a name of at least 2 characters'));
+    33	        }
+    34	        $a = json_decode((string) ($input['avatar'] ?? ''), true) ?: array();
+    35	        $avatar = array('s' => in_array($a['s'] ?? '', self::SWEATERS, true) ? $a['s'] : self::SWEATERS[random_int(0, 6)],
+    36	            'k' => in_array($a['k'] ?? '', self::KNITS, true) ? $a['k'] : self::KNITS[random_int(0, 5)],
+    37	            't' => in_array($a['t'] ?? '', self::TOPPERS, true) ? $a['t'] : 'santa');
+    38	
+    39	        return Jolly::mutate($input['code'], function (array &$ev) use ($input, $name, $avatar) {
+    40	            $players = Jolly::players($ev['id']);
+    41	            $me = null;
+    42	            if (!empty($input['token'])) {
+    43	                $rows = Database::execute('SELECT * FROM jg_players WHERE token = ? AND event_id = ?', array(Jolly::hashKey($input['token']), $ev['id']));
+    44	                if ($rows && (int) $rows[0]['removed'] === 0) {
+    45	                    $me = Jolly::decodePlayer($rows[0]);
+    46	                }
+    47	            }
+    48	            $taken = array();
+    49	            foreach ($players as $p) {
+    50	                if (!$me || (int) $p['id'] !== $me['id']) {
+    51	                    $taken[mb_strtolower($p['name'])] = true;
+    52	                }
+    53	            }
+    54	            if (isset($taken[mb_strtolower($name)])) {
+    55	                $suggest = array();
+    56	                foreach (array(' 🎄', ' ❄️', ' 2', ' the Elf', ' ⭐') as $s) {
+    57	                    $v = mb_substr($name, 0, 24 - mb_strlen($s)) . $s;
+    58	                    if (!isset($taken[mb_strtolower($v)])) {
+    59	                        $suggest[] = $v;
+    60	                    }
+    61	                }
+    62	                throw ServiceError::invalid(array('name' => 'Someone is already called ' . $name . ': try ' . implode(' or ', array_slice($suggest, 0, 3))), 'That name is taken');
+    63	            }
+    64	            if ($me) {
+    65	                Database::table('jg_players')->where('id', $me['id'])->update(array('name' => $name, 'avatar' => json_encode($avatar), 'seen' => Jolly::now()));
+    66	                return array('player' => array('id' => $me['id'], 'name' => $name, 'avatar' => $avatar), 'token' => $input['token'], 'code' => $ev['code']);
+    67	            }
+    68	            // who may still join
+    69	            if ($ev['status'] === 'ended') {
+    70	                throw ServiceError::conflict('This game day has ended');
+    71	            }
+    72	            if (!$ev['settings']['registration']) {
+    73	                throw ServiceError::conflict('The host closed registration for this game day');
+    74	            }
+    75	            if ($ev['status'] !== 'lobby' && !$ev['settings']['late_join']) {
+    76	                throw ServiceError::conflict('The games have started and late joining is off: ask the host');
+    77	            }
+    78	            if (count($players) >= (int) $ev['settings']['capacity']) {
+    79	                throw ServiceError::conflict('This game day is full (' . $ev['settings']['capacity'] . ' players)');
+    80	            }
+    81	            $ip = AuthRoutes::ip();
+    82	            if ($ip !== '') {
+    83	                // a whole office can share one address: generous, it only stops a script
+    84	                $throttle = new Throttle(400, 3600);
+    85	                $key = Throttle::key('jolly-join', $ip, $ev['code']);
+    86	                if ($throttle->locked($key)) {
+    87	                    throw ServiceError::conflict('Too many joins from this network: try again in a few minutes');
+    88	                }
+    89	                $throttle->fail($key);
+    90	            }
+    91	            list($plain, $hash) = Jolly::newKey();
+    92	            $teams = Jolly::teams($ev['id']);
+    93	            $assigned = Database::execute('SELECT COUNT(*) AS n FROM jg_players WHERE event_id = ? AND team_id IS NOT NULL AND removed = 0', array($ev['id']));
+    94	            // teams are dealt by the host; once they are, a late arrival joins the smallest team
+    95	            $team = ($teams && (int) $assigned[0]['n'] > 0) ? Jolly::smallestTeam($ev) : null;
+    96	            $id = (int) Database::table('jg_players')->insert(array('event_id' => $ev['id'], 'token' => $hash, 'name' => $name,
+    97	                'avatar' => json_encode($avatar), 'team_id' => $team, 'score' => 0, 'stats' => '{}', 'seen' => Jolly::now()));
+    98	            // a game in a room is on: the drawing room of the team, or a card table to watch
+    99	            $game = $ev['stage']['game'];
+   100	            if ($game === 'draw' && $team && isset($ev['stage']['data']['rooms'][$team])) {
+   101	                Database::table('jg_players')->where('id', $id)->update(array('room_id' => (int) $ev['stage']['data']['rooms'][$team]));
+   102	            } elseif ($game === 'cards' && !empty($ev['stage']['data']['tables'])) {
+   103	                $t = $ev['stage']['data']['tables'];
+   104	                Database::table('jg_players')->where('id', $id)->update(array('room_id' => (int) $t[$id % count($t)]['id']));
+   105	            }
+   106	            Jolly::feed($ev['id'], 'join', array('id' => $id, 'name' => $name, 'avatar' => $avatar));
+   107	            return array('player' => array('id' => $id, 'name' => $name, 'avatar' => $avatar, 'team_id' => $team), 'token' => $plain, 'code' => $ev['code']);
+   108	        });
+   109	    }
+   110	}

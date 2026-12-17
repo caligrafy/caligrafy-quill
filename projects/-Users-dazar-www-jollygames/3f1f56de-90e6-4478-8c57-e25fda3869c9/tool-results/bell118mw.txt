@@ -1,0 +1,1122 @@
+// The main stage: the screen the host shares in Zoom or Teams. It follows the event like a player's screen does, with
+// the host's (or a moderator's) key, and never shows a secret before its time. Each game module exports
+// stage(root, app) returning { update(changes), feed(item)?, destroy()? }; changes: { event, rooms, room, strokes }.
+// app.watch(roomId) streams the drawing of one room (the Pictionary spotlight).
+import {
+  $, h, esc, Sync, store, codeFromPath, link, scene, avatar, GAMES, Sound, settingsButtons, logo, showAnnouncements,
+  pauseCurtain, playerBoard, ring, callout, floatEmoji, confettiRain, fireworks, serverNow, message, qr, ranked, clock, plural, toast
+} from './core.js'
+
+const code = codeFromPath()
+const key = store('jolly:host:' + code) || store('jolly:mod:' + code)
+const modules = {}
+const moduleOf = async game => (modules[game] = modules[game] || await import('./games/' + game + '.js'))
+
+const app = {
+  code, key, event: null, rooms: [], room: null, strokes: [], now: serverNow, sync: null, stage: true,
+  watch (roomId) {
+    if (app.sync.watch === roomId) return
+    app.sync.watch = roomId || 0; app.sync.rv = 0; app.sync.turn = 0; app.sync.sid = 0; app.room = null; app.strokes = []
+    app.sync.poke()
+  },
+  player (id) { return app.event && app.event.players.find(p => p.id === id) },
+}
+window.jolly = app
+
+const main = $('#main')
+if (!key) {
+  main.innerHTML = `<section class="results glass" style="margin:10vh auto"><h1>Main stage</h1><p>Open the main stage from the host dashboard of this game day, on the computer you share.</p><a class="btn" href="${link('')}">Home</a></section>`
+  throw new Error('no key')
+}
+main.innerHTML = ''
+main.className = 'stage-app'
+const hud = h(`<header class="stage-hud">
+  ${logo('logo--small')}<div class="stage-title"></div><div class="grow"></div>
+  <button type="button" class="stage-join" id="join-pill" aria-label="Show the join QR code"><span class="hud-qr qr" aria-hidden="true"></span><span>Join at</span><b class="join-url"></b><span>code</span><b class="join-code">${esc(code)}</b></button>
+  <button type="button" class="icon-btn" id="music" aria-label="Music box">🎵</button>
+  <button type="button" class="icon-btn" id="full" aria-label="Full screen">⛶</button></header>`)
+hud.appendChild(settingsButtons())
+main.appendChild(hud)
+const area = h('<section class="stage-area"></section>')
+main.appendChild(area)
+const ticker = h('<footer class="stage-ticker" aria-label="Top scores"></footer>')
+main.appendChild(ticker)
+// the address phones open: this page's own, unless the host typed another one (a laptop's localhost is not reachable from a phone)
+const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname)
+let joinBase = store('jolly:joinbase') || location.origin
+let joinUrl = joinBase + link('join', code)
+const qrWaiters = []
+function whenQr (fn) {
+  if (window.qrcode) return fn()
+  qrWaiters.push(fn)
+  if (qrWaiters.length === 1) { const t = setInterval(() => { if (window.qrcode) { clearInterval(t); qrWaiters.splice(0).forEach(f => f()) } }, 150) }
+}
+function paintJoin () {
+  $('.join-url', hud).textContent = joinUrl.replace(/^https?:\/\//, '')
+  whenQr(() => {
+    $('.hud-qr', hud).innerHTML = qr(joinUrl, 64)
+    document.querySelectorAll('.stage-app .qr:not(.hud-qr), .qr-overlay .qr').forEach(q => { q.innerHTML = qr(joinUrl, 400) })
+    document.querySelectorAll('.join-big').forEach(b => { b.textContent = joinUrl.replace(/^https?:\/\//, '') })
+  })
+}
+paintJoin()
+// a big QR on top of any screen: click the join pill or press Q
+function bigQr () {
+  const old = $('.qr-overlay'); if (old) { old.remove(); return }
+  const o = h(`<div class="qr-overlay" role="dialog" aria-modal="true" aria-label="Join the game day">
+    <div class="qr-card glass">
+      <div class="eyebrow">Scan to join</div>
+      <div class="qr qr-big"></div>
+      <div class="join-big"></div>
+      <div class="code-line">code <b>${esc(code)}</b></div>
+      ${LOCAL ? '<p class="qr-warn">This screen runs on <b>localhost</b>, which phones cannot open. Type this computer\'s network address (for example http://192.168.1.20:8241) or the hosted address:</p>' : ''}
+      <form class="qr-base"><input class="field" name="base" value="${esc(joinBase)}" aria-label="Address players open" spellcheck="false"><button class="btn btn--small">Use it</button></form>
+      <button type="button" class="btn btn--ghost qr-close">Close</button>
+    </div></div>`)
+  o.onclick = e => { if (e.target === o || e.target.closest('.qr-close')) o.remove() }
+  o.addEventListener('keydown', e => { if (e.key === 'Escape') o.remove() })
+  $('.qr-base', o).onsubmit = e => {
+    e.preventDefault()
+    let v = e.target.base.value.trim().replace(/\/+$/, '')
+    if (v && !/^https?:\/\//.test(v)) v = 'http://' + v
+    joinBase = v || location.origin
+    store('jolly:joinbase', joinBase === location.origin ? null : joinBase)
+    joinUrl = joinBase + link('join', code)
+    paintJoin()
+  }
+  document.body.appendChild(o)
+  paintJoin()
+  $('.qr-close', o).focus()
+}
+$('#join-pill', hud).onclick = bigQr
+$('#full', hud).onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})
+$('#music', hud).onclick = () => {
+  Sound.unlock()
+  if (Sound.music) { Sound.stopMusic(); $('#music', hud).classList.remove('on') } else { Sound.startMusic(); $('#music', hud).classList.add('on') }
+}
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return
+  if (e.key === 'f') $('#full', hud).click()
+  if (e.key === 'q') bigQr()
+})
+
+function paintTicker () {
+  const ev = app.event
+  if (ev.players.some(p => p.s === null) || !ev.players.some(p => p.s)) { ticker.innerHTML = ''; return }
+  ticker.innerHTML = ranked(ev.players).slice(0, 8).map(p => `<span class="tick-team" style="--team:#f2c14e">${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : '<i></i>'}${esc(p.n)} <b>${p.s}</b></span>`).join('')
+}
+
+// ---- views -------------------------------------------------------------------------------------------------------
+let current = { key: '', inst: null }
+async function render (changes) {
+  const ev = app.event
+  const st = ev.stage
+  let mode = 'lobby'; let game = st.game
+  if (ev.status === 'ended') { mode = 'ended'; game = 'ended' } else if (game === 'awards') mode = 'play'
+  else if (game !== 'lobby') mode = st.phase === 'intro' ? 'intro' : st.phase === 'over' ? 'over' : 'play'
+  const k = game + ':' + mode
+  scene(mode === 'lobby' || mode === 'ended' ? 'lobby' : GAMES[game].scene)
+  document.body.dataset.game = game
+  if (k !== current.key) {
+    if (current.inst && current.inst.destroy) current.inst.destroy()
+    current = { key: k, inst: null }
+    area.innerHTML = ''
+    app.watch(0)
+    const root = h('<div class="stage-view screen-enter"></div>')
+    area.appendChild(root)
+    if (mode === 'lobby') current.inst = lobbyView(root)
+    else if (mode === 'intro') current.inst = introView(root, game)
+    else if (mode === 'over') current.inst = await overView(root, game)
+    else if (mode === 'ended') current.inst = endedView(root)
+    else {
+      const mod = await moduleOf(game)
+      if (current.key !== k) return
+      current.inst = mod.stage(root, app)
+    }
+    changes = { event: true, rooms: true, room: true, strokes: app.strokes, answered: app.answered ?? null, first: true }
+  }
+  if (current.inst && current.inst.update) current.inst.update(changes)
+}
+
+function lobbyView (root) {
+  root.innerHTML = `<div class="stage-lobby">
+    <div class="stage-lobby-left">
+      <div class="lobby-logo">${logo()}</div>
+      <h1 class="ev-title"></h1>
+      <div class="lobby-clock"></div>
+      <div class="join-card glass"><div class="qr"></div><div><div class="eyebrow">Join the fun</div><div class="join-big">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div><div class="muted">or enter the code</div><div class="code-big">${esc(code)}</div></div></div>
+    </div>
+    <div class="stage-lobby-right">
+      <div class="ornament-wall glass"><div class="wall-head"><h2>On the tree</h2><span class="chip wall-count"></span></div><div class="wall"></div></div>
+    </div></div>`
+  const paintQr = () => { const q = $('.qr', root); if (!q.innerHTML) whenQr(() => { q.innerHTML = qr(joinUrl, 240) }) }
+  setTimeout(paintQr, 50)
+  const seen = new Set()
+  let t = null
+  return {
+    update () {
+      const ev = app.event
+      paintQr()
+      $('.ev-title', root).textContent = ev.title
+      const clk = $('.lobby-clock', root)
+      if (ev.status === 'lobby' && ev.starts_at > serverNow()) {
+        if (!clk.dataset.on) { clk.dataset.on = 1; clk.innerHTML = '<span class="muted">We start in</span> <b class="big-number"></b>'; clock($('b', clk), ev.starts_at) }
+      } else {
+        clk.dataset.on = ''; const next = ev.settings.sequence.find(g => !ev.stage.done[g])
+        clk.innerHTML = next ? `<span class="muted">Up next</span> <b class="next-name">${GAMES[next].emoji} ${esc(GAMES[next].name)}</b>` : '<b class="next-name">🏆 The awards ceremony</b>'
+      }
+      const list = ev.players
+      $('.wall-count', root).textContent = plural(list.filter(p => p.on).length, 'player') + ' online'
+      const wall = $('.wall', root)
+      wall.innerHTML = list.map((p, i) => `<div class="wall-orn ${p.on ? '' : 'off'} ${seen.has(p.id) ? '' : 'new'}" style="--i:${i % 12}">${avatar(p.a, 54)}<span>${esc(p.n)}</span></div>`).join('')
+      list.forEach(p => seen.add(p.id))
+      clearTimeout(t)
+    },
+    feed (item) {
+      if (item.kind === 'join') {
+        Sound.play('join')
+        const el = h(`<div class="arrival">${avatar(item.p.avatar, 60)}<span><b>${esc(item.p.name)}</b> joined!</span></div>`)
+        document.body.appendChild(el)
+        setTimeout(() => el.remove(), 3500)
+      }
+    }
+  }
+}
+
+function introView (root, game) {
+  const g = GAMES[game]
+  const ev = app.event
+  root.innerHTML = `<div class="stage-intro" style="--accent:${g.accent}">
+    <div class="intro-badge" aria-hidden="true">${g.emoji}</div>
+    <div class="eyebrow">Game ${ev.settings.sequence.indexOf(game) + 1} of ${ev.settings.sequence.length} · ${esc(g.mode)} · about ${ev.settings.minutes[game] || g.minutes} minutes</div>
+    <h1>${esc(g.name)}</h1><p class="tagline">${esc(g.tagline)}</p>
+    <ol class="how">${g.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <div class="intro-meta"><span class="chip chip--gold">⭐ ${esc(g.points(ev.settings.points))}</span></div></div>`
+  Sound.play('whoosh')
+  return { update () {} }
+}
+
+async function overView (root, game) {
+  const mod = await moduleOf(game).catch(() => ({}))
+  const paint = () => {
+    const ev = app.event
+    const top = ev.players.some(p => p.s === null) ? [] : ranked(ev.players).slice(0, 3)
+    root.innerHTML = `<div class="stage-results"><div class="eyebrow">${esc(GAMES[game].name)} · final</div><h1>That's a wrap!</h1>
+      ${mod.results ? mod.results(app) : ''}
+      <div class="stage-results-grid"><div><div class="podium">${[1, 0, 2].map(i => top[i] ? `<div class="p${i + 1}">${avatar(top[i].a, 64)}<span class="name">${esc(top[i].n)}</span><div class="step">${top[i].s}</div></div>` : '<div></div>').join('')}</div></div>
+      <div class="glass panel"><h2>Standings</h2>${playerBoard(ev, { limit: 8 })}</div></div></div>`
+  }
+  paint()
+  Sound.play('fanfare'); fireworks(2500)
+  return { update (c) { if (c.event) paint() } }
+}
+
+function endedView (root) {
+  return {
+    update () {
+      const ev = app.event
+      root.innerHTML = `<div class="stage-results"><div class="lobby-logo">${logo()}</div><h1>Thank you, everyone!</h1>
+      <div class="stage-results-grid"><div class="glass panel"><h2>Final standings</h2>${playerBoard(ev, { limit: 12 })}</div></div>
+      <p class="muted">Results and certificates: ${esc(location.origin + link('results', code))}</p></div>`
+    }
+  }
+}
+
+// ---- the feed: reactions rise from the bottom of the big screen -------------------------------------------------
+function onFeed (item) {
+  switch (item.kind) {
+    case 'react': {
+      const x = innerWidth * (0.05 + Math.random() * 0.9)
+      floatEmoji(item.p.emoji, x, innerHeight - 40, { size: 40 + Math.random() * 24, rise: 300 + Math.random() * 200, dur: 2800 })
+      break
+    }
+    case 'begin': callout('Let the games begin!', { kind: 'green', ms: 1800 }); Sound.play('go'); break
+    case 'table_win': toast(`🏆 <b>${esc(item.p.name)}</b> won ${esc(item.p.room)}!`); Sound.play('ding'); break
+    case 'champion': callout(item.p.name, { sub: 'Jingle Jam champion!', kind: 'gold', ms: 3500 }); fireworks(3000); break
+  }
+  if (current.inst && current.inst.feed) current.inst.feed(item)
+}
+
+app.sync = new Sync({ code, key, view: 'stage' }, async d => {
+  const changes = { event: false, rooms: true, room: false, strokes: d.strokes || [], answered: d.answered ?? null }
+  if (d.answered !== undefined) app.answered = d.answered
+  if (d.event) { app.event = d.event; changes.event = true }
+  app.rooms = d.rooms || []
+  if (d.room) { app.room = d.room; changes.room = true }
+  if (d.strokes) app.strokes = d.strokes
+  if (d.room && d.room.summary && d.room.summary.turn && app.sync.turn !== d.room.summary.turn) { app.sync.turn = d.room.summary.turn; app.sync.sid = 0 }
+  if (changes.event) {
+    $('.stage-title', hud).textContent = app.event.title
+    paintTicker()
+    showAnnouncements(app.event.announce || [])
+    pauseCurtain(app.event.status === 'paused')
+  }
+  await render(changes)
+  for (const item of d.feed || []) onFeed(item)
+}, { onError: e => { area.innerHTML = `<section class="results glass"><h1>The stage is closed</h1><p>${esc(message(e))}</p></section>` } }).start()
+app.sync.fast = true
+// The host's dashboard (and a moderator's, with fewer powers): run of show, the game on stage with its own controls
+// (each game module's host()), people, announcements, score corrections with their audit trail, settings,
+// issues and the CSV export. A key in the address (#host=… or #mod=…) is saved on this device and taken out of it.
+import {
+  $, $$, h, esc, api, Sync, store, codeFromPath, link, scene, avatar, GAMES, Sound, settingsButtons, logo, toast, message,
+  playerBoard, ring, serverNow, ranked, plural, showAnnouncements, CapabilityError
+} from './core.js'
+
+const code = codeFromPath()
+const hash = new URLSearchParams(location.hash.slice(1))
+if (hash.get('host')) store('jolly:host:' + code, hash.get('host'))
+if (hash.get('mod')) store('jolly:mod:' + code, hash.get('mod'))
+if (location.hash) history.replaceState(null, '', location.pathname)
+const key = store('jolly:host:' + code) || store('jolly:mod:' + code)
+
+scene('lodge', { snowDensity: 0.4 })
+const main = $('#main')
+main.className = 'host-app'
+if (!key) {
+  main.innerHTML = `<section class="results glass" style="margin:12vh auto;max-width:560px"><h1>Host dashboard</h1>
+    <p>This device has no host or moderator key for <b>${esc(code)}</b>. Open the host link (with its key) you received when the game day was created, or paste the key here.</p>
+    <form id="key-form" class="stack"><input class="input" id="k" placeholder="Host or moderator key" maxlength="32" autocomplete="off"><button class="btn">Open</button></form></section>`
+  $('#key-form').onsubmit = e => { e.preventDefault(); store('jolly:host:' + code, $('#k').value.trim()); location.reload() }
+  throw new Error('no key')
+}
+
+const modules = {}
+const moduleOf = async game => (modules[game] = modules[game] || await import('./games/' + game + '.js'))
+
+const app = {
+  code, key, role: null, event: null, host: {}, now: serverNow, sync: null,
+  async command (command, data = {}, { quiet = false, ok = '' } = {}) {
+    try {
+      const r = await api('host_command', { code, key, command, data })
+      if (ok) toast(ok, { kind: 'good' })
+      if (!quiet) Sound.play('tap')
+      app.sync.poke()
+      return r || {}
+    } catch (e) {
+      toast(esc(message(e)), { kind: 'bad', ms: 5000 }); Sound.play('error')
+      return null
+    }
+  },
+  player (id) { return app.event && app.event.players.find(p => p.id === id) }
+}
+window.jolly = app
+const isHost = () => app.role === 'host'
+
+// ---- the frame ------------------------------------------------------------------------------------------------------
+main.innerHTML = `
+  <header class="host-head glass">
+    ${logo('logo--small')}
+    <div class="host-title"><div class="eyebrow"><span class="role-label">Host</span> · code <b class="code">${esc(code)}</b></div><h1 class="ev-title">…</h1></div>
+    <div class="grow"></div>
+    <span class="status-pill ev-status"></span>
+    <span class="chip online-count"></span>
+    <a class="btn btn--small btn--ice" target="_blank" rel="noopener" href="${link('stage', code)}">📺 Main stage</a>
+    <button type="button" class="btn btn--small btn--gold host-only" id="pause">⏸️ Pause</button>
+  </header>
+  <div class="host-grid">
+    <div class="host-main">
+      <section class="glass panel showrun">
+        <div class="panel-title"><h2>Run of show</h2><div class="row host-only"><button type="button" class="btn btn--small btn--ghost" id="to-lobby">🏠 Lobby</button><button type="button" class="btn btn--small btn--ghost" id="end-event">🏁 End the day</button></div></div>
+        <ol class="show-list"></ol>
+      </section>
+      <section class="glass panel onstage">
+        <div class="panel-title"><h2 class="onstage-title">On stage</h2><div class="row onstage-actions"></div></div>
+        <div class="timer-row" hidden><div class="timer-ring"></div><span class="timer-label muted"></span>
+          <div class="row host-only"><button type="button" class="btn btn--small btn--ghost" data-time="-15">−15s</button><button type="button" class="btn btn--small btn--ghost" data-time="15">+15s</button><button type="button" class="btn btn--small btn--ghost" data-time="60">+1 min</button></div></div>
+        <div class="game-panel"></div>
+      </section>
+    </div>
+    <aside class="host-side">
+      <nav class="tabs host-tabs" role="tablist">
+        <button role="tab" data-tab="people" aria-selected="true">People</button>
+        <button role="tab" data-tab="scores" aria-selected="false">Scores</button>
+        <button role="tab" data-tab="say" aria-selected="false">Announce</button>
+        <button role="tab" data-tab="settings" aria-selected="false" class="host-only">Settings</button>
+      </nav>
+      <section class="glass panel tab-panel" data-panel="people"></section>
+      <section class="glass panel tab-panel" data-panel="scores" hidden></section>
+      <section class="glass panel tab-panel" data-panel="say" hidden></section>
+      <section class="glass panel tab-panel" data-panel="settings" hidden></section>
+    </aside>
+  </div>`
+$('.host-head', main).appendChild(settingsButtons())
+const timerRing = ring(54); timerRing.dataset.tick = 'off'
+$('.timer-ring', main).appendChild(timerRing)
+
+let tab = 'people'
+$('.host-tabs', main).addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]')
+  if (!b) return
+  tab = b.dataset.tab
+  $$('[data-tab]', main).forEach(x => x.setAttribute('aria-selected', String(x === b)))
+  $$('.tab-panel', main).forEach(p => { p.hidden = p.dataset.panel !== tab })
+  paintTab(true)
+})
+
+const confirmIt = (text) => window.confirm(text)
+
+$('#pause', main).onclick = () => app.command(app.event.status === 'paused' ? 'event_resume' : 'event_pause')
+$('#to-lobby', main).onclick = () => { if (app.event.stage.game === 'lobby' || confirmIt('Close the current game and bring everyone back to the lobby?')) app.command('lobby') }
+$('#end-event', main).onclick = () => { if (confirmIt('End the whole game day? Final standings are revealed to everyone.')) app.command('event_end', {}, { ok: 'The game day is over: results are open' }) }
+$('.timer-row', main).addEventListener('click', e => { const b = e.target.closest('[data-time]'); if (b) app.command('timer_adjust', { seconds: Number(b.dataset.time) }) })
+
+// ---- run of show and the game on stage ------------------------------------------------------------------------------
+function paintHead () {
+  const ev = app.event
+  $('.ev-title', main).textContent = ev.title
+  $('.role-label', main).textContent = isHost() ? 'Host' : 'Moderator'
+  document.body.classList.toggle('is-mod', !isHost())
+  const st = { lobby: ['', 'Lobby open'], live: ['live', 'Live'], paused: ['paused', 'Paused'], ended: ['ended', 'Ended'] }[ev.status]
+  const pill = $('.ev-status', main); pill.className = 'status-pill ev-status ' + st[0]; pill.textContent = st[1]
+  $('.online-count', main).textContent = `🟢 ${ev.players.filter(p => p.on).length} / ${ev.players.length}`
+  $('#pause', main).textContent = ev.status === 'paused' ? '▶️ Resume' : '⏸️ Pause'
+  $('#pause', main).disabled = ev.status === 'ended' || ev.status === 'lobby'
+}
+
+function paintShow () {
+  const ev = app.event; const st = ev.stage
+  const seq = [...ev.settings.sequence, 'awards']
+  $('.show-list', main).innerHTML = seq.map((g, i) => {
+    const G = GAMES[g]
+    const now = st.game === g
+    const done = g === 'awards' ? false : !!st.done[g]
+    return `<li class="show-item ${now ? 'now' : ''} ${done ? 'done' : ''}">
+      <span class="show-emoji" aria-hidden="true">${G.emoji}</span>
+      <div class="show-name"><b>${i + 1}. ${esc(G.name)}</b><small class="muted">${esc(G.mode)} · ${ev.settings.minutes[g] || G.minutes} min${done ? ' · played ✓' : ''}${now ? ' · on stage' : ''}</small></div>
+      <div class="row host-only">${now ? '' : `<button type="button" class="btn btn--small ${done ? 'btn--ghost' : 'btn--green'}" data-open="${g}">${done ? 'Play again' : 'Open'}</button>`}
+      ${!now && !done && g !== 'awards' ? `<button type="button" class="btn btn--small btn--ghost" data-skip="${g}" title="Mark as skipped">Skip</button>` : ''}</div></li>`
+  }).join('')
+}
+$('.show-list', main).addEventListener('click', e => {
+  const o = e.target.closest('[data-open]'); const s = e.target.closest('[data-skip]')
+  const ev = app.event
+  if (o) {
+    const g = o.dataset.open
+    const busy = ev.stage.game !== 'lobby' && !['over', 'final'].includes(ev.stage.phase)
+    if (busy && !confirmIt(`${GAMES[ev.stage.game].name} is still on. End it and open ${GAMES[g].name}?`)) return
+    app.command('game_start', { game: g }, { ok: `${GAMES[g].name}: instructions are on every screen` })
+  }
+  if (s && confirmIt(`Skip ${GAMES[s.dataset.skip].name}?`)) app.command('game_skip', { game: s.dataset.skip })
+})
+
+let panel = { game: '', inst: null }
+async function paintStage () {
+  const ev = app.event; const st = ev.stage; const g = st.game
+  const G = GAMES[g]
+  $('.onstage-title', main).textContent = g === 'lobby' ? (ev.status === 'ended' ? '🏁 The game day is over' : '🏠 Lobby') : `${G.emoji} ${G.name} · ${phaseLabel(st)}`
+  const acts = []
+  if (g === 'lobby' && ev.status === 'lobby') acts.push('<button type="button" class="btn btn--small btn--green" data-cmd="event_start">Open the doors (go live)</button>')
+  if (g !== 'lobby' && st.phase === 'intro') acts.push('<button type="button" class="btn btn--green host-only" data-cmd="game_begin">▶️ Begin</button>')
+  if (g !== 'lobby' && !['intro', 'over', 'final'].includes(st.phase) && g !== 'awards') acts.push('<button type="button" class="btn btn--small btn--ghost host-only" data-cmd="game_end" data-confirm="End this game now and show its results?">End game</button>')
+  if (g !== 'lobby' && g !== 'awards') acts.push('<button type="button" class="btn btn--small btn--ghost host-only" data-cmd="game_restart" data-confirm="Restart this game from the start? Points already won stay.">Restart</button>')
+  if (st.phase === 'over' || st.phase === 'final') acts.push('<button type="button" class="btn btn--small btn--gold host-only" data-cmd="lobby">Back to the lobby</button>')
+  $('.onstage-actions', main).innerHTML = acts.join('')
+  const live = st.deadline > 0 && ev.status !== 'ended'
+  $('.timer-row', main).hidden = !live
+  if (live) { timerRing.set(st.deadline); timerRing.paused(ev.status === 'paused'); $('.timer-label', main).textContent = ev.status === 'paused' ? 'Frozen while paused' : 'Until the next step' }
+  const gp = $('.game-panel', main)
+  const wanted = g === 'lobby' ? 'lobby' : g
+  if (panel.game !== wanted) {
+    if (panel.inst && panel.inst.destroy) panel.inst.destroy()
+    panel = { game: wanted, inst: null }
+    gp.innerHTML = ''
+    if (wanted === 'lobby') {
+      panel.inst = lobbyPanel(gp)
+    } else {
+      const mod = await moduleOf(g).catch(() => null)
+      if (panel.game !== wanted) return
+      if (mod && mod.host) panel.inst = mod.host(gp, app)
+    }
+  }
+  if (panel.inst && panel.inst.update) panel.inst.update({ event: true, host: true })
+}
+function phaseLabel (st) {
+  return { intro: 'instructions on screen', over: 'results on screen', final: 'final standings', play: 'playing', between: 'between rounds', round_over: 'round over', vote: 'voting', ceremony: 'ceremony', faceoff: 'face-off', steal: 'steal', closing: 'closing', question: 'question', reveal: 'reveal' }[st.phase] || st.phase
+}
+$('.onstage-actions', main).addEventListener('click', e => {
+  const b = e.target.closest('[data-cmd]')
+  if (!b) return
+  if (b.dataset.confirm && !confirmIt(b.dataset.confirm)) return
+  app.command(b.dataset.cmd)
+})
+
+function lobbyPanel (root) {
+  return {
+    update () {
+      const ev = app.event
+      const next = ev.settings.sequence.find(g => !ev.stage.done[g])
+      root.innerHTML = `<div class="lobby-panel">
+        <div class="stat-tiles">
+          <div class="stat"><b>${ev.players.filter(p => p.on).length}</b><span>online now</span></div>
+          <div class="stat"><b>${ev.players.length}</b><span>joined</span></div>
+          <div class="stat"><b>${Object.keys(ev.stage.done || {}).length}</b><span>games played</span></div>
+        </div>
+        ${ev.status === 'ended' ? `<p class="notice">Results and certificates: <a href="${link('results', code)}" target="_blank">${esc(location.origin + link('results', code))}</a></p>` : ''}
+        ${next && ev.status !== 'ended' ? `<div class="next-card"><span class="show-emoji">${GAMES[next].emoji}</span><div><div class="eyebrow">Up next</div><b>${esc(GAMES[next].name)}</b></div><button type="button" class="btn btn--green host-only" data-open-next="${next}">Open ${esc(GAMES[next].name)}</button></div>` : ''}
+        ${!next && ev.status !== 'ended' ? '<div class="next-card"><span class="show-emoji">🏆</span><div><div class="eyebrow">Every game is played</div><b>Awards ceremony</b></div><button type="button" class="btn btn--gold host-only" data-open-next="awards">Start the ceremony</button></div>' : ''}
+        <p class="muted small">Tip: share the <b>Main stage</b> tab on your video call, and keep this dashboard on another screen.</p></div>`
+      const b = $('[data-open-next]', root)
+      if (b) b.onclick = () => app.command('game_start', { game: b.dataset.openNext })
+    }
+  }
+}
+
+// ---- side tabs ------------------------------------------------------------------------------------------------------
+let peopleQuery = ''
+let tabSig = ''
+function paintTab (force) {
+  const el = $(`[data-panel="${tab}"]`, main)
+  if (!app.event) return
+  if (!force && el.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) return
+  // repaint only what changed: a form being filled keeps its values
+  const now = serverNow()
+  const sig = [tab, app.sync.v, (app.host.ledger || [])[0]?.id, (app.host.issues || []).length,
+    (app.host.people || []).map(p => p.id + ':' + p.score + ':' + (now - p.seen < 30000)).join(',')].join('|')
+  if (!force && sig === tabSig) return
+  tabSig = sig
+  ;({ people: paintPeople, scores: paintScores, say: paintSay, settings: paintSettings })[tab](el)
+}
+
+function paintPeople (el) {
+  const ev = app.event
+  const people = app.host.people || []
+  const q = peopleQuery.toLowerCase()
+  const list = people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name))
+  const now = serverNow()
+  if (!$('.people-search', el)) {
+    el.innerHTML = `<div class="panel-title"><h2>People</h2><span class="chip people-count"></span></div>
+      <input class="input people-search" type="search" placeholder="Find someone" aria-label="Find a player">
+      <div class="people-list" role="list"></div>`
+    $('.people-search', el).addEventListener('input', e => { peopleQuery = e.target.value; paintPeople(el) })
+    $('.people-list', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-remove]')
+      if (b && confirmIt(`Remove ${b.dataset.name} from the game day?`)) app.command('player_remove', { player: Number(b.dataset.remove) }, { ok: 'Removed' })
+    })
+  }
+  $('.people-count', el).textContent = plural(people.length, 'player')
+  $('.people-list', el).innerHTML = list.map(p => {
+    const pub = app.player(p.id)
+    const on = now - p.seen < 30000
+    return `<div class="person" role="listitem"><span class="dot ${on ? 'on' : ''}" title="${on ? 'online' : 'offline'}"></span>${pub ? avatar(pub.a, 30) : ''}
+      <div class="person-name"><b>${esc(p.name)}</b><small class="muted">${p.score} pts${on ? '' : ' · offline'}</small></div>
+      <button type="button" class="icon-btn icon-btn--small host-only" data-remove="${p.id}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">✕</button></div>`
+  }).join('') || '<p class="empty">Nobody yet: share the code!</p>'
+}
+
+function paintScores (el) {
+  const ev = app.event
+  const ledger = app.host.ledger || []
+  const pOpts = [...(app.host.people || [])].sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="p${p.id}">${esc(p.name)}</option>`).join('')
+  const nameOf = l => l.player_id ? (app.player(Number(l.player_id)) || {}).n || 'player' : '—'
+  const canScore = isHost() || (app.host.settings && app.host.settings.mods_can_score)
+  el.innerHTML = `<div class="panel-title"><h2>Scores</h2><div class="row"><button type="button" class="btn btn--small btn--ghost" id="csv">⬇️ CSV</button>
+    <a class="btn btn--small btn--ghost" target="_blank" href="${link('results', code)}">Results page</a></div></div>
+    <div class="score-boards"><div>${playerBoard(ev, { compact: true, limit: 10 })}</div></div>
+    ${canScore ? `<form class="stack adjust" novalidate><h3>Correct a score</h3>
+      <select class="input" name="who" aria-label="Who">${pOpts}</select>
+      <div class="row"><input class="input input--mini" name="points" type="number" min="-500" max="500" placeholder="± points" aria-label="Points" style="width:110px">
+      <input class="input" name="reason" maxlength="120" placeholder="Reason (kept in the audit trail)" aria-label="Reason" style="flex:1"></div>
+      <button class="btn btn--small" type="submit">Apply the correction</button></form>` : '<p class="muted small">Score corrections are kept by the host.</p>'}
+    <h3>Latest points</h3>
+    <ol class="ledger">${ledger.map(l => `<li class="${Number(l.points) < 0 ? 'neg' : ''} ${l.source !== 'game' && l.source ? 'manual' : ''}"><b>${Number(l.points) > 0 ? '+' : ''}${l.points}</b>
+      <span>${esc(nameOf(l))}</span><small class="muted">${esc(l.reason)}${l.source && l.source !== 'game' ? ' · by ' + esc(l.source) : ''}</small></li>`).join('') || '<li class="empty">No points yet</li>'}</ol>
+    ${app.host.issues && app.host.issues.length ? `<h3>Issues reported</h3><ul class="issues">${app.host.issues.map(i => `<li><b>${esc(i.by)}</b> ${esc(i.text)}</li>`).join('')}</ul>` : ''}`
+  $('#csv', el).onclick = exportCsv
+  const f = $('.adjust', el)
+  if (f) {
+    f.onsubmit = async e => {
+      e.preventDefault()
+      const who = f.who.value
+      const data = { points: Number(f.points.value), reason: f.reason.value.trim(), player: Number(who.slice(1)) }
+      if (await app.command('score_adjust', data, { ok: 'Score corrected (recorded)' })) { f.points.value = ''; f.reason.value = '' }
+    }
+  }
+}
+
+async function exportCsv () {
+  try {
+    const r = await api('event_results', { code, key })
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const games = ['bingo', 'trivia', 'truths', 'draw', 'minds', 'host']
+    const rows = [['rank', 'player', 'points', ...games.map(g => g + '_points')].map(q).join(',')]
+    ranked(r.players, p => p.score).forEach(p => rows.push([p.rank, p.name, p.score, ...games.map(g => (p.games && p.games[g]) || 0)].map(q).join(',')))
+    rows.push('', ['when', 'player', 'game', 'points', 'reason', 'by'].map(q).join(','))
+    ;(r.ledger || []).forEach(l => rows.push([l.created_at, l.player, l.game, l.points, l.reason, l.source].map(q).join(',')))
+    const blob = new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = `game-day-${code}.csv`; a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    toast('Exported ✓', { kind: 'good' })
+  } catch (e) { toast(esc(message(e)), { kind: 'bad' }) }
+}
+
+function paintSay (el) {
+  const ev = app.event
+  if ($('form', el)) return
+  el.innerHTML = `<h2>Announce</h2><form class="stack" novalidate>
+    <textarea class="input" name="text" rows="3" maxlength="280" placeholder="🎉 Five minute break: grab a cookie!" aria-label="Announcement"></textarea>
+    <select class="input" name="target" aria-label="To whom">${isHost() ? '<option value="all">Everyone</option>' : ''}
+      ${(app.host.rooms || []).filter(r => r.status !== 'closed').map(r => `<option value="room:${r.id}">Room · ${esc(r.label)}</option>`).join('')}</select>
+    <div class="row quick">${['⏰ Two minutes left!', '☕ Short break: back in 5', '🎉 Great energy, everyone!', '🔊 Unmute for the reveal!'].map(t => `<button type="button" class="pill" data-quick="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <button class="btn btn--small" type="submit">📣 Send</button></form>
+    <h3 style="margin-top:18px">Report an issue</h3><form class="stack issue" novalidate><input class="input" name="text" maxlength="280" placeholder="Something not working? Note it here" aria-label="Issue"><button class="btn btn--small btn--ghost" type="submit">Report</button></form>
+    ${isHost() && store('jolly:modkey:' + code) ? `<h3 style="margin-top:18px">Moderators</h3><p class="muted small">Moderators can announce to the drawing room, accept close Pictionary guesses and reveal trivia.</p>
+      <button type="button" class="btn btn--small btn--ghost" id="copy-mod">Copy the moderator link</button>` : ''}`
+  const [f, fi] = $$('form', el)
+  $$('[data-quick]', el).forEach(b => { b.onclick = () => { f.text.value = b.dataset.quick; f.text.focus() } })
+  f.onsubmit = async e => { e.preventDefault(); if (await app.command('announce', { text: f.text.value, target: f.target.value }, { ok: 'Sent 📣' })) f.text.value = '' }
+  fi.onsubmit = async e => { e.preventDefault(); if (await app.command('report_issue', { text: fi.text.value }, { ok: 'Noted' })) fi.text.value = '' }
+  const cm = $('#copy-mod', el)
+  if (cm) cm.onclick = () => navigator.clipboard.writeText(location.origin + link('host', code) + '#mod=' + store('jolly:modkey:' + code)).then(() => toast('Moderator link copied', { kind: 'good' }))
+}
+
+function paintSettings (el) {
+  const s = app.host.settings
+  if (!s || $('form', el)) return
+  const G = ['bingo', 'trivia', 'truths', 'draw', 'minds']
+  el.innerHTML = `<h2>Settings</h2><form class="stack settings" novalidate>
+    <div class="field"><label for="s-title">Name of the day</label><input class="input" id="s-title" name="title" maxlength="120" value="${esc(app.event.title)}"></div>
+    <div class="field"><label for="s-start">Countdown (minutes from now)</label><div class="row"><input class="input input--mini" id="s-start" name="starts" type="number" min="0" max="10080" placeholder="15" style="width:110px"><button type="button" class="btn btn--small btn--ghost" id="set-start">Set</button></div></div>
+    <fieldset><legend>Joining</legend><div class="checks">
+      <label class="check"><input type="checkbox" name="registration" ${s.registration ? 'checked' : ''}> Registration open</label>
+      <label class="check"><input type="checkbox" name="late_join" ${s.late_join ? 'checked' : ''}> Late joiners welcome</label>
+      <label class="check"><input type="checkbox" name="mods_can_score" ${s.mods_can_score ? 'checked' : ''}> Moderators correct scores</label></div>
+      <div class="row"><label>Capacity <input class="input input--mini" type="number" name="capacity" min="2" max="200" value="${s.capacity}" style="width:90px"></label></div></fieldset>
+    <fieldset><legend>Games in order (uncheck to leave one out)</legend><ol class="seq">${[...s.sequence, ...G.filter(g => !s.sequence.includes(g))].map(g => `<li data-g="${g}"><label class="check"><input type="checkbox" name="seq" value="${g}" ${s.sequence.includes(g) ? 'checked' : ''}> ${GAMES[g].emoji} ${esc(GAMES[g].name)}</label>
+      <span class="row"><button type="button" class="icon-btn icon-btn--small" data-up aria-label="Move ${esc(GAMES[g].name)} up">↑</button><input class="input input--mini" type="number" name="min_${g}" value="${s.minutes[g]}" min="1" max="60" aria-label="Minutes for ${esc(GAMES[g].name)}" style="width:70px"> min</span></li>`).join('')}</ol></fieldset>
+    <fieldset><legend>Game options</legend><div class="opts">
+      <label>Bingo auto-call every <input class="input input--mini" type="number" name="bingo_auto" min="0" max="30" value="${s.bingo.auto_call}" style="width:70px"> s (0: the host draws)</label>
+      <label>Bingo patterns <input class="input" name="bingo_patterns" value="${esc(s.bingo.patterns.join(', '))}" aria-describedby="pat-help"></label><small id="pat-help" class="muted">line, row, column, diagonal, corners, x, frame, blackout</small>
+      <label>Trivia questions <input class="input input--mini" type="number" name="trivia_count" min="1" max="30" value="${s.trivia.count}" style="width:70px"></label>
+      <label>Trivia seconds <input class="input input--mini" type="number" name="trivia_seconds" min="8" max="90" value="${s.trivia.seconds}" style="width:70px"></label>
+      <label class="check"><input type="checkbox" name="trivia_auto" ${s.trivia.auto ? 'checked' : ''}> Trivia moves on by itself</label>
+      <label>Two Truths: writing seconds <input class="input input--mini" type="number" name="truths_write" min="30" max="600" value="${s.truths.write_seconds}" style="width:70px"></label>
+      <label>Two Truths: voting seconds <input class="input input--mini" type="number" name="truths_vote" min="8" max="90" value="${s.truths.vote_seconds}" style="width:70px"></label>
+      <label>Two Truths: players in the spotlight <input class="input input--mini" type="number" name="truths_rounds" min="1" max="30" value="${s.truths.rounds}" style="width:70px"></label>
+      <label>Pictionary rounds <input class="input input--mini" type="number" name="draw_rounds" min="1" max="10" value="${s.draw.rounds}" style="width:70px"></label>
+      <label>Drawing seconds <input class="input input--mini" type="number" name="draw_seconds" min="20" max="150" value="${s.draw.seconds}" style="width:70px"></label>
+      <label>Drawing prompts <select class="input input--mini" name="draw_diff">${['mixed', 'easy', 'medium', 'hard'].map(d => `<option ${s.draw.difficulty === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label>Great Minds rounds <input class="input input--mini" type="number" name="minds_rounds" min="1" max="12" value="${s.minds.rounds}" style="width:70px"></label>
+      <label>Great Minds seconds <input class="input input--mini" type="number" name="minds_seconds" min="10" max="90" value="${s.minds.seconds}" style="width:70px"></label>
+    </div></fieldset>
+    <fieldset><legend>Points</legend><div class="opts points">${Object.entries(s.points).map(([k, v]) => `<label>${esc(k.replace(/_/g, ' '))} <input class="input input--mini" type="number" name="pt_${k}" value="${v}" min="0" max="500" style="width:70px"></label>`).join('')}</div></fieldset>
+    <button class="btn btn--green" type="submit">Save the settings</button></form>`
+  const f = $('form', el)
+  $('#set-start', el).onclick = () => app.command('starts_in', { minutes: Number(f.starts.value || 0) }, { ok: 'Countdown set' })
+  $('.seq', el).addEventListener('click', e => {
+    const up = e.target.closest('[data-up]')
+    if (!up) return
+    const li = up.closest('li')
+    if (li.previousElementSibling) li.parentElement.insertBefore(li, li.previousElementSibling)
+  })
+  f.onsubmit = async e => {
+    e.preventDefault()
+    const n = name => Number(f[name].value)
+    const settings = {
+      registration: f.registration.checked, late_join: f.late_join.checked, mods_can_score: f.mods_can_score.checked,
+      capacity: n('capacity'),
+      sequence: $$('.seq li', el).map(li => li.dataset.g).filter(g => $(`input[name=seq][value=${g}]`, el).checked),
+      minutes: Object.fromEntries(G.map(g => [g, n('min_' + g)])),
+      points: Object.fromEntries(Object.keys(s.points).map(k => [k, n('pt_' + k)])),
+      bingo: { auto_call: n('bingo_auto'), patterns: f.bingo_patterns.value.split(/[\s,]+/).filter(Boolean) },
+      trivia: { count: n('trivia_count'), seconds: n('trivia_seconds'), auto: f.trivia_auto.checked },
+      truths: { write_seconds: n('truths_write'), vote_seconds: n('truths_vote'), rounds: n('truths_rounds') },
+      draw: { rounds: n('draw_rounds'), seconds: n('draw_seconds'), difficulty: f.draw_diff.value },
+      minds: { rounds: n('minds_rounds'), seconds: n('minds_seconds') }
+    }
+    const ok = await app.command('settings', { settings }, { ok: 'Settings saved' })
+    if (f.title.value.trim() !== app.event.title) await app.command('title', { title: f.title.value.trim() }, { quiet: true })
+    if (ok) { el.innerHTML = ''; setTimeout(() => paintSettings(el), 600) }
+  }
+}
+
+// ---- the pulse ------------------------------------------------------------------------------------------------------
+app.sync = new Sync({ code, key, view: 'host' }, async d => {
+  if (d.event) app.event = d.event
+  app.role = d.role || app.role
+  app.host = { ...app.host, ...d }
+  if (!app.event) return
+  paintHead()
+  paintShow()
+  await paintStage()
+  if (panel.inst && panel.inst.update) panel.inst.update({ event: !!d.event, host: true })
+  paintTab(false)
+  showAnnouncements([])
+  for (const item of d.feed || []) {
+    if (item.kind === 'join') toast(`${avatar(item.p.avatar, 22)} <b>${esc(item.p.name)}</b> joined`)
+    if (panel.inst && panel.inst.feed) panel.inst.feed(item)
+  }
+}, {
+  onError: e => {
+    if (e instanceof CapabilityError && (e.status === 403 || e.status === 401)) { store('jolly:host:' + code, null); store('jolly:mod:' + code, null) }
+    main.innerHTML = `<section class="results glass" style="margin:12vh auto"><h1>Can't open the dashboard</h1><p>${esc(message(e))}</p><a class="btn" href="${link('')}">Home</a></section>`
+  }
+}).start()
+app.sync.fast = true
+// The front door: join a game day with its code, a name and an ornament of your own, or host a new one.
+import {
+  $, $$, h, esc, api, store, link, scene, avatar, SWEATERS, KNITS, TOPPERS, Sound, settingsButtons, logo, message, burst,
+  centerOf, confettiRain, rand, haptic, CapabilityError
+} from './core.js'
+
+scene('lobby')
+const main = $('#main')
+const parts = location.pathname.split('/').filter(Boolean)
+const joinIdx = parts.indexOf('join')
+const preset = joinIdx >= 0 ? (parts[joinIdx + 1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : ''
+
+const NAMES_IDEAS = ['Jolly', 'Merry', 'Twinkle', 'Cocoa', 'Sparkle', 'Frosty', 'Tinsel', 'Ginger']
+const SWEATER_NAMES = { red: 'Candy red', green: 'Evergreen', navy: 'Midnight', plum: 'Sugar plum', gold: 'Gold', teal: 'Frost teal', white: 'Snow white' }
+const KNIT_NAMES = { snowflakes: 'Snowflakes', stripes: 'Stripes', reindeer: 'Reindeer', zigzag: 'Zigzag', dots: 'Polka dots', trees: 'Little trees' }
+let look = store('jolly:look') || { s: rand(Object.keys(SWEATERS)), k: rand(KNITS), t: rand(['santa', 'santa', 'antlers', 'elf', 'bow', 'earmuffs', 'crown']) }
+
+main.innerHTML = ''
+main.className = 'home'
+main.innerHTML = `
+  <header class="home-top"><div class="grow"></div></header>
+  <div class="home-grid">
+    <section class="home-hero">
+      ${logo()}
+      <p class="home-sub">Bingo, trivia, Two Truths &amp; a Tinsel, Pictionary and Great Minds: one festive afternoon, everyone for themselves.</p>
+      <div class="globe-wrap"><div class="globe" aria-hidden="true"></div><div class="globe-hint">Click the globe to shake it ❄️</div></div>
+    </section>
+    <section class="home-card glass" aria-labelledby="join-title">
+      <div class="step step-code" ${preset ? 'hidden' : ''}>
+        <h1 id="join-title">Join the fun</h1>
+        <p class="muted">Enter the 6-character code from your host.</p>
+        <form class="stack" id="code-form" autocomplete="off" novalidate>
+          <div class="field"><label for="code" class="sr-only">Event code</label>
+            <input id="code" class="input input--code" maxlength="6" placeholder="CODE" autocapitalize="characters" spellcheck="false" inputmode="text" aria-describedby="code-err" value="${esc(preset)}">
+            <p class="field-error" id="code-err" role="alert"></p></div>
+          <button class="btn btn--block" type="submit">Let's go! 🎄</button>
+        </form>
+        <div class="or"><span>or</span></div>
+        <button type="button" class="btn btn--ghost btn--block" id="show-host">🎅 Host a game day</button>
+      </div>
+      <div class="step step-me" ${preset ? '' : 'hidden'}>
+        <button type="button" class="link-btn back" ${preset ? 'hidden' : ''}>← Another code</button>
+        <div class="eyebrow">Game day <span class="the-code">${esc(preset)}</span></div>
+        <h1>Make your ornament</h1>
+        <div class="maker">
+          <div class="maker-preview" aria-hidden="true"><div class="maker-ornament"></div><div class="maker-shadow"></div></div>
+          <div class="maker-controls">
+            <fieldset><legend>Sweater</legend><div class="swatches" role="radiogroup" aria-label="Sweater color">${Object.entries(SWEATERS).map(([k, [c, ink]]) => `<button type="button" role="radio" class="swatch" data-s="${k}" style="--c:${c};--ink:${ink}" aria-label="${SWEATER_NAMES[k]}"></button>`).join('')}</div></fieldset>
+            <fieldset><legend>Knit</legend><div class="pills" role="radiogroup" aria-label="Knit pattern">${KNITS.map(k => `<button type="button" role="radio" class="pill" data-k="${k}">${KNIT_NAMES[k]}</button>`).join('')}</div></fieldset>
+            <fieldset><legend>Topper</legend><div class="pills" role="radiogroup" aria-label="Topper">${Object.entries(TOPPERS).map(([k, l]) => `<button type="button" role="radio" class="pill" data-t="${k}">${l}</button>`).join('')}</div></fieldset>
+            <button type="button" class="link-btn" id="surprise">🎲 Surprise me</button>
+          </div>
+        </div>
+        <form class="stack" id="me-form" autocomplete="off" novalidate>
+          <div class="field"><label for="name">Your name</label>
+            <input id="name" class="input" maxlength="24" placeholder="What should we call you?" autocomplete="nickname" aria-describedby="name-err">
+            <p class="field-error" id="name-err" role="alert"></p>
+            <div class="suggest" hidden></div></div>
+          <button class="btn btn--gold btn--block btn--huge-ish" type="submit" id="join-btn">Hang it on the tree ✨</button>
+        </form>
+      </div>
+      <div class="step step-host" hidden>
+        <button type="button" class="link-btn back-host">← Join instead</button>
+        <h1>Host a game day</h1>
+        <p class="muted">You'll get a code for players, a host dashboard and a main stage to share on your video call.</p>
+        <form class="stack" id="host-form" autocomplete="off" novalidate>
+          <div class="field"><label for="title">Name of the day</label><input id="title" class="input" maxlength="120" value="Holly Jolly Game Day"></div>
+          <div class="field"><label for="starts">We start in</label>
+            <select id="starts" class="input"><option value="0">Right away (open the lobby)</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="1440">Tomorrow, same time</option></select></div>
+          <p class="field-error" id="host-err" role="alert"></p>
+          <button class="btn btn--green btn--block" type="submit">Create the game day 🎁</button>
+        </form>
+      </div>
+      <div class="step step-created" hidden></div>
+    </section>
+  </div>
+  <footer class="home-foot muted">Original holiday games for your team · sound can be turned off any time</footer>`
+$('.home-top', main).appendChild(settingsButtons())
+
+// the snow globe (three.js), loaded when the page is idle; a still ornament if WebGL is off
+let globeApi = null
+const startGlobe = async () => {
+  try {
+    const { globe } = await import('./globe.js')
+    const wrap = $('.globe', main)
+    const size = Math.min(380, Math.max(240, Math.round(innerWidth * 0.3)))
+    globeApi = globe(wrap, { size })
+    wrap.addEventListener('click', () => { Sound.play('jingle'); haptic(15) })
+  } catch (e) { $('.globe', main).innerHTML = '<div class="globe-fallback">🎄</div>' }
+}
+;(window.requestIdleCallback || setTimeout)(startGlobe)
+
+// ---- the steps ------------------------------------------------------------------------------------------------------
+let code = preset
+const show = name => {
+  $$('.step', main).forEach(s => { s.hidden = !s.classList.contains('step-' + name) })
+  const first = $('.step-' + name + ' input, .step-' + name + ' button', main)
+  if (first) setTimeout(() => first.focus(), 50)
+}
+const busy = (btn, on) => {
+  btn.disabled = on
+  if (on) { btn.dataset.label = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span>' } else if (btn.dataset.label) btn.innerHTML = btn.dataset.label
+}
+
+// a code saved on this device for an event lets the player go straight back in
+function resume (c) {
+  const token = store('jolly:token:' + c)
+  if (token) { location.href = link('play', c); return true }
+  return false
+}
+if (preset && resume(preset)) main.innerHTML = ''
+
+const codeIn = $('#code', main)
+codeIn.addEventListener('input', () => {
+  codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+  $('#code-err', main).textContent = ''
+  Sound.play('tap', { pitch: 0.8 + codeIn.value.length * 0.08 })
+})
+$('#code-form', main).addEventListener('submit', e => {
+  e.preventDefault()
+  if (codeIn.value.length !== 6) { $('#code-err', main).textContent = 'The code has 6 letters and numbers'; Sound.play('error'); codeIn.focus(); return }
+  code = codeIn.value
+  if (resume(code)) return
+  $('.the-code', main).textContent = code
+  $('.back', main).hidden = false
+  Sound.play('whoosh')
+  show('me')
+})
+$('.back', main).onclick = () => show('code')
+$('#show-host', main).onclick = () => { Sound.play('whoosh'); show('host') }
+$('.back-host', main).onclick = () => show('code')
+
+// ---- the ornament maker --------------------------------------------------------------------------------------------
+function paintLook (pop) {
+  const orn = $('.maker-ornament', main)
+  orn.innerHTML = avatar(look, 150)
+  if (pop) { orn.classList.remove('pop'); void orn.offsetWidth; orn.classList.add('pop') }
+  $$('[data-s]', main).forEach(b => b.setAttribute('aria-checked', String(b.dataset.s === look.s)))
+  $$('[data-k]', main).forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === look.k)))
+  $$('[data-t]', main).forEach(b => b.setAttribute('aria-checked', String(b.dataset.t === look.t)))
+  store('jolly:look', look)
+}
+$('.maker-controls', main).addEventListener('click', e => {
+  const b = e.target.closest('[data-s],[data-k],[data-t]')
+  if (!b) return
+  if (b.dataset.s) look.s = b.dataset.s
+  if (b.dataset.k) look.k = b.dataset.k
+  if (b.dataset.t) look.t = b.dataset.t
+  Sound.play('pop', { pitch: 0.9 + Math.random() * 0.4 })
+  paintLook(true)
+})
+// arrow keys move inside each radio group
+$('.maker-controls', main).addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+  const group = e.target.closest('[role=radiogroup]')
+  if (!group) return
+  const items = $$('[role=radio]', group)
+  const i = items.indexOf(e.target)
+  const next = items[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]
+  next.focus(); next.click(); e.preventDefault()
+})
+$('#surprise', main).onclick = () => {
+  look = { s: rand(Object.keys(SWEATERS)), k: rand(KNITS), t: rand(Object.keys(TOPPERS)) }
+  Sound.play('sparkle'); paintLook(true)
+}
+paintLook(false)
+
+// ---- joining ----------------------------------------------------------------------------------------------------------
+const nameIn = $('#name', main)
+nameIn.value = store('jolly:name') || ''
+nameIn.placeholder = `What should we call you? (e.g. ${rand(NAMES_IDEAS)} ${rand(['Sam', 'Alex', 'Jo', 'Robin'])})`
+nameIn.addEventListener('input', () => { $('#name-err', main).textContent = ''; $('.suggest', main).hidden = true })
+$('#me-form', main).addEventListener('submit', async e => {
+  e.preventDefault()
+  const name = nameIn.value.trim()
+  if (name.length < 2) { $('#name-err', main).textContent = 'Pick a name of at least 2 characters'; Sound.play('error'); nameIn.focus(); return }
+  const btn = $('#join-btn', main)
+  busy(btn, true)
+  try {
+    const r = await api('join_event', { code, name, avatar: JSON.stringify(look) })
+    store('jolly:token:' + r.code, r.token)
+    store('jolly:name', name)
+    Sound.play('join'); haptic([20, 40, 20])
+    const c = centerOf($('.maker-ornament', main))
+    burst(c.x, c.y)
+    if (globeApi) globeApi.shake(1.5)
+    $('.maker-ornament', main).classList.add('fly')
+    setTimeout(() => { location.href = link('play', r.code) }, 900)
+  } catch (err) {
+    busy(btn, false)
+    Sound.play('error')
+    const msg = message(err)
+    if (err instanceof CapabilityError && err.status === 404) { show('code'); $('#code-err', main).textContent = 'No game day with this code: check it with your host'; return }
+    $('#name-err', main).textContent = msg
+    const m = /try (.+)$/.exec(msg)
+    if (m) {
+      const opts = m[1].split(' or ')
+      const box = $('.suggest', main)
+      box.hidden = false
+      box.innerHTML = '<span class="muted">Try:</span> ' + opts.map(o => `<button type="button" class="pill" data-name="${esc(o)}">${esc(o)}</button>`).join('')
+      box.onclick = ev => { const b = ev.target.closest('[data-name]'); if (b) { nameIn.value = b.dataset.name; box.hidden = true; nameIn.focus() } }
+    }
+  }
+})
+
+// ---- hosting --------------------------------------------------------------------------------------------------------
+$('#host-form', main).addEventListener('submit', async e => {
+  e.preventDefault()
+  const btn = $('button[type=submit]', e.target)
+  busy(btn, true)
+  try {
+    const r = await api('create_event', { title: $('#title', main).value.trim() || 'Holly Jolly Game Day', starts_in: Number($('#starts', main).value) })
+    store('jolly:host:' + r.code, r.host_key)
+    store('jolly:modkey:' + r.code, r.mod_key)
+    Sound.play('fanfare'); confettiRain(1800)
+    if (globeApi) globeApi.shake(2)
+    const origin = location.origin
+    $('.step-created', main).innerHTML = `<div class="eyebrow">Your game day is ready</div><h1>Code <span class="code-reveal">${esc(r.code)}</span></h1>
+      <div class="links">
+        <div class="link-row"><b>Players join at</b><code>${esc(origin + link('join', r.code))}</code><button type="button" class="btn btn--small btn--ghost" data-copy="${esc(origin + link('join', r.code))}">Copy</button></div>
+        <div class="link-row"><b>Moderators</b><code>${esc(origin + link('host', r.code))}#mod=${esc(r.mod_key)}</code><button type="button" class="btn btn--small btn--ghost" data-copy="${esc(origin + link('host', r.code) + '#mod=' + r.mod_key)}">Copy</button></div>
+      </div>
+      <p class="notice notice--gold">🔑 This browser holds your host key. Keep this tab's computer for hosting, or bookmark the host link below with its key.</p>
+      <details class="key-details"><summary>Host link with its key (keep it private)</summary><code>${esc(origin + link('host', r.code))}#host=${esc(r.host_key)}</code></details>
+      <a class="btn btn--gold btn--block" href="${link('host', r.code)}">Open the host dashboard →</a>`
+    show('created')
+    $('.step-created', main).addEventListener('click', ev => {
+      const b = ev.target.closest('[data-copy]')
+      if (!b) return
+      navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied ✓'; Sound.play('ding'); setTimeout(() => { b.textContent = 'Copy' }, 1600) })
+    })
+  } catch (err) {
+    busy(btn, false)
+    $('#host-err', main).textContent = message(err)
+    Sound.play('error')
+  }
+})
+// The results: final standings, the awards, every player's points by game, and a certificate for each player, drawn
+// on a canvas and downloaded as a PNG. Open to everyone once the host ends the day or reveals the final standings.
+import { $, $$, h, esc, api, store, codeFromPath, link, scene, avatar, avatarDocument, settingsButtons, logo, message, ranked, confettiRain, Sound, GAMES } from './core.js'
+
+const code = codeFromPath()
+const key = store('jolly:host:' + code) || store('jolly:mod:' + code)
+scene('awards')
+const main = $('#main')
+main.className = 'results-app'
+
+const AWARD_INFO = {
+  champion: ['Game Day Champion', '👑'], brainy: ['Brainiest Elf', '🧠'], picasso: ['Pictionary Picasso', '🎨'],
+  liar: ['Master of Tinsel', '🎁'], sync: ['The Hive Mind', '💭'], lucky: ['Lucky Snowflake', '❄️'], people: ["People's Choice", '💖']
+}
+
+async function load () {
+  try {
+    const r = await api('event_results', key ? { code, key } : { code })
+    paint(r)
+  } catch (e) {
+    console.error(e)
+    main.innerHTML = `<section class="results glass" style="margin:12vh auto;max-width:560px">${logo('logo--small')}<h1>Results are under wraps 🎁</h1><p>${esc(message(e))}</p>
+      <button class="btn" id="again">Check again</button></section>`
+    $('#again').onclick = load
+  }
+}
+
+function paint (r) {
+  // whoever played on this device: their own row first
+  const meId = store('jolly:me:' + code)
+  const players = ranked(r.players, p => p.score)
+  const awardsOf = {}
+  // the awards: a list of { key, title, emoji, desc, winners } (older shapes keyed by award are read too)
+  const awardList = Array.isArray(r.awards) ? r.awards
+    : Object.entries(r.awards || {}).map(([key, winners]) => ({ key, winners: Array.isArray(winners) ? winners : [] }))
+  awardList.forEach(a => { AWARD_INFO[a.key] = [a.title || (AWARD_INFO[a.key] || [a.key])[0], a.emoji || (AWARD_INFO[a.key] || [0, '🏅'])[1]] })
+  awardList.forEach(a => (a.winners || []).forEach(w => { if (w.id) (awardsOf[w.id] = awardsOf[w.id] || []).push(a.key) }))
+  const games = ['bingo', 'trivia', 'truths', 'draw', 'minds']
+  main.innerHTML = `<header class="results-head">${logo('logo--small')}<div class="grow"></div></header>
+    <section class="results-hero"><div class="eyebrow">${esc(r.title)} · ${r.status === 'ended' ? 'final results' : 'standings'}</div><h1>The Nice List</h1></section>
+    <div class="results-grid">
+      <section class="glass panel"><h2>Top of the list</h2><ol class="board">${players.slice(0, 8).map(p => `<li class="board-row ${p.rank <= 3 ? 'top' + p.rank : ''}"><span class="board-rank">${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</span><span class="board-name">${avatar(p.avatar, 26)} ${esc(p.name)}</span><b class="board-score">${p.score}</b></li>`).join('')}</ol></section>
+      <section class="glass panel awards-list"><h2>Awards</h2>${awardList.some(a => a.winners && a.winners.length) ? awardList.filter(a => a.winners && a.winners.length).map(a => [a.key, a.winners, a]).map(([k, list, a]) => `<div class="award-row"><span class="award-emoji">${esc(a.emoji || AWARD_INFO[k][1])}</span>
+        <div><b>${esc(a.title || AWARD_INFO[k][0])}</b><div>${list.map(w => `<span class="who">${w.avatar ? avatar(w.avatar, 24) : ''}${esc(w.name)}</span> <small class="muted">${esc(w.why || '')}</small>`).join('<br>')}</div></div></div>`).join('') : '<p class="muted">The awards are given at the ceremony.</p>'}</section>
+    </div>
+    <section class="glass panel everyone"><div class="panel-title"><h2>Everyone</h2><input class="input input--mini" type="search" id="find" placeholder="Find your name" aria-label="Find a player"></div>
+      <div class="table-wrap"><table class="results-table"><thead><tr><th scope="col">#</th><th scope="col">Player</th>${games.map(g => `<th scope="col" title="${esc(GAMES[g].name)}"><span aria-hidden="true">${GAMES[g].emoji}</span><span class="sr-only">${esc(GAMES[g].name)}</span></th>`).join('')}<th scope="col">Total</th><th scope="col"><span class="sr-only">Certificate</span></th></tr></thead>
+      <tbody>${players.map(p => `<tr data-name="${esc(p.name.toLowerCase())}" class="${p.id === meId ? 'is-me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td>
+        <td><span class="who">${avatar(p.avatar, 26)}${esc(p.name)}</span>${(awardsOf[p.id] || []).map(k => ` <span title="${esc(AWARD_INFO[k][0])}">${AWARD_INFO[k][1]}</span>`).join('')}</td>
+        ${games.map(g => `<td class="num">${(p.games && p.games[g]) || 0}</td>`).join('')}<td class="num"><b>${p.score}</b></td>
+        <td><button type="button" class="btn btn--small btn--gold" data-cert="${p.id}">🎓 Certificate</button></td></tr>`).join('')}</tbody></table></div></section>`
+  $('.results-head', main).appendChild(settingsButtons())
+  $('#find', main).addEventListener('input', e => { const q = e.target.value.toLowerCase(); $$('tbody tr', main).forEach(tr => { tr.hidden = q && !tr.dataset.name.includes(q) }) })
+  main.addEventListener('click', e => {
+    const b = e.target.closest('[data-cert]')
+    if (!b) return
+    const p = players.find(x => x.id === Number(b.dataset.cert))
+    certificate(r, p, players.length, awardsOf[p.id] || []).catch(() => {})
+    Sound.play('sparkle')
+  })
+  if (r.status === 'ended') setTimeout(() => confettiRain(1600), 400)
+}
+
+/** A certificate for one player, 1600×1130, as a PNG download */
+async function certificate (r, p, total, awards) {
+  await document.fonts.ready
+  const W = 1600; const H = 1130
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d')
+  // parchment
+  const bg = g.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, 950)
+  bg.addColorStop(0, '#fffaf0'); bg.addColorStop(1, '#efdcb5')
+  g.fillStyle = bg; g.fillRect(0, 0, W, H)
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(120,80,30,${Math.random() * 0.04})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2) }
+  // borders: evergreen, gold, candy stripes in the corners
+  g.lineWidth = 26; g.strokeStyle = '#0b3326'; g.strokeRect(34, 34, W - 68, H - 68)
+  g.lineWidth = 6; g.strokeStyle = '#c99a2e'; g.strokeRect(62, 62, W - 124, H - 124)
+  g.lineWidth = 2; g.strokeRect(76, 76, W - 152, H - 152)
+  const holly = (x, y, rot) => {
+    g.save(); g.translate(x, y); g.rotate(rot)
+    g.fillStyle = '#1f7a45'
+    ;[-0.5, 0.5].forEach(a => { g.save(); g.rotate(a); g.beginPath(); g.ellipse(0, -48, 20, 48, 0, 0, Math.PI * 2); g.fill(); g.restore() })
+    g.fillStyle = '#d7263d'; [[-10, 0], [10, 0], [0, -14]].forEach(([bx, by]) => { g.beginPath(); g.arc(bx, by, 12, 0, Math.PI * 2); g.fill() })
+    g.restore()
+  }
+  holly(110, 110, -0.8); holly(W - 110, 110, 0.8); holly(110, H - 110, -2.3); holly(W - 110, H - 110, 2.3)
+  g.textAlign = 'center'
+  g.fillStyle = '#9b2230'; g.font = '700 84px "Mountains of Christmas", cursive'; g.fillText('Holly Jolly Game Day', W / 2, 200)
+  g.fillStyle = '#0b3326'; g.font = '34px Fredoka, sans-serif'; g.fillText('CERTIFICATE OF HOLIDAY EXCELLENCE', W / 2, 260)
+  g.font = '28px Fredoka, sans-serif'; g.fillStyle = '#5b4a2f'; g.fillText('proudly presented to', W / 2, 330)
+  // the avatar
+  const img = new Image()
+  const svg = avatarDocument(p.avatar, 220)
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+  await new Promise(resolve => { img.onload = resolve; img.onerror = resolve })
+  try { g.drawImage(img, W / 2 - 110, 350, 220, 248) } catch (e) {}
+  g.fillStyle = '#0b3326'; g.font = '96px "Lilita One", sans-serif'; g.fillText(p.name, W / 2, 700)
+  g.strokeStyle = '#c99a2e'; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2 - 360, 730); g.lineTo(W / 2 + 360, 730); g.stroke()
+  g.font = '36px Fredoka, sans-serif'; g.fillStyle = '#3a2f1f'
+  g.fillText(`#${p.rank} of ${total} · ${p.score} points`, W / 2, 790)
+  if (awards.length) {
+    g.font = '44px "Lilita One", sans-serif'; g.fillStyle = '#9b2230'
+    g.fillText(awards.map(k => AWARD_INFO[k][1] + ' ' + AWARD_INFO[k][0]).join('   '), W / 2, 870)
+  } else {
+    g.font = 'italic 34px Fredoka, sans-serif'; g.fillStyle = '#5b4a2f'
+    g.fillText('for bringing the jolly spirit to the whole crew', W / 2, 870)
+  }
+  // seal
+  g.save(); g.translate(W - 290, H - 250)
+  const seal = g.createRadialGradient(-20, -20, 10, 0, 0, 90); seal.addColorStop(0, '#ffe58f'); seal.addColorStop(1, '#b9851c')
+  g.fillStyle = seal; g.beginPath()
+  for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; const rr = i % 2 ? 80 : 92; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) }
+  g.fill(); g.fillStyle = '#7a4a00'; g.font = '64px sans-serif'; g.textBaseline = 'middle'; g.fillText('⭐', 0, 4); g.restore()
+  g.textBaseline = 'alphabetic'
+  g.font = '26px Fredoka, sans-serif'; g.fillStyle = '#5b4a2f'; g.textAlign = 'left'
+  g.fillText(r.title, 170, H - 200); g.fillText(new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), 170, H - 160)
+  c.toBlob(blob => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob)
+    a.download = `certificate-${p.name.replace(/[^\w-]+/g, '-')}.png`; a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+  }, 'image/png')
+}
+
+load()
+extends master
+
+block title
+  | Holly Jolly Game Day
+
+block content
+  main#main.page.page-home(tabindex='-1')
+    .loading(role='status')
+      .loading-ornament(aria-hidden='true') 🎄
+      p Warming up the cocoa…
+  noscript
+    p.empty Holly Jolly Game Day needs JavaScript to play.
+
+block scripts
+  script(type='module', src=$home . 'public/js/jolly/home.js?v=' . @filemtime(PUBLIC_PATH . 'js/jolly/home.js'))
+extends master
+
+block title
+  | Host dashboard · Holly Jolly Game Day
+
+block content
+  main#main.page.page-host(tabindex='-1')
+    .loading(role='status')
+      .loading-ornament(aria-hidden='true') 🎄
+      p Warming up the cocoa…
+  noscript
+    p.empty Holly Jolly Game Day needs JavaScript to play.
+
+block scripts
+  script(type='module', src=$home . 'public/js/jolly/host.js?v=' . @filemtime(PUBLIC_PATH . 'js/jolly/host.js'))
+doctype html
+//- Holly Jolly Game Day: the layout of every screen. Full-bleed, its own stylesheets (public/jolly/css), one import map.
+html(lang='en')
+  - $home = session('home');
+  - $styles = array('jolly', 'bingo', 'trivia', 'truths', 'draw', 'minds', 'awards', 'host', 'stage', 'home', 'results');
+  head
+    meta(charset='utf-8')
+    //- every script under public/js at a versioned address, and three.js by its bare name (Caligrafy 2.33.1)
+    != importmap(['three' => $home . 'public/js/jolly/vendor/three.module.js'])
+    meta(name='viewport', content='width=device-width, initial-scale=1, viewport-fit=cover')
+    meta(name='theme-color', content='#062219')
+    meta(name='description', content='A virtual holiday game day: bingo, trivia, cards, Pictionary and a holiday feud, live for the whole team.')
+    title
+      block title
+        | Holly Jolly Game Day
+    link(rel='icon', href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>")
+    link(rel='preconnect', href='https://fonts.googleapis.com')
+    link(rel='preconnect', href='https://fonts.gstatic.com', crossorigin)
+    link(rel='stylesheet', href='https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&family=Mountains+of+Christmas:wght@700&display=swap')
+    each $s in $styles
+      - $f = PUBLIC_PATH . 'jolly/css/' . $s . '.css';
+      if file_exists($f)
+        link(rel='stylesheet', href=$home . 'public/jolly/css/' . $s . '.css?v=' . filemtime($f))
+    link(rel='preload', as='image', href=$home . 'public/jolly/art/lobby.jpg')
+    script(src=$home . 'public/jolly/vendor/confetti.browser.min.js', defer)
+    script(src=$home . 'public/jolly/vendor/qrcode.js', defer)
+  body(class=isset($page) ? 'page-' . $page : '')
+    a.sr-only(href='#main') Skip to the game
+    block content
+    block scripts
+extends master
+
+block title
+  | Holly Jolly Game Day · Play
+
+block content
+  main#main.page.page-play(tabindex='-1')
+    .loading(role='status')
+      .loading-ornament(aria-hidden='true') 🎄
+      p Warming up the cocoa…
+  noscript
+    p.empty Holly Jolly Game Day needs JavaScript to play.
+
+block scripts
+  script(type='module', src=$home . 'public/js/jolly/play.js?v=' . @filemtime(PUBLIC_PATH . 'js/jolly/play.js'))
+extends master
+
+block title
+  | Results · Holly Jolly Game Day
+
+block content
+  main#main.page.page-results(tabindex='-1')
+    .loading(role='status')
+      .loading-ornament(aria-hidden='true') 🎄
+      p Warming up the cocoa…
+  noscript
+    p.empty Holly Jolly Game Day needs JavaScript to play.
+
+block scripts
+  script(type='module', src=$home . 'public/js/jolly/results.js?v=' . @filemtime(PUBLIC_PATH . 'js/jolly/results.js'))
+extends master
+
+block title
+  | Main stage · Holly Jolly Game Day
+
+block content
+  main#main.page.page-stage(tabindex='-1')
+    .loading(role='status')
+      .loading-ornament(aria-hidden='true') 🎄
+      p Warming up the cocoa…
+  noscript
+    p.empty Holly Jolly Game Day needs JavaScript to play.
+
+block scripts
+  script(type='module', src=$home . 'public/js/jolly/stage.js?v=' . @filemtime(PUBLIC_PATH . 'js/jolly/stage.js'))

@@ -1,0 +1,2 @@
+- [Build in Caligrafy, no mock-ups](build-in-caligrafy-no-mockups.md) — "show me the experience" = real local Caligrafy app, never a standalone prototype
+- [PricePilot project](pricepilot-project.md) — scope, keys (Serper), shipped to pricepilot.caligrafy.com, known limits

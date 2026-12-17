@@ -1,0 +1,794 @@
+=== application/views/default/master/site.pug
+     1	doctype html
+     2	//- The master of Caligrafy's own pages (sign-in, admin, the welcome page, the Tasks example): a light top bar, then the
+     3	//- page's blocks built from public/css/layout.css (no cards). Pages built on layoutblocks.pug keep working as before.
+     4	//- Blocks: title, brand (the name in the top bar), nav_links (the links on the right of the top bar), content, footer, additional_css, additional_scripts
+     5	html(lang="en")
+     6	  - $home = session('home');
+     7	  - $analytics_id = strtolower(APP_ENV) == 'production'? GOOGLE_ANALYTICS_ID : '';
+     8	  head
+     9	    meta(charset="UTF-8")
+    10	    meta(name="viewport", content="width=device-width, initial-scale=1, viewport-fit=cover")
+    11	    meta(name='apple-mobile-web-app-capable', content='yes')
+    12	    meta(name='theme-color', content='#fbfbfd')
+    13	    title
+    14	      block title
+    15	        | GetGo
+    16	    link(rel='manifest', href="{$home}public/manifest.webmanifest")
+    17	    //- the social card of every page (metadata() in application/config/config.php)
+    18	    include ../modules/metadata
+    19	    link(rel='shortcut icon', href=scripts('favicon') . '?v=' . @filemtime(PUBLIC_PATH . 'images/' . getenv('FAVICON')), type='image/x-icon')
+    20	    include ../modules/touchicons
+    21	    link(rel="stylesheet", href=scripts('bootstrap_css'))
+    22	    link(rel="stylesheet", href="{$home}public/css/theme.css")
+    23	    link(rel="stylesheet", href=$home . 'public/css/tokens.css?v=' . @filemtime(PUBLIC_PATH . 'css/tokens.css'))
+    24	    link(rel="stylesheet", href=$home . 'public/css/layout.css?v=' . @filemtime(PUBLIC_PATH . 'css/layout.css'))
+    25	    //- Caligrafy's look: white canvas, black primary actions, Inter, no shadows (a design style restyles it)
+    26	    link(rel="stylesheet", href=$home . 'public/css/look.css?v=' . @filemtime(PUBLIC_PATH . 'css/look.css'))
+    27	    //- GetGo's own components (balance, plan, journey, hold to send, radar...)
+    28	    link(rel="stylesheet", href=$home . 'public/css/getgo.css?v=' . @filemtime(PUBLIC_PATH . 'css/getgo.css'))
+    29	    block additional_css
+    30	    //- DESIGN_STYLE in .env: the stylesheet of the selected design style (public/css/designs/<name>.css), loaded last
+    31	    - $design_css = design_stylesheet();
+    32	    if $design_css
+    33	      link(rel="stylesheet", href=$design_css)
+    34	    if $analytics_id
+    35	      script(async src="https://www.googletagmanager.com/gtag/js?id={$analytics_id}")
+    36	      script.
+    37	        window.dataLayer = window.dataLayer || [];
+    38	        function gtag(){dataLayer.push(arguments);}
+    39	        gtag('js', new Date());
+    40	        gtag('config', '#{$analytics_id}');
+    41	
+    42	  body.cq-site.gg-site
+    43	    //- GetGo moves simulated money only: every page says so
+    44	    .gg-sim(role="note")
+    45	      strong Simulation
+    46	      span No real money moves. Built to show how GetGo would work.
+    47	    - $signedIn = (isset($authorized) && $authorized) || authorized()
+    48	    - $me = $signedIn ? user() : null
+    49	    - $isAdmin = $me && (int) $me->permissions >= 1
+    50	    nav.cq-nav#cq-nav(aria-label="Main")
+    51	      a.cq-nav-brand(href="{$home}")
+    52	        img.cq-nav-mark(src=$home . 'public/images/resources/getgo-mark.svg?v=' . @filemtime(PUBLIC_PATH . 'images/resources/getgo-mark.svg'), alt="", width="30", height="30")
+    53	        block brand
+    54	          span.semibold GetGo
+    55	      button.cq-nav-toggle(type="button", aria-expanded="false", aria-controls="cq-nav-links") Menu
+    56	      .cq-nav-links#cq-nav-links
+    57	        block nav_links
+    58	          //- the session decides, not only what the page's controller passed
+    59	          if $signedIn
+    60	            a.cq-nav-link(href="{$home}", data-nav="/") Home
+    61	            a.cq-nav-link(href="{$home}send", data-nav="/send") Get my money
+    62	            a.cq-nav-link(href="{$home}cash", data-nav="/cash") Cash near me
+    63	            a.cq-nav-link(href="{$home}transfers", data-nav="/transfers") Activity
+    64	            a.cq-nav-link(href="{$home}accounts", data-nav="/accounts") Accounts
+    65	            a.cq-nav-link(href="{$home}profile", data-nav="/profile") Profile
+    66	            if $isAdmin
+    67	              a.cq-nav-link(href="{$home}admin", data-nav="/admin") Admin
+    68	            a.cq-nav-link(href="{$home}logout") Sign out
+    69	          else
+    70	            a.cq-nav-link(href="{$home}how", data-nav="/how") How it works
+    71	            a.cq-nav-link(href="{$home}cash", data-nav="/cash") Cash near me
+    72	            a.cq-nav-link(href="{$home}login", data-nav="/login") Sign in
+    73	            //- no sign-up (Route::auth with register => false): no link to it (2.19.6)
+    74	            - $canSignUp = isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()
+    75	            if $canSignUp
+    76	              a.cq-nav-link(href="{$home}register", data-nav="/register") Create account
+    77	    if $metadata
+    78	      include ../modules/metadata_body
+    79	
+    80	    block content
+    81	
+    82	    block footer
+    83	      footer.cq-footer
+    84	        p
+    85	          | GetGo is a simulation: no real money moves, and it is not a licensed financial service.
+    86	          a(href="{$home}how") How GetGo works
+    87	          a(href="{$home}atm") ATM screen
+    88	        p Copyright &copy; #{copyright()}
+    89	    //- the toast every page can use (public/js/getgo/ui.js)
+    90	    #gg-toast.gg-toast(role="status", aria-live="polite")
+    91	
+    92	    script.
+    93	      // the footer waits just below the screen: the page is one screen plus the footer's height (layout.css)
+    94	      (function () {
+    95	        var footer = document.querySelector('body.cq-site > .cq-footer');
+    96	        if (!footer) return;
+    97	        function size() { document.body.style.setProperty('--cq-footer-h', footer.offsetHeight + 'px'); }
+    98	        size();
+    99	        window.addEventListener('resize', size);
+   100	      })();
+   101	    script.
+   102	      // the current page's link in the top bar
+   103	      (function () {
+   104	        var path = location.pathname.replace(/\/+$/, '') || '/';
+   105	        var best = null;
+   106	        document.querySelectorAll('.cq-nav-link[data-nav]').forEach(function (a) {
+   107	          var p = a.getAttribute('data-nav');
+   108	          if ((p === '/' && path === '/') || (p !== '/' && (path === p || path.indexOf(p + '/') === 0))) best = a;
+   109	        });
+   110	        if (best) { best.classList.add('is-active'); best.setAttribute('aria-current', 'page'); }
+   111	      })();
+   112	      // phones: the links of the top bar open under it
+   113	      (function () {
+   114	        var nav = document.getElementById('cq-nav'), toggle = nav && nav.querySelector('.cq-nav-toggle');
+   115	        if (!toggle) return;
+   116	        toggle.addEventListener('click', function () {
+   117	          var open = nav.classList.toggle('is-open');
+   118	          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+   119	        });
+   120	      })();
+   121	      // account pages: the side menu marks the section on screen
+   122	      (function () {
+   123	        var links = document.querySelectorAll('.cq-account-nav a[href^="#"]');
+   124	        if (!links.length || !('IntersectionObserver' in window)) return;
+   125	        var byId = {};
+   126	        links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+   127	        var observer = new IntersectionObserver(function (entries) {
+   128	          entries.forEach(function (entry) {
+   129	            if (!entry.isIntersecting) return;
+   130	            links.forEach(function (a) { a.classList.remove('is-active'); });
+   131	            if (byId[entry.target.id]) byId[entry.target.id].classList.add('is-active');
+   132	          });
+   133	        }, { rootMargin: '-30% 0px -60% 0px' });
+   134	        Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) observer.observe(el); });
+   135	      })();
+   136	    script(src=scripts('bootstrap_script'))
+   137	    include ../modules/standalone
+   138	    include ../modules/serviceworker
+   139	    if $install
+   140	      include ../modules/install
+   141	    block additional_scripts
+=== application/views/Money/accounts.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Accounts · GetGo
+     5	
+     6	block content
+     7	  section.cq-hero.cq-hero--page
+     8	    h1.cq-display Where your money goes
+     9	    p.cq-lead Bank accounts, debit cards and mobile wallets. GetGo keeps only a token and the last 4 digits, never the full number.
+    10	
+    11	  .cq-split
+    12	    section.cq-split-main
+    13	      .gg-section-head
+    14	        h2 Connected
+    15	        span#count.gg-muted.gg-small
+    16	      ul#list.cq-rows
+    17	      p#empty.cq-empty-state(hidden) Nothing connected yet: add your first one. Cash in hand needs none.
+    18	      p#list-error.cq-field-error(role='alert')
+    19	    aside.cq-split-detail
+    20	      h2.cq-heading Connect one
+    21	      form#add(method='POST', novalidate)
+    22	        .gg-kind(role='radiogroup', aria-label='Kind')
+    23	          button.gg-chip.is-selected(type='button', role='radio', aria-checked='true', data-kind='wallet') Wallet
+    24	          button.gg-chip(type='button', role='radio', aria-checked='false', data-kind='bank') Bank
+    25	          button.gg-chip(type='button', role='radio', aria-checked='false', data-kind='card') Card
+    26	        .cq-field
+    27	          label(for='country') Country
+    28	          select#country.form-select(name='country')
+    29	            option(value='LB') Lebanon
+    30	            option(value='US') United States
+    31	        .cq-field
+    32	          label#number-label(for='number') Phone number of the wallet
+    33	          input#number.form-control(type='text', name='number', inputmode='tel', autocomplete='off', maxlength='40', placeholder='+961 70 123 456')
+    34	          p.cq-field-error(data-for='number', role='alert')
+    35	          p#number-help.gg-muted.gg-small
+    36	        .cq-field
+    37	          label(for='label') A name you'll recognize
+    38	          input#label.form-control(type='text', name='label', maxlength='80', placeholder='My wallet', autocomplete='off')
+    39	          p.cq-field-error(data-for='label', role='alert')
+    40	        .cq-field
+    41	          label(for='institution') Bank, issuer or wallet provider
+    42	          input#institution.form-control(type='text', name='institution', maxlength='80', autocomplete='off')
+    43	          p.cq-field-error(data-for='institution', role='alert')
+    44	        .cq-field#currency-field
+    45	          label(for='currency') Currency
+    46	          select#currency.form-select(name='currency')
+    47	            option(value='USD') US dollars
+    48	            option(value='LBP') Lebanese pounds
+    49	        .cq-field#fresh-field(hidden)
+    50	          label.gg-inline
+    51	            input#fresh_usd.form-check-input(type='checkbox', name='fresh_usd', value='1')
+    52	            span This account takes "fresh USD"
+    53	        button#add-button.btn.btn-primary.cq-btn-block(type='submit') Connect
+    54	        p#add-error.cq-field-error(role='alert')
+    55	      p.gg-muted.gg-small.gg-gap Simulated: nothing is sent to a bank. A test card that works: 4111 1111 1111 1111. A US account ending in 0 is at a bank without instant payments.
+    56	
+    57	block additional_scripts
+    58	  script(type='module', src=$home . 'public/js/getgo/accounts.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/accounts.js'))
+=== application/views/Money/home.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | GetGo · Your money, when you need it
+     5	
+     6	block content
+     7	  if $authorized
+     8	    section.gg-home
+     9	      .gg-home-inner
+    10	        p#hello.gg-hello Hello
+    11	        p.gg-balance-label Available to move
+    12	          span.gg-sim-tag Simulated
+    13	        p#balance.gg-balance.gg-money(aria-live='polite') …
+    14	        p.gg-balance-sub
+    15	          span On its way #[b#on-the-way …]
+    16	          span Received #[b#received …]
+    17	          span Fees saved #[b#saved …]
+    18	        .gg-goals
+    19	          a.gg-goal.is-dark(href=$home . 'send?goal=account')
+    20	            span.gg-goal-icon
+    21	              != '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/></svg>'
+    22	            p.gg-goal-title Into my account
+    23	            p.gg-goal-hint Bank, card or wallet, the fastest way
+    24	          a.gg-goal(href=$home . 'send?goal=cash')
+    25	            span.gg-goal-icon
+    26	              != '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>'
+    27	            p.gg-goal-title Cash in my hand
+    28	            p.gg-goal-hint An ATM or agent with cash right now
+    29	        p#error.cq-field-error(role='alert')
+    30	
+    31	    section.cq-band.cq-band--tight
+    32	      .cq-inner
+    33	        #pending-wrap(hidden)
+    34	          .gg-section-head
+    35	            h2 On its way
+    36	          ul#pending.cq-rows
+    37	        .gg-section-head.gg-gap
+    38	          h2 Recent activity
+    39	          a(href=$home . 'transfers') See all
+    40	        ul#recent.cq-rows
+    41	        p#empty.cq-empty-state(hidden) No activity yet: tap Into my account or Cash in my hand to move your first money.
+    42	
+    43	    section.cq-band.cq-band--surface.cq-band--tight
+    44	      .cq-inner
+    45	        .gg-section-head
+    46	          h2 Your money at a glance
+    47	        ul.cq-stats
+    48	          li.cq-stat
+    49	            p#stat-delivered.cq-stat-value.gg-money …
+    50	            p.cq-stat-label Delivered to you
+    51	          li.cq-stat
+    52	            p#stat-arrivals.cq-stat-value.gg-money …
+    53	            p.cq-stat-label Arrivals
+    54	          li.cq-stat
+    55	            p#stat-fees.cq-stat-value.gg-money …
+    56	            p.cq-stat-label Fees paid
+    57	          li.cq-stat
+    58	            p#stat-left.cq-stat-value.gg-money …
+    59	            p.cq-stat-label Left to move today
+    60	
+    61	    section.cq-band
+    62	      .cq-inner
+    63	        .gg-level#level
+    64	          .gg-level-top
+    65	            h3#level-title Trust level
+    66	            a.gg-small(href=$home . 'profile#trust') Raise it
+    67	          .gg-steps
+    68	            span#step-1
+    69	            span#step-2
+    70	            span#step-3
+    71	          p#level-text.gg-muted.gg-small
+    72	        .gg-section-head.gg-gap
+    73	          h2 Badges
+    74	          span#badge-count.gg-muted.gg-small
+    75	        ul#badges.gg-badges
+    76	        .gg-section-head.gg-gap
+    77	          h2 Where your money goes
+    78	          a(href=$home . 'accounts') Manage
+    79	        ul#destinations.cq-rows
+    80	        p#no-destinations.cq-empty-state(hidden) No account, card or wallet yet. #[a(href=$home . 'accounts') Connect one]: it takes a minute. Cash in hand needs none.
+    81	
+    82	  else
+    83	    section.gg-hero
+    84	      .gg-hero-inner
+    85	        div
+    86	          span.gg-sim-tag A simulation of instant money
+    87	          h1.gg-gap Your money. #[em When you need it.]
+    88	          p.cq-lead GetGo finds the fastest, fairest way to your money: into your account, or cash in your hand. Even where banks make it hard, like in Lebanon. You never need to know how the money moves.
+    89	          .cq-cta
+    90	            a.btn.btn-primary(href=$home . 'register') Create my account
+    91	            a.btn.btn-secondary(href=$home . 'how') How it works
+    92	          p.gg-muted.gg-small.gg-gap Every account starts with a simulated balance to try it. No real money moves.
+    93	        .gg-phone(aria-hidden='true')
+    94	          .gg-phone-screen
+    95	            p.gg-balance-label Available to move
+    96	            p.gg-balance.gg-money &#36;1,500.00
+    97	            .gg-goals
+    98	              .gg-goal.is-dark
+    99	                p.gg-goal-title Into my account
+   100	              .gg-goal
+   101	                p.gg-goal-title Cash in my hand
+   102	            .gg-plan
+   103	              p.gg-plan-kicker We found the fastest way to get your money.
+   104	              p.gg-plan-get You'll receive
+   105	              p.gg-plan-net.gg-money &#36;498.50
+   106	              p.gg-plan-eta Arriving in seconds
+   107	
+   108	    section.cq-band.cq-band--surface
+   109	      .cq-inner
+   110	        h2.cq-heading The complexity belongs to the technology.
+   111	        p.cq-lead The simplicity belongs to you.
+   112	        .cq-tiles.cq-tiles--spaced
+   113	          a.cq-tile(href=$home . 'how')
+   114	            h3 Into your account
+   115	            p Instant bank transfers, wallets and cards, compared for you in a second. GetGo never promises "instant" unless the network guarantees it.
+   116	            span.cq-tile-link How it chooses
+   117	          a.cq-tile(href=$home . 'cash')
+   118	            h3 Cash in your hand
+   119	            p No bank needed: a cardless code for a partner ATM, or a pickup at an agent, where cash is available right now.
+   120	            span.cq-tile-link See cash near me
+   121	          a.cq-tile(href=$home . 'how#never-stuck')
+   122	            h3 Never stuck
+   123	            p If a way fails, GetGo retries, then finds another way for the same fee or less. Your money is never left in limbo.
+   124	            span.cq-tile-link What happens when it fails
+   125	
+   126	    section.cq-band
+   127	      .cq-inner.cq-inner--narrow
+   128	        h2.cq-heading Built for places where banking is hard
+   129	        p.cq-lead In Lebanon, banks limit withdrawals and transfers fail. GetGo looks at every way: mobile wallets, agents that hand out US dollars, partner ATMs with cash right now, and fresh-dollar accounts, and it tells you why it picked one.
+   130	        ul.cq-rows
+   131	          li.cq-row
+   132	            .cq-row-main
+   133	              p.cq-row-title Start from what you need
+   134	              p.cq-row-meta "Cash in my hand within the hour" or "into my account by Friday", never "which network".
+   135	          li.cq-row
+   136	            .cq-row-main
+   137	              p.cq-row-title See the trade-off before you confirm
+   138	              p.cq-row-meta What you will receive, when, the fee, and the cheaper or faster way if there is one.
+   139	          li.cq-row
+   140	            .cq-row-main
+   141	              p.cq-row-title Hold to send
+   142	              p.cq-row-meta A press and hold, never a stray tap. The same request never sends twice.
+   143	          li.cq-row
+   144	            .cq-row-main
+   145	              p.cq-row-title On every device
+   146	              p.cq-row-meta Your phone (add it to your home screen), your computer, an ATM screen, and AI agents through its API.
+   147	        .cq-cta.gg-gap
+   148	          a.btn.btn-primary(href=$home . 'register') Create my account
+   149	          a.btn.btn-secondary(href=$home . 'login') Sign in
+   150	
+   151	block additional_scripts
+   152	  if $authorized
+   153	    script(type='module', src=$home . 'public/js/getgo/home.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/home.js'))
+=== application/views/Money/how.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | How GetGo works
+     5	
+     6	block content
+     7	  section.cq-hero.cq-hero--page
+     8	    h1.cq-display How GetGo works
+     9	    p.cq-lead You say what you need. GetGo does the hard part: it compares every way money can move, picks the best one for you, and tells you why.
+    10	
+    11	  section.cq-band.cq-band--tight
+    12	    .cq-inner.cq-inner--narrow
+    13	      h2.cq-heading Four promises
+    14	      ul.cq-rows
+    15	        li.cq-row
+    16	          .cq-row-main
+    17	            p.cq-row-title You see what you'll receive before you confirm
+    18	            p.cq-row-meta The fee comes out of the amount you take, and the amount that arrives is shown first, in big numbers.
+    19	        li.cq-row
+    20	          .cq-row-main
+    21	            p.cq-row-title "Instant" only when it is guaranteed
+    22	            p.cq-row-meta Only networks that commit to instant delivery say "in seconds". The others say "about a minute" or a time.
+    23	        li.cq-row
+    24	          .cq-row-main
+    25	            p.cq-row-title Your numbers are never stored
+    26	            p.cq-row-meta An account or card number becomes a token at once. GetGo keeps only its last 4 digits.
+    27	        li.cq-row#never-stuck
+    28	          .cq-row-main
+    29	            p.cq-row-title Never stuck
+    30	            p.cq-row-meta If a network fails, GetGo tries again, then switches to the next best way for the same fee or less. If nothing works, the money is back in your balance at once.
+    31	
+    32	  section.cq-band.cq-band--surface.cq-band--tight
+    33	    .cq-inner.cq-inner--narrow
+    34	      h2.cq-heading How the engine chooses
+    35	      ol.gg-timeline
+    36	        li
+    37	          p Finds every way: the payment networks of your country, times your destinations, or the ATMs and agents near you.
+    38	        li
+    39	          p Keeps the ones that fit: your limits and balance, the destination's features, opening hours, bank cut-offs, weekends, and the cash each machine holds right now.
+    40	        li
+    41	          p Prices and times each one: the fee, what arrives, when, including the walk and the queue for cash.
+    42	        li
+    43	          p Weighs reliability: the network's rate, mixed with what really happened in the last 30 days.
+    44	        li
+    45	          p Ranks them for what you asked: now (fastest), today (cheapest that arrives today) or no rush (cheapest), and explains the trade-off.
+    46	        li.is-completed
+    47	          p Splits when one way cannot carry it all, and suggests "part now, the rest later" when that saves you money.
+    48	
+    49	  section.cq-band.cq-band--tight
+    50	    .cq-inner
+    51	      h2.cq-heading Every way GetGo can move money
+    52	      p.cq-lead Simulated networks with realistic speeds, fees and failure rates. Real providers plug in behind the same layer.
+    53	      each $country, $code in array('LB' => 'Lebanon', 'US' => 'United States')
+    54	        h3.gg-gap= $country
+    55	        .gg-scroll
+    56	          table.gg-table
+    57	            thead
+    58	              tr
+    59	                th Way
+    60	                th Speed
+    61	                th Fee
+    62	                th.num Up to
+    63	                th Reliability
+    64	            tbody
+    65	              each $r in $rails
+    66	                if $r['country'] === $code
+    67	                  - $speed = $r['speed_minutes'] === 0 ? ($r['instant_guaranteed'] ? 'Seconds, guaranteed' : 'Seconds') : ($r['speed_minutes'] < 60 ? 'About ' . $r['speed_minutes'] . ' min' : ($r['speed_minutes'] < 1440 ? 'Same day' : round($r['speed_minutes'] / 1440) . ' business day(s)'))
+    68	                  - $fee = trim(($r['fee_fixed'] > 0 ? '&#36;' . number_format($r['fee_fixed'], 2) : '') . ($r['fee_pct'] > 0 ? ($r['fee_fixed'] > 0 ? ' + ' : '') . rtrim(rtrim(number_format($r['fee_pct'], 2), '0'), '.') . '%' : ''))
+    69	                  - $fee = $fee === '' ? 'Free' : $fee
+    70	                  - $max = '&#36;' . number_format($r['max_amount'], 0)
+    71	                  - $rel = round($r['learned_reliability'] * 100) . '%'
+    72	                  tr
+    73	                    td
+    74	                      strong= $r['name']
+    75	                      br
+    76	                      span.gg-muted.gg-small= $r['explainer']
+    77	                    td= $speed
+    78	                    td!= $fee
+    79	                    td.num!= $max
+    80	                    td= $rel
+    81	
+    82	  section.cq-band.cq-band--surface.cq-band--tight
+    83	    .cq-inner.cq-inner--narrow
+    84	      h2.cq-heading What this is, and what it is not
+    85	      p GetGo is a working simulation. Every balance, network and payout is simulated: no real money moves, no bank is contacted, and it is not a licensed financial service. A real launch needs licensed partners, certified identity and fraud providers, and the know-your-customer, anti-money-laundering and consumer-protection rules of each country.
+    86	      .cq-cta.gg-gap
+    87	        a.btn.btn-primary(href=$home . 'register') Try it
+    88	        a.btn.btn-secondary(href=$home . 'cash') See cash near me
+=== application/views/Money/missing.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Not found · GetGo
+     5	
+     6	block content
+     7	  section.cq-hero
+     8	    h1.cq-display We can't find that transfer.
+     9	    p.cq-lead It may belong to another account, or the address is not complete.
+    10	    .cq-cta
+    11	      a.btn.btn-primary(href=$home . 'transfers') See my activity
+    12	      a.btn.btn-secondary(href=$home) Home
+=== application/views/Money/profile.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Profile · GetGo
+     5	
+     6	block content
+     7	  section.cq-hero.cq-hero--page
+     8	    h1.cq-display Profile and security
+     9	    p.cq-lead= 'Signed in as ' . $user['username'] . '.'
+    10	
+    11	  .cq-account
+    12	    nav.cq-account-nav(aria-label='Profile sections')
+    13	      a(href='#details') Details
+    14	      a(href='#trust') Trust and limits
+    15	      a(href='#badges-section') Badges
+    16	      a(href='#alerts') Alerts
+    17	      a(href='#agents') AI agents
+    18	      a(href='#security') Security
+    19	    .cq-account-main
+    20	      section#details
+    21	        h2.cq-heading Details
+    22	        form#profile(method='POST', novalidate)
+    23	          .cq-form-grid.cq-form-grid--2
+    24	            .cq-field
+    25	              label(for='display_name') Name to greet you with
+    26	              input#display_name.form-control(type='text', name='display_name', maxlength='80', autocomplete='given-name')
+    27	              p.cq-field-error(data-for='display_name', role='alert')
+    28	            .cq-field
+    29	              label(for='phone') Phone
+    30	              input#phone.form-control(type='tel', name='phone', maxlength='24', autocomplete='tel')
+    31	              p.cq-field-error(data-for='phone', role='alert')
+    32	            .cq-field
+    33	              label(for='country') Where you get your money
+    34	              select#country.form-select(name='country')
+    35	                option(value='LB') Lebanon
+    36	                option(value='US') United States
+    37	            .cq-field
+    38	              label(for='home_area') Your neighborhood (for cash)
+    39	              select#home_area.form-select(name='home_area')
+    40	                option(value='Hamra') Hamra
+    41	                option(value='Achrafieh') Achrafieh
+    42	                option(value='Verdun') Verdun
+    43	                option(value='Mar Mikhael') Mar Mikhael
+    44	                option(value='Downtown') Downtown
+    45	                option(value='Jounieh') Jounieh
+    46	          button#save.btn.btn-primary(type='submit') Save
+    47	          p#profile-error.cq-field-error(role='alert')
+    48	
+    49	      section#trust.gg-gap
+    50	        h2.cq-heading Trust and limits
+    51	        p.cq-lead Each level you reach lets you move more. Verifying protects you too: only you can receive your money.
+    52	        .gg-level
+    53	          .gg-level-top
+    54	            h3#level-title Level
+    55	            span#level-limits.gg-muted.gg-small
+    56	          .gg-steps
+    57	            span#step-1
+    58	            span#step-2
+    59	            span#step-3
+    60	          ul#ladder.gg-ladder
+    61	        form#identity.gg-gap(method='POST', novalidate)
+    62	          h3 Confirm who you are
+    63	          p.gg-muted.gg-small A simulated identity check. GetGo keeps your name only: never your date of birth or ID number. A real service uses a certified identity provider here.
+    64	          .cq-form-grid.cq-form-grid--2
+    65	            .cq-field
+    66	              label(for='full_name') Full legal name
+    67	              input#full_name.form-control(type='text', name='full_name', maxlength='120', autocomplete='name')
+    68	              p.cq-field-error(data-for='full_name', role='alert')
+    69	            .cq-field
+    70	              label(for='birth_date') Date of birth
+    71	              input#birth_date.form-control(type='date', name='birth_date')
+    72	              p.cq-field-error(data-for='birth_date', role='alert')
+    73	            .cq-field
+    74	              label(for='id_last4') Last 4 characters of your ID or passport
+    75	              input#id_last4.form-control(type='text', name='id_last4', maxlength='4', autocomplete='off')
+    76	              p.cq-field-error(data-for='id_last4', role='alert')
+    77	            .cq-field
+    78	              label.gg-inline
+    79	                input#consent.form-check-input(type='checkbox', name='consent', value='1')
+    80	                span I agree to this (simulated) check
+    81	              p.cq-field-error(data-for='consent', role='alert')
+    82	          button#verify.btn.btn-primary(type='submit') Confirm my identity
+    83	          p#identity-error.cq-field-error(role='alert')
+    84	        p#identity-done.cq-alert(hidden) Identity confirmed (simulated). You are at the highest level.
+    85	
+    86	      section#badges-section.gg-gap
+    87	        h2.cq-heading Badges
+    88	        p.cq-lead Earned by smart, safe choices: never by sending more.
+    89	        ul#badges.gg-badges
+    90	
+    91	      section#alerts.gg-gap
+    92	        h2.cq-heading Alerts
+    93	        p.cq-lead "Your money has arrived", "Your cash is ready", "We found another way": on this phone or computer, even when GetGo is closed.
+    94	        .cq-buttons
+    95	          button#alerts-on.btn.btn-primary(type='button') Turn on alerts
+    96	          button#alerts-test.btn.btn-secondary(type='button', hidden) Send me a test
+    97	        p#alerts-status.gg-muted.gg-small.gg-gap
+    98	
+    99	      section#agents.gg-gap
+   100	        h2.cq-heading AI agents
+   101	        p.cq-lead Let an assistant such as Claude plan and send money for you, with the same limits and checks. Create a token, then paste the line it gives into your terminal.
+   102	        form#token-form(method='POST', novalidate)
+   103	          .cq-form-grid
+   104	            .cq-field
+   105	              label(for='token-name') What it is for
+   106	              input#token-name.form-control(type='text', name='name', maxlength='100', placeholder='Claude')
+   107	              p.cq-field-error(data-for='name', role='alert')
+   108	            .cq-field
+   109	              label.cq-hidden-label(for='token-create') &nbsp;
+   110	              button#token-create.btn.btn-primary.cq-btn-block(type='submit') Create a token
+   111	          p#token-error.cq-field-error(role='alert')
+   112	        #token-box(hidden)
+   113	          p.cq-alert Shown once: copy it now. It expires in 90 days.
+   114	          pre#token-line.cq-pre.gg-token
+   115	
+   116	      section#security.gg-gap
+   117	        h2.cq-heading Security
+   118	        ul.cq-rows
+   119	          li.cq-row
+   120	            .cq-row-main
+   121	              p.cq-row-title Hold to send
+   122	              p.cq-row-meta Money only leaves after a press and hold, and a repeated request never sends twice.
+   123	          li.cq-row
+   124	            .cq-row-main
+   125	              p.cq-row-title No full numbers kept
+   126	              p.cq-row-meta Accounts and cards are tokens with their last 4 digits. Cash codes expire, and 3 wrong PINs lock them.
+   127	          li.cq-row
+   128	            .cq-row-main
+   129	              p.cq-row-title Unusual transfers are checked
+   130	              p.cq-row-meta Large amounts, many transfers in an hour, or a brand-new destination wait for a person.
+   131	        .cq-buttons.gg-gap
+   132	          a.btn.btn-secondary(href=$home . 'logout') Sign out
+   133	
+   134	block additional_scripts
+   135	  script(src=$home . 'public/js/notify.js?v=' . @filemtime(PUBLIC_PATH . 'js/notify.js'))
+   136	  script(type='module', src=$home . 'public/js/getgo/profile.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/profile.js'))
+=== application/views/Money/send.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Get my money · GetGo
+     5	
+     6	block content
+     7	  section.cq-hero.cq-hero--page
+     8	    h1.cq-display Get my money
+     9	    p.cq-lead Say what you need. GetGo finds the fastest, fairest way and shows you exactly what you'll receive.
+    10	
+    11	  section.cq-band.cq-band--tight
+    12	    .gg-flow
+    13	      form#send-form(method='POST', novalidate)
+    14	        .gg-step
+    15	          p.gg-step-label #[b 1] What do you need?
+    16	          .gg-goals(role='radiogroup', aria-label='What do you need?')
+    17	            button#goal-account.gg-goal(type='button', role='radio', aria-checked='false', data-goal='account')
+    18	              span.gg-goal-icon
+    19	                != '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/></svg>'
+    20	              span.gg-goal-title Into my account
+    21	              span.gg-goal-hint Bank, card or wallet
+    22	            button#goal-cash.gg-goal(type='button', role='radio', aria-checked='false', data-goal='cash')
+    23	              span.gg-goal-icon
+    24	                != '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>'
+    25	              span.gg-goal-title Cash in my hand
+    26	              span.gg-goal-hint An ATM or an agent nearby
+    27	
+    28	        .gg-step
+    29	          p.gg-step-label #[b 2] How much?
+    30	          label.cq-hidden-label(for='amount') Amount in US dollars
+    31	          .gg-amount-field
+    32	            span(aria-hidden='true') &#36;
+    33	            input#amount(type='text', name='amount', inputmode='decimal', autocomplete='off', placeholder='0', value=$amount)
+    34	          p.cq-field-error(data-for='amount', role='alert')
+    35	          .gg-chips#amount-chips
+    36	          p#available.gg-muted.gg-small.gg-gap
+    37	
+    38	        .gg-step
+    39	          p.gg-step-label #[b 3] How soon?
+    40	          .cq-segments#urgency(role='radiogroup', aria-label='How soon?')
+    41	            button.active(type='button', role='radio', aria-checked='true', data-urgency='now') Now
+    42	            button(type='button', role='radio', aria-checked='false', data-urgency='today') Today
+    43	            button(type='button', role='radio', aria-checked='false', data-urgency='later') No rush
+    44	
+    45	        .gg-step#where-account
+    46	          p.gg-step-label #[b 4] Where to?
+    47	          .gg-chips#destinations
+    48	          p.cq-field-error(data-for='destination_id', role='alert')
+    49	          p.gg-small.gg-gap
+    50	            a(href=$home . 'accounts') Connect an account, card or wallet
+    51	
+    52	        .gg-step#where-cash(hidden)
+    53	          p.gg-step-label #[b 4] Near where?
+    54	          .gg-inline
+    55	            label.cq-hidden-label(for='area') Neighborhood
+    56	            select#area.form-select(name='area')
+    57	              option(value='Hamra') Hamra
+    58	              option(value='Achrafieh') Achrafieh
+    59	              option(value='Verdun') Verdun
+    60	              option(value='Mar Mikhael') Mar Mikhael
+    61	              option(value='Downtown') Downtown
+    62	              option(value='Jounieh') Jounieh
+    63	            button#locate.btn.btn-secondary(type='button') Use my location
+    64	          p#located.gg-muted.gg-small
+    65	          p.gg-step-label.gg-gap Receive it in
+    66	          .gg-chips#currency(role='radiogroup', aria-label='Currency')
+    67	            button.gg-chip.is-selected(type='button', role='radio', aria-checked='true', data-currency='USD') US dollars
+    68	            button.gg-chip(type='button', role='radio', aria-checked='false', data-currency='LBP') Lebanese pounds
+    69	          .cq-field.gg-gap
+    70	            label.gg-inline
+    71	              input#for-someone.form-check-input(type='checkbox')
+    72	              span Someone I trust picks it up
+    73	          #someone(hidden)
+    74	            .cq-form-grid.cq-form-grid--2
+    75	              .cq-field
+    76	                label(for='recipient_name') Their name, as on their ID
+    77	                input#recipient_name.form-control(type='text', name='recipient_name', maxlength='120', autocomplete='off')
+    78	                p.cq-field-error(data-for='recipient_name', role='alert')
+    79	              .cq-field
+    80	                label(for='recipient_phone') Their phone, for the code
+    81	                input#recipient_phone.form-control(type='tel', name='recipient_phone', maxlength='24', autocomplete='off')
+    82	                p.cq-field-error(data-for='recipient_phone', role='alert')
+    83	
+    84	        button#find.btn.btn-primary.cq-btn-block(type='submit') Find the best way
+    85	        p#error.cq-field-error(role='alert')
+    86	
+    87	      #result.gg-gap(aria-live='polite')
+    88	        ol#thinking.gg-thinking(hidden)
+    89	        #plan
+    90	        #notes
+    91	        #others-wrap(hidden)
+    92	          .gg-section-head.gg-gap
+    93	            h2 Other ways
+    94	            span#others-count.gg-muted.gg-small
+    95	          ul#others.gg-options
+    96	        #confirm(hidden)
+    97	          details#later.gg-gap
+    98	            summary Send it later instead
+    99	            .cq-field.gg-gap
+   100	              label(for='scheduled_for') Leave at (your local time)
+   101	              input#scheduled_for.form-control(type='datetime-local', name='scheduled_for')
+   102	              p.cq-field-error(data-for='scheduled_for', role='alert')
+   103	          button#hold.gg-hold(type='button', aria-describedby='hold-help')
+   104	            span.gg-ring(aria-hidden='true')
+   105	            span#hold-label Hold to send
+   106	          p#hold-help.gg-hold-help Press and hold to confirm. Simulated: no real money moves.
+   107	          p#send-error.cq-field-error(role='alert')
+   108	
+   109	block additional_scripts
+   110	  script#send-boot(type='application/json')
+   111	    != json_encode(array('goal' => $goal, 'to' => $to, 'amount' => $amount), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)
+   112	  script(type='module', src=$home . 'public/js/getgo/send.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/send.js'))
+=== application/views/Money/transfer.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Your transfer · GetGo
+     5	
+     6	block content
+     7	  section.gg-track
+     8	    .gg-track-inner
+     9	      p.gg-muted.gg-small
+    10	        a(href=$home . 'transfers') Activity
+    11	        |  ·
+    12	        span#reference
+    13	        |  ·
+    14	        span.gg-sim-tag Simulated
+    15	      h1#status.gg-status Your money is on its way.
+    16	      p#status-sub.gg-status-sub
+    17	
+    18	      .gg-journey#journey(role='img', aria-label='The journey of your money')
+    19	        != '<svg viewBox="-10 0 620 180" aria-hidden="true"><defs><linearGradient id="gg-grad" x1="0" x2="1"><stop offset="0" stop-color="#5b5bf7"/><stop offset="1" stop-color="#0fb07f"/></linearGradient></defs><path id="gg-path" class="gg-path-bg" d="M50 80 C 160 10, 190 150, 300 80 S 440 10, 550 80"/><path id="gg-path-go" class="gg-path-go" d="M50 80 C 160 10, 190 150, 300 80 S 440 10, 550 80"/><path class="gg-path-dash" d="M50 80 C 160 10, 190 150, 300 80 S 440 10, 550 80"/><g class="gg-node" id="node-0" transform="translate(50 80)"><circle class="gg-node-bg" r="22"/><path class="gg-node-icon" d="M-7 -2 L0 -9 L7 -2 M-5 -2 V8 H5 V-2"/><text y="50" text-anchor="middle">GetGo</text><text class="gg-node-sub" y="70" text-anchor="middle" id="node-0-sub">Your balance</text></g><g class="gg-node" id="node-1" transform="translate(300 80)"><circle class="gg-node-bg" r="22"/><path class="gg-node-icon" d="M-8 0 H8 M2 -6 L8 0 L2 6"/><text y="50" text-anchor="middle" id="node-1-label">Network</text><text class="gg-node-sub" y="70" text-anchor="middle" id="node-1-sub"></text></g><g class="gg-node" id="node-2" transform="translate(550 80)"><circle class="gg-node-bg" r="22"/><path class="gg-node-icon" d="M-7 0 L-2 5 L7 -5"/><text y="50" text-anchor="middle" id="node-2-label">You</text><text class="gg-node-sub" y="70" text-anchor="middle" id="node-2-sub"></text></g><g class="gg-coin" id="coin"><g class="gg-coin-body"><circle r="13"/><text y="4" text-anchor="middle">$</text></g></g></svg>'
+    20	        .gg-journey-foot
+    21	          span#journey-left
+    22	          span#journey-right
+    23	
+    24	      #code-wrap(hidden)
+    25	        .gg-code
+    26	          p#code-label.gg-code-label Your pickup code
+    27	          p#code.gg-code-digits
+    28	          p#pin-wrap.gg-code-pin(hidden)
+    29	            span PIN
+    30	            b#pin
+    31	          p#code-help.gg-code-label
+    32	          .cq-buttons
+    33	            button#share.btn.btn-secondary(type='button') Share the code
+    34	            a#map.btn.btn-secondary(href='#', target='_blank', rel='noopener') Directions
+    35	
+    36	      .cq-buttons.gg-gap#actions
+    37	        button#skip.btn.btn-secondary(type='button', hidden) Skip ahead (simulation)
+    38	        button#cancel.btn.btn-secondary(type='button', hidden) Cancel and give the money back
+    39	        a.btn.btn-primary(href=$home . 'send') Get more money
+    40	      p#error.cq-field-error(role='alert')
+    41	
+    42	  section.cq-band.cq-band--tight
+    43	    .cq-inner.cq-inner--narrow
+    44	      #parts-wrap(hidden)
+    45	        .gg-section-head
+    46	          h2 The other parts of this plan
+    47	        ul#parts.cq-rows
+    48	      .gg-section-head.gg-gap
+    49	        h2 Receipt
+    50	      dl#receipt.gg-receipt
+    51	      p#why.gg-muted.gg-small.gg-gap
+    52	      .gg-section-head.gg-gap
+    53	        h2 Every step
+    54	      ol#timeline.gg-timeline
+    55	      p#notice.gg-muted.gg-small.gg-gap
+    56	
+    57	block additional_scripts
+    58	  script#transfer-boot(type='application/json')
+    59	    != json_encode($transfer, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)
+    60	  script(type='module', src=$home . 'public/js/getgo/transfer.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/transfer.js'))
+=== application/views/Money/transfers.pug
+     1	extends ../default/master/site
+     2	
+     3	block title
+     4	  | Activity · GetGo
+     5	
+     6	block content
+     7	  section.cq-hero.cq-hero--page
+     8	    h1.cq-display Activity
+     9	    p.cq-lead Every movement of your money, with where it stands right now.
+    10	
+    11	  section.cq-band.cq-band--tight
+    12	    .cq-inner.cq-inner--narrow
+    13	      .cq-segments#filters(role='tablist', aria-label='Show')
+    14	        button.active(type='button', role='tab', aria-selected='true', data-status='all') All
+    15	        button(type='button', role='tab', aria-selected='false', data-status='moving') On its way
+    16	        button(type='button', role='tab', aria-selected='false', data-status='arrived') Arrived
+    17	        button(type='button', role='tab', aria-selected='false', data-status='problems') Did not go through
+    18	      ul#list.cq-rows
+    19	      p#empty.cq-empty-state(hidden) Nothing here yet.
+    20	      .cq-buttons.gg-gap
+    21	        button#more.btn.btn-secondary(type='button', hidden) Show more
+    22	      p#error.cq-field-error(role='alert')
+    23	
+    24	block additional_scripts
+    25	  script(type='module', src=$home . 'public/js/getgo/transfers.js?v=' . @filemtime(PUBLIC_PATH . 'js/getgo/transfers.js'))

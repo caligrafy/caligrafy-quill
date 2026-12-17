@@ -1,0 +1,616 @@
+<?php
+
+use Caligrafy\Database;
+use Caligrafy\ServiceError;
+
+/**
+ * The awards ceremony: everyone votes for the People's Choice, then the host reveals the awards one by one (the
+ * winners come from the scores and each player's stats), and finally the standings, sealed until the host opens them.
+ */
+class JollyAwards
+{
+    const ORDER = array('lucky', 'people', 'brainy', 'picasso', 'liar', 'sync', 'champion');
+
+    public static function start(array &$ev)
+    {
+        Jolly::closeRooms($ev);
+        $ev['stage']['game'] = 'awards';
+        $ev['stage']['phase'] = 'vote';
+        $ev['stage']['deadline'] = 0;
+        $ev['stage']['reveal_final'] = false;
+        $lucky = $ev['stage']['data']['lucky'] ?? null;
+        $ev['stage']['data'] = array('awards' => array(), 'revealed' => -1, 'lucky' => $lucky);
+    }
+
+    public static function begin(array &$ev)
+    {
+        self::ceremony($ev);
+    }
+
+    private static function ceremony(array &$ev)
+    {
+        $ev['stage']['data']['awards'] = self::compute($ev);
+        $ev['stage']['data']['revealed'] = -1;
+        $ev['stage']['phase'] = 'ceremony';
+    }
+
+    /** The winners of every award, ties included */
+    public static function compute(array $ev)
+    {
+        $players = array();
+        foreach (Jolly::players($ev['id']) as $p) {
+            $p = Jolly::decodePlayer($p);
+            $players[$p['id']] = $p;
+        }
+        $pick = function ($value, $min = 1) use ($players) {
+            $best = null;
+            $out = array();
+            foreach ($players as $p) {
+                $v = $value($p);
+                if ($v === null || $v < $min) {
+                    continue;
+                }
+                if ($best === null || $v > $best) {
+                    $best = $v;
+                    $out = array($p);
+                } elseif ($v == $best) {
+                    $out[] = $p;
+                }
+            }
+            return array_slice($out, 0, 4);
+        };
+        $short = function (array $list, $why) {
+            return array_map(function ($p) use ($why) {
+                return array('id' => $p['id'], 'name' => $p['name'], 'avatar' => $p['avatar'], 'why' => $why($p));
+            }, $list);
+        };
+        $awards = array();
+        // the top individual score
+        $awards['champion'] = $short($pick(function ($p) { return $p['score']; }), function ($p) { return $p['score'] . ' points'; });
+        // trivia: right answers (the score breaks a tie)
+        $awards['brainy'] = $short($pick(function ($p) { return isset($p['stats']['trivia_correct']) ? $p['stats']['trivia_correct'] * 1000 + $p['score'] : null; }),
+            function ($p) { return ($p['stats']['trivia_correct'] ?? 0) . ' right answers'; });
+        // Pictionary: drawings guessed, the fastest average breaks a tie
+        $awards['picasso'] = $short($pick(function ($p) {
+            $n = $p['stats']['draw_solved'] ?? 0;
+            return $n ? $n * 100000 - (int) (($p['stats']['draw_ms'] ?? 0) / $n / 10) : null;
+        }), function ($p) {
+            $n = $p['stats']['draw_solved'] ?? 0;
+            return $n . ' drawing' . ($n === 1 ? '' : 's') . ' guessed, ' . round(($p['stats']['draw_ms'] ?? 0) / max(1, $n) / 1000, 1) . 's on average';
+        });
+        // Two Truths & a Tinsel: the most people fooled by their lie
+        $awards['liar'] = $short($pick(function ($p) { return isset($p['stats']['truths_fooled']) ? $p['stats']['truths_fooled'] * 1000 + $p['score'] : null; }, 1001),
+            function ($p) { $n = $p['stats']['truths_fooled'] ?? 0; return 'Fooled ' . $n . ' ' . ($n === 1 ? 'person' : 'people'); });
+        // Great Minds: the most players matched
+        $awards['sync'] = $short($pick(function ($p) { return isset($p['stats']['minds_matches']) ? $p['stats']['minds_matches'] * 1000 + $p['score'] : null; }, 1001),
+            function ($p) { $n = $p['stats']['minds_matches'] ?? 0; return 'Matched ' . $n . ' ' . ($n === 1 ? 'answer' : 'answers'); });
+        // the People's Choice: everyone's votes
+        $votes = Database::execute('SELECT val, COUNT(*) AS n FROM jg_inputs WHERE event_id = ? AND rkey = ? GROUP BY val ORDER BY n DESC', array($ev['id'], 'people'));
+        $people = array();
+        $max = $votes ? (int) $votes[0]['n'] : 0;
+        foreach ($votes as $v) {
+            if ((int) $v['n'] === $max && isset($players[(int) $v['val']])) {
+                $people[] = $players[(int) $v['val']];
+            }
+        }
+        $awards['people'] = $short(array_slice($people, 0, 4), function ($p) use ($max) { return $max . ' vote' . ($max === 1 ? '' : 's'); });
+        // the Lucky Elf: the host's pick, or a lucky draw
+        $lucky = $ev['stage']['data']['lucky'] ?? null;
+        if (!$lucky || !isset($players[$lucky])) {
+            $ids = array_keys($players);
+            $lucky = $ids ? $ids[random_int(0, count($ids) - 1)] : null;
+        }
+        $awards['lucky'] = $lucky ? $short(array($players[$lucky]), function ($p) { return 'Picked by the host'; }) : array();
+
+        $out = array();
+        foreach (self::ORDER as $key) {
+            $meta = JollyContent::AWARDS[$key];
+            $out[] = array('key' => $key, 'title' => $meta[0], 'emoji' => $meta[1], 'desc' => $meta[2], 'winners' => $awards[$key]);
+        }
+        return $out;
+    }
+
+    public static function tick(array &$ev, $now)
+    {
+    }
+
+    public static function light($action)
+    {
+        return $action === 'vote';
+    }
+
+    public static function act(array &$ev, array $player, $action, array $in)
+    {
+        if ($action !== 'vote') {
+            throw ServiceError::invalid(array('action' => 'The ceremony knows: vote'));
+        }
+        if ($ev['stage']['phase'] !== 'vote') {
+            throw ServiceError::conflict('The vote is closed');
+        }
+        $for = (int) ($in['player'] ?? 0);
+        if ($for === $player['id']) {
+            throw ServiceError::invalid(array('player' => 'Vote for someone else: modesty is festive'));
+        }
+        $rows = Database::execute('SELECT id FROM jg_players WHERE id = ? AND event_id = ? AND removed = 0', array($for, $ev['id']));
+        if (!$rows) {
+            throw ServiceError::invalid(array('player' => 'Pick a player of this game day'));
+        }
+        Database::execute('INSERT INTO jg_inputs (event_id, rkey, player_id, team_id, val, at) VALUES (?, ?, ?, NULL, ?, ?)
+            ON DUPLICATE KEY UPDATE val = VALUES(val), at = VALUES(at)', array($ev['id'], 'people', $player['id'], (string) $for, Jolly::now()));
+        return array('ok' => true, 'for' => $for);
+    }
+
+    public static function command(array &$ev, $cmd, array $in, $role)
+    {
+        $d = &$ev['stage']['data'];
+        switch ($cmd) {
+            case 'awards_lucky':
+                $d['lucky'] = (int) ($in['player'] ?? 0);
+                if ($ev['stage']['phase'] === 'ceremony') {
+                    $revealed = $d['revealed'];
+                    $d['awards'] = self::compute($ev);
+                    $d['revealed'] = $revealed;
+                }
+                return array('lucky' => $d['lucky']);
+            case 'awards_ceremony':
+                self::ceremony($ev);
+                return array('awards' => count($d['awards']));
+            case 'awards_reveal':
+                if ($ev['stage']['phase'] !== 'ceremony') {
+                    self::ceremony($ev);
+                }
+                $d['revealed'] = min(count($d['awards']) - 1, $d['revealed'] + 1);
+                $award = $d['awards'][$d['revealed']] ?? null;
+                if ($award) {
+                    Jolly::feed($ev['id'], 'award', array('key' => $award['key'], 'title' => $award['title']));
+                }
+                return array('revealed' => $d['revealed']);
+            case 'awards_final':
+                $ev['stage']['reveal_final'] = true;
+                $ev['stage']['phase'] = 'final';
+                Jolly::feed($ev['id'], 'final', array());
+                return array('final' => true);
+        }
+        throw ServiceError::invalid(array('command' => 'Unknown awards command'));
+    }
+
+    public static function finish(array &$ev)
+    {
+        $ev['stage']['reveal_final'] = true;
+        $ev['stage']['phase'] = 'final';
+    }
+
+    public static function publicView(array $ev)
+    {
+        $d = $ev['stage']['data'];
+        $shown = array();
+        foreach ($d['awards'] as $i => $a) {
+            $shown[] = $i <= $d['revealed'] ? $a : array('key' => $a['key'], 'title' => $a['title'], 'emoji' => $a['emoji'], 'desc' => $a['desc'], 'winners' => null);
+        }
+        return array('awards' => $shown, 'revealed' => $d['revealed'], 'total' => count(self::ORDER), 'meta' => JollyContent::AWARDS);
+    }
+
+    public static function privateView(array $ev, array $player)
+    {
+        $rows = Database::execute('SELECT val FROM jg_inputs WHERE event_id = ? AND rkey = ? AND player_id = ?', array($ev['id'], 'people', $player['id']));
+        return array('vote' => $rows ? (int) $rows[0]['val'] : null);
+    }
+}
+// The awards ceremony: the People's Choice vote, then envelopes opened one by one under a spotlight (a drumroll, the
+// seal breaks, the trophy rises, fireworks), then the final standings, sealed until the host opens them.
+import {
+  $, $$, h, esc, Sound, callout, burst, confettiRain, fireworks, toast, avatar, serverNow, haptic, announce, calm,
+  playerBoard, ranked, floatEmoji, centerOf, link, plural, PALETTE
+} from '../core.js'
+
+const DRUMROLL_MS = 1900
+
+function winnersHtml (app, award, size = 64) {
+  const w = award.winners || []
+  if (!w.length) return '<p class="muted aw-none">No winner this time: this one goes back in Santa\'s sack.</p>'
+  return `<div class="aw-winners">${w.map(p => `<div class="aw-person">${avatar(p.avatar, size)}<b>${esc(p.name)}</b><small>${esc(p.why)}</small></div>`).join('')}</div>`
+}
+
+function isMine (app, award) {
+  if (!app.me || !award.winners) return false
+  return award.winners.some(p => p.id === app.me.id)
+}
+
+function envelope (award, cls = '') {
+  return `<div class="envelope ${cls}" aria-hidden="true"><div class="env-back"></div><div class="env-card"><span>${esc(award.emoji)}</span></div><div class="env-front"></div><div class="env-flap"></div><div class="env-seal">❄</div></div>`
+}
+
+/** The award in the spotlight: sealed, drumrolling, or open */
+function spotlight (app, award, state, big = false) {
+  if (!award) return ''
+  return `<div class="aw-spot aw-spot--${state} ${big ? 'aw-spot--big' : ''}">
+    <div class="aw-beams" aria-hidden="true"><i></i><i></i></div>
+    ${state === 'open' ? `<div class="aw-trophy" aria-hidden="true">${esc(award.emoji)}</div>` : envelope(award, state === 'roll' ? 'shaking' : '')}
+    <div class="eyebrow">${esc(award.desc)}</div><h2 class="aw-title">${esc(award.title)}</h2>
+    ${state === 'open' ? winnersHtml(app, award, big ? 120 : 72) : `<p class="aw-suspense">${state === 'roll' ? 'And the award goes to…' : 'The envelope, please…'}</p>`}
+  </div>`
+}
+
+function rail (view) {
+  return `<ol class="aw-rail">${view.awards.map((a, i) => `<li class="${i < view.revealed ? 'open' : i === view.revealed ? 'now' : 'sealed'}"><span aria-hidden="true">${i <= view.revealed ? esc(a.emoji) : '✉️'}</span>
+    <span class="aw-rail-title">${esc(a.title)}</span>${i <= view.revealed && a.winners && a.winners.length ? `<small>${esc(a.winners.map(w => w.name).join(', '))}</small>` : ''}</li>`).join('')}</ol>`
+}
+
+function podium (app, size) {
+  const top = ranked(app.event.players).slice(0, 3)
+  return `<div class="podium aw-podium">${[1, 0, 2].map(i => top[i] ? `<div class="p${i + 1}">${avatar(top[i].a, size)}<span class="name">${esc(top[i].n)}</span><div class="step">${top[i].s}</div></div>` : '<div></div>').join('')}</div>`
+}
+
+/** Shared ceremony logic: when the host reveals the next envelope, a drumroll, then the opening */
+function ceremony (app, paint) {
+  let shown = null   // the revealed index on screen
+  let timer = null
+  return {
+    step (view, first) {
+      if (shown === null || first || view.revealed < shown) { shown = view.revealed; paint(shown, 'open'); return }
+      if (view.revealed === shown) { paint(shown, timer ? 'roll' : 'open'); return }
+      shown = view.revealed
+      clearTimeout(timer)
+      paint(shown, 'roll')
+      Sound.play('drumroll')
+      timer = setTimeout(() => {
+        timer = null
+        paint(shown, 'open', true)
+      }, calm() ? 300 : DRUMROLL_MS)
+    },
+    destroy () { clearTimeout(timer) }
+  }
+}
+
+// ---- the player's screen ------------------------------------------------------------------------------------------
+export function player (root, app) {
+  let phase = ''
+  let query = ''
+  let voting = false
+  let cer = null
+  let pending = null
+
+  function voteView () {
+    root.innerHTML = `<div class="awards">
+      <section class="glass aw-vote-head"><div class="aw-heart" aria-hidden="true">💖</div><div><div class="eyebrow">Awards ceremony · vote</div><h1>The People's Choice</h1>
+        <p class="muted">Who made your day the most fun? One vote, change it any time until the host opens the envelopes.</p></div></section>
+      <div class="aw-myvote glass" aria-live="polite"></div>
+      <div class="aw-search"><input class="input" type="search" placeholder="Find a player…" aria-label="Find a player"></div>
+      <div class="aw-grid" role="radiogroup" aria-label="Players"></div></div>`
+    const input = $('input', root)
+    input.value = query
+    input.oninput = () => { query = input.value; paintGrid() }
+    $('.aw-grid', root).addEventListener('click', async e => {
+      const b = e.target.closest('[data-id]')
+      if (!b || voting) return
+      const id = Number(b.dataset.id)
+      voting = true
+      pending = id
+      paintGrid()
+      const { x, y } = centerOf(b)
+      for (let i = 0; i < (calm() ? 1 : 5); i++) setTimeout(() => floatEmoji('💖', x + (Math.random() - 0.5) * 60, y, { size: 30, rise: 140 }), i * 90)
+      Sound.play('sparkle'); haptic(15)
+      const r = await app.act('vote', { player: id })
+      voting = false
+      if (!r) pending = null
+      else toast(`💖 Your vote goes to <b>${esc((app.player(id) || {}).n || 'them')}</b>`, { kind: 'good' })
+      paintGrid()
+    })
+  }
+
+  function myVote () { return pending ?? (app.me.game && app.me.game.vote) }
+
+  function paintGrid () {
+    const grid = $('.aw-grid', root)
+    if (!grid) return
+    const mine = myVote()
+    const q = query.trim().toLowerCase()
+    const list = app.event.players.filter(p => p.id !== app.me.id && (!q || p.n.toLowerCase().includes(q))).sort((a, b) => a.n.localeCompare(b.n))
+    grid.innerHTML = list.length ? list.map(p => {
+      return `<button type="button" class="aw-pick ${p.id === mine ? 'chosen' : ''}" data-id="${p.id}" role="radio" aria-checked="${p.id === mine}" style="--team:#f2c14e">
+        ${avatar(p.a, 54)}<b>${esc(p.n)}</b><span class="aw-pick-heart" aria-hidden="true">💖</span></button>`
+    }).join('') : '<p class="empty">Nobody by that name.</p>'
+    const chosen = mine && app.player(mine)
+    $('.aw-myvote', root).innerHTML = chosen ? `${avatar(chosen.a, 40)}<span>Your vote: <b>${esc(chosen.n)}</b></span><span class="aw-check">✓</span>` : '<span>💭 You haven\'t voted yet</span>'
+  }
+
+  function ceremonyView () {
+    root.innerHTML = '<div class="awards aw-ceremony"><section class="glass aw-stage"></section><section class="glass panel"><h2>Tonight\'s awards</h2><div class="aw-rail-wrap"></div></section></div>'
+    cer = ceremony(app, (i, state, fresh) => {
+      const view = app.event.stage.view
+      const a = view.awards[i]
+      $('.aw-stage', root).innerHTML = a ? spotlight(app, a, state) : `<div class="aw-spot aw-spot--sealed"><div class="aw-pile" aria-hidden="true">${envelope({ emoji: '🏆' })}</div><h2 class="aw-title">The envelopes are sealed</h2><p class="aw-suspense">The host is about to open them, one by one.</p></div>`
+      $('.aw-rail-wrap', root).innerHTML = rail({ ...view, revealed: state === 'open' ? i : i - 1 })
+      if (fresh && a) {
+        Sound.play('fanfare')
+        const mine = isMine(app, a)
+        const c = PALETTE
+        burst(innerWidth / 2, innerHeight * 0.35, c, 120)
+        announce(`${a.title}: ${(a.winners || []).map(w => w.name).join(', ') || 'no winner'}`)
+        if (mine) {
+          setTimeout(() => { callout('That\'s YOU!', { sub: a.title, kind: 'gold', ms: 2600 }); confettiRain(2600); haptic([40, 40, 40, 40, 120]) }, 500)
+        }
+      }
+    })
+  }
+
+  function finalView (fresh) {
+    const ev = app.event
+    const me = ranked(ev.players).find(p => p.id === app.me.id)
+    root.innerHTML = `<div class="awards aw-final"><section class="glass results">
+      <div class="eyebrow">The final standings</div><h1>Holly Jolly Champions</h1>
+      ${podium(app, 64)}
+      ${me ? `<div class="aw-mine"><span>You finished</span><b class="big-number">#${me.rank}</b><span>${plural(me.s, 'point')}${me.tie ? ' (tied)' : ''}</span></div>` : ''}
+      <div class="aw-final-grid"><div><h2>Standings</h2>${playerBoard(ev, { highlight: app.me.id, limit: 10 })}</div></div>
+      <a class="btn btn--gold" href="${link('results', app.code)}">🎓 Get your certificate</a></section></div>`
+    if (fresh) { Sound.play('fanfare'); fireworks(3500); setTimeout(() => confettiRain(2500), 800) }
+  }
+
+  return {
+    update (changes) {
+      const st = app.event.stage
+      const view = st.view
+      if (!view) return
+      const p = st.phase
+      if (p !== phase) {
+        const was = phase
+        phase = p
+        if (cer) { cer.destroy(); cer = null }
+        if (p === 'vote') voteView()
+        else if (p === 'ceremony') { ceremonyView(); if (was === 'vote') { callout('Let the ceremony begin!', { kind: 'gold', ms: 1800 }); Sound.play('whoosh') } }
+        else finalView(!changes.first && was !== '')
+      }
+      if (p === 'vote') paintGrid()
+      else if (p === 'ceremony' && cer) cer.step(view, changes.first)
+    },
+    destroy () { if (cer) cer.destroy() }
+  }
+}
+
+// ---- the main stage: the theatrical version -------------------------------------------------------------------------
+export function stage (root, app) {
+  let phase = ''
+  let cer = null
+  let hearts = null
+  return {
+    update (changes) {
+      const st = app.event.stage
+      const view = st.view
+      if (!view) return
+      if (st.phase !== phase) {
+        const was = phase
+        phase = st.phase
+        if (cer) { cer.destroy(); cer = null }
+        clearInterval(hearts)
+        if (phase === 'vote') {
+          root.innerHTML = `<div class="aws-vote"><div class="aw-heart aw-heart--huge" aria-hidden="true">💖</div><div class="eyebrow">Awards ceremony</div>
+            <h1>Vote for the People's Choice</h1><p class="aws-sub">Who made today the most fun? Vote on your screen now!</p><div class="aws-wall"></div></div>`
+          if (!calm()) hearts = setInterval(() => floatEmoji(['💖', '✨', '🎄', '⭐'][Math.floor(Math.random() * 4)], innerWidth * (0.1 + Math.random() * 0.8), innerHeight - 40, { size: 36, rise: 360, dur: 3200 }), 900)
+        } else if (phase === 'ceremony') {
+          root.innerHTML = '<div class="aws-ceremony"><aside class="glass aws-rail"></aside><section class="aws-spot"></section></div>'
+          if (was === 'vote') Sound.play('whoosh')
+          cer = ceremony(app, (i, state, fresh) => {
+            const v = app.event.stage.view
+            const a = v.awards[i]
+            $('.aws-spot', root).innerHTML = a ? spotlight(app, a, state, true) : `<div class="aw-spot aw-spot--big aw-spot--sealed"><div class="aw-beams" aria-hidden="true"><i></i><i></i></div><div class="aw-pile" aria-hidden="true">${envelope({ emoji: '🏆' })}</div><h2 class="aw-title">The envelopes, please</h2><p class="aw-suspense">${v.total} awards to hand out tonight</p></div>`
+            $('.aws-rail', root).innerHTML = `<h2>Tonight's awards</h2>${rail({ ...v, revealed: state === 'open' ? i : i - 1 })}`
+            if (fresh && a) {
+              Sound.play('fanfare')
+              const colors = PALETTE
+              fireworks(3000, colors)
+              confettiRain(1800, colors)
+            }
+          })
+        } else {
+          root.innerHTML = `<div class="aws-final"><div class="eyebrow">The final standings</div><h1>Your Holly Jolly Champions</h1>
+            ${podium(app, 120)}<div class="aws-final-grid"><div class="glass panel"><h2>Final standings</h2>${playerBoard(app.event, { limit: 10 })}</div></div></div>`
+          if (!changes.first) { callout('The final standings', { kind: 'gold', ms: 1800 }); Sound.play('fanfare'); fireworks(5000); setTimeout(() => confettiRain(3000), 1200) }
+        }
+      }
+      if (phase === 'vote') {
+        $('.aws-wall', root).innerHTML = app.event.players.filter(p => p.on).map((p, i) => `<span class="aws-orn" style="--i:${i % 10}" title="${esc(p.n)}">${avatar(p.a, 46)}</span>`).join('')
+      } else if (phase === 'ceremony' && cer) cer.step(view, changes.first)
+      else if (phase === 'final' && changes.event && !changes.first) {
+        $('.aws-final-grid', root).innerHTML = `<div class="glass panel"><h2>Final standings</h2>${playerBoard(app.event, { limit: 10 })}</div>`
+      }
+    },
+    destroy () { if (cer) cer.destroy(); clearInterval(hearts) }
+  }
+}
+
+// ---- the host's controls -----------------------------------------------------------------------------------------
+export function host (root, app) {
+  root.innerHTML = `<div class="awards-host">
+    <div class="ah-status"></div>
+    <div class="row ah-actions">
+      <button type="button" class="btn btn--gold" data-cmd="awards_ceremony">✉️ Close the vote, start the ceremony</button>
+      <button type="button" class="btn" data-cmd="awards_reveal">🥁 <span class="ah-next">Reveal the next award</span></button>
+      <button type="button" class="btn btn--green" data-cmd="awards_final">🏆 Reveal the final standings</button>
+    </div>
+    <div class="ah-grid">
+      <div class="glass panel"><h3>People's Choice votes</h3><div class="ah-votes"></div></div>
+      <div class="glass panel"><h3>🍀 The Lucky Elf</h3><p class="muted">Your pick, or a lucky draw.</p>
+        <div class="row"><select class="input ah-lucky" aria-label="The Lucky Elf"></select><button type="button" class="btn btn--small btn--green ah-draw">🎲 Lucky draw</button></div>
+        <p class="ah-lucky-now"></p></div>
+    </div>
+    <div class="ah-awards"></div>
+    <p class="muted ah-mod" hidden>Only the host runs the ceremony.</p>
+  </div>`
+  const isHost = app.role === 'host'
+  $$('button, select', root).forEach(b => { b.disabled = !isHost })
+  $('.ah-mod', root).hidden = isHost
+  const run = async (cmd, data = {}, b = null) => {
+    if (b) b.disabled = true
+    await app.command(cmd, data)
+    if (b) b.disabled = !isHost
+  }
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-cmd]')
+    if (b && !b.disabled) run(b.dataset.cmd, {}, b)
+  })
+  $('.ah-lucky', root).onchange = e => { if (e.target.value) run('awards_lucky', { player: Number(e.target.value) }) }
+  $('.ah-draw', root).onclick = e => {
+    const list = app.event.players.filter(p => p.on)
+    const pool = list.length ? list : app.event.players
+    if (!pool.length) return
+    const p = pool[Math.floor(Math.random() * pool.length)]
+    Sound.play('jingle')
+    run('awards_lucky', { player: p.id }, e.currentTarget)
+  }
+  let optionsFor = ''
+  return {
+    update () {
+      const st = app.event.stage; const view = st.view
+      if (!view) return
+      const hg = (app.host && app.host.host_game) || {}
+      const phaseName = { vote: 'Voting for the People\'s Choice', ceremony: 'The ceremony', final: 'Final standings revealed' }[st.phase] || st.phase
+      const next = view.awards[view.revealed + 1]
+      $('.ah-status', root).innerHTML = `<div class="eyebrow">Awards · ${esc(phaseName)}</div><h3>${st.phase === 'ceremony' ? `${view.revealed + 1} of ${view.total} awards revealed` : esc(phaseName)}</h3>`
+      $('[data-cmd=awards_ceremony]', root).hidden = st.phase !== 'vote'
+      $('[data-cmd=awards_reveal]', root).disabled = !isHost || st.phase === 'final' || (st.phase === 'ceremony' && !next)
+      $('.ah-next', root).textContent = next ? `Reveal: ${next.title}` : 'Every award is out'
+      $('[data-cmd=awards_final]', root).disabled = !isHost || st.phase === 'final'
+      const votes = hg.votes || []
+      const total = hg.cast !== undefined ? Number(hg.cast) : votes.reduce((s, v) => s + Number(v.n), 0)
+      $('.ah-votes', root).innerHTML = votes.length ? `<ol class="board board--compact">${votes.map(v => { const p = app.player(Number(v.val)); return `<li class="board-row"><span class="board-rank">💖</span><span class="board-name">${p ? avatar(p.a, 24) + esc(p.n) : '#' + esc(v.val)}</span><b class="board-score">${v.n}</b></li>` }).join('')}</ol><p class="muted">Top 10 shown</p>` : '<p class="muted">No votes yet.</p>'
+      if (total) $('.ah-votes', root).insertAdjacentHTML('afterbegin', `<p class="muted">${plural(total, 'vote')} so far</p>`)
+      const sig = app.event.players.map(p => p.id).join(',')
+      const sel = $('.ah-lucky', root)
+      if (sig !== optionsFor) {
+        optionsFor = sig
+        sel.innerHTML = '<option value="">Pick a player…</option>' + [...app.event.players].sort((a, b) => a.n.localeCompare(b.n)).map(p => `<option value="${p.id}">${esc(p.n)}</option>`).join('')
+      }
+      const lucky = hg.lucky && app.player(Number(hg.lucky))
+      if (document.activeElement !== sel) sel.value = lucky ? String(lucky.id) : ''
+      $('.ah-lucky-now', root).innerHTML = lucky ? `Chosen: <span class="who">${avatar(lucky.a, 24)}${esc(lucky.n)}</span>` : '<span class="muted">Nobody chosen: a lucky draw picks one when the envelopes open.</span>'
+      $('.ah-awards', root).innerHTML = view.awards.length ? rail(view) : ''
+    }
+  }
+}
+/* The awards ceremony: hearts for the vote, envelopes with wax seals, spotlights, rising trophies, a golden podium. */
+
+.awards { display: grid; gap: 16px; max-width: 960px; margin: 0 auto; width: 100%; }
+
+/* ---- the vote -------------------------------------------------------------------------------------------------- */
+.aw-vote-head { display: flex; gap: 18px; align-items: center; padding: 20px 24px; }
+.aw-vote-head h1 { font-size: clamp(30px, 5vw, 46px); }
+.aw-vote-head p { margin: 4px 0 0; }
+.aw-heart { font-size: 64px; animation: heartbeat 1.4s ease-in-out infinite; filter: drop-shadow(0 0 20px rgba(255, 90, 140, .7)); }
+.aw-heart--huge { font-size: 140px; }
+@keyframes heartbeat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.16); } 30% { transform: scale(1.02); } 45% { transform: scale(1.1); } }
+.calm .aw-heart { animation: none; }
+.aw-myvote { display: flex; align-items: center; gap: 12px; padding: 12px 18px; font-weight: 600; min-height: 64px; }
+.aw-check { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--mint); color: #fff; animation: pop-in .5s var(--ease-pop); }
+@keyframes pop-in { from { transform: scale(0); } }
+.aw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+.aw-pick {
+  --team: #888; position: relative; display: grid; justify-items: center; gap: 4px; padding: 14px 8px 12px; border-radius: 18px;
+  border: 2px solid transparent; background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .03)); text-align: center;
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--team) 60%, transparent); transition: transform .2s var(--ease-pop), border-color .2s, background .2s;
+}
+.aw-pick:hover { transform: translateY(-3px); background: rgba(255, 255, 255, .14); }
+.aw-pick:active { transform: scale(.95); }
+.aw-pick b { font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-pick small { font-size: 12px; color: var(--muted); }
+.aw-pick-heart { position: absolute; top: 6px; right: 8px; font-size: 22px; opacity: 0; transform: scale(0); transition: .3s var(--ease-pop); }
+.aw-pick.chosen { border-color: #ff7aa8; background: linear-gradient(180deg, rgba(255, 122, 168, .3), rgba(255, 122, 168, .08)); box-shadow: 0 0 24px rgba(255, 122, 168, .45); }
+.aw-pick.chosen .aw-pick-heart { opacity: 1; transform: scale(1); }
+
+/* ---- envelopes ---------------------------------------------------------------------------------------------- */
+.envelope { position: relative; width: 150px; height: 100px; margin: 18px auto 6px; perspective: 600px; }
+.env-back, .env-front { position: absolute; inset: 0; border-radius: 6px; }
+.env-back { background: #b0172a; }
+.env-front { background: linear-gradient(160deg, #e23b4a, #9c1424); clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%); box-shadow: inset 0 -6px 16px rgba(0, 0, 0, .3); z-index: 2; }
+.env-flap { position: absolute; left: 0; right: 0; top: 0; height: 60%; background: linear-gradient(180deg, #f04a5a, #c01f31); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top; z-index: 3; transition: transform .5s ease-in; }
+.env-seal { position: absolute; left: 50%; top: 46%; width: 36px; height: 36px; transform: translate(-50%, -50%); border-radius: 50%; z-index: 4; display: grid; place-items: center; color: #fff6d0; font-size: 18px; background: radial-gradient(circle at 35% 30%, #ffe58f, #d4a63a 55%, #8a6a1c); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.env-card { position: absolute; left: 8%; right: 8%; top: 8%; bottom: 8%; border-radius: 4px; background: #fffaf0; display: grid; place-items: center; font-size: 34px; z-index: 1; }
+.envelope.shaking { animation: env-shake .32s ease-in-out infinite; }
+@keyframes env-shake { 25% { transform: rotate(-4deg) translateY(-2px); } 75% { transform: rotate(4deg) translateY(-2px); } }
+.calm .envelope.shaking { animation: none; }
+.aw-pile .envelope { transform: rotate(-6deg); box-shadow: 18px 10px 0 -4px rgba(176, 23, 42, .6), 34px 18px 0 -8px rgba(176, 23, 42, .35); }
+
+/* ---- the spotlight ----------------------------------------------------------------------------------------- */
+.aw-stage { padding: 0; overflow: hidden; }
+.aw-spot { position: relative; padding: 26px 22px 28px; text-align: center; display: grid; justify-items: center; gap: 8px; overflow: hidden; isolation: isolate; }
+.aw-spot::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 50% 70% at 50% 0%, rgba(255, 236, 170, .35), transparent 70%); }
+.aw-beams { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.aw-beams i { position: absolute; top: -20%; left: 50%; width: 40%; height: 140%; background: linear-gradient(180deg, rgba(255, 240, 190, .28), transparent 80%); clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%); transform-origin: top center; }
+.aw-beams i:first-child { transform: translateX(-90%) rotate(18deg); animation: beam-a 4s ease-in-out infinite alternate; }
+.aw-beams i:last-child { transform: translateX(-10%) rotate(-18deg); animation: beam-b 4.5s ease-in-out infinite alternate; }
+@keyframes beam-a { to { transform: translateX(-60%) rotate(6deg); } }
+@keyframes beam-b { to { transform: translateX(-40%) rotate(-6deg); } }
+.aw-spot--roll .aw-beams i { animation-duration: .6s; }
+.calm .aw-beams i { animation: none; }
+.aw-title { font-size: clamp(30px, 5vw, 48px); background: linear-gradient(180deg, #fffbe8, #f6d27a 60%, #c98a1c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(90, 50, 0, .6)); }
+.aw-suspense { font-size: 20px; font-weight: 600; color: var(--muted); margin: 0; }
+.aw-spot--roll .aw-suspense { color: var(--gold); animation: thump 0.8s infinite; }
+.aw-trophy { font-size: 96px; line-height: 1; filter: drop-shadow(0 0 30px rgba(242, 193, 78, .9)); animation: trophy-rise .9s var(--ease-pop) both; }
+@keyframes trophy-rise { from { transform: translateY(80px) scale(.3) rotate(-20deg); opacity: 0; } }
+.aw-winners { display: flex; flex-wrap: wrap; gap: 18px 26px; justify-content: center; margin-top: 8px; }
+.aw-person { display: grid; justify-items: center; gap: 4px; animation: winner-up .8s var(--ease-pop) both; }
+.aw-person:nth-child(2) { animation-delay: .12s; } .aw-person:nth-child(3) { animation-delay: .24s; } .aw-person:nth-child(4) { animation-delay: .36s; }
+.aw-person b { font-family: var(--font-display); font-weight: 400; font-size: 26px; }
+.aw-person small, .aw-team small { color: var(--muted); font-weight: 600; }
+.aw-teamname { --team: #888; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--team) 30%, transparent); border: 1px solid var(--team); }
+.aw-team { --team: #888; display: grid; justify-items: center; gap: 6px; padding: 16px 26px; border-radius: 20px; background: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--team) 50%, transparent), rgba(0, 0, 0, .2)); border: 2px solid var(--team); animation: winner-up .8s var(--ease-pop) both; }
+.aw-team i { width: 34px; height: 34px; border-radius: 50%; background: var(--team); box-shadow: 0 0 30px var(--team); }
+.aw-team b { font-family: var(--font-display); font-weight: 400; font-size: 32px; }
+@keyframes winner-up { from { opacity: 0; transform: translateY(40px) scale(.8); } }
+.calm .aw-trophy, .calm .aw-person, .calm .aw-team { animation: none; }
+.aw-none { margin: 6px 0 0; }
+
+/* the list of tonight's awards */
+.aw-rail { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.aw-rail li { display: grid; grid-template-columns: 34px 1fr; align-items: center; column-gap: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font-weight: 600; }
+.aw-rail li > span:first-child { font-size: 22px; text-align: center; grid-row: span 2; }
+.aw-rail li small { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-rail li.sealed { opacity: .55; }
+.aw-rail li.now { background: rgba(242, 193, 78, .18); border: 1px solid rgba(242, 193, 78, .55); animation: screen-in .5s var(--ease-pop); }
+
+/* ---- the final -------------------------------------------------------------------------------------------- */
+.aw-podium .avatar { margin-bottom: -4px; }
+.aw-podium .p1 .avatar { animation: hang 1s var(--ease-pop) 1s both; }
+.aw-mine { display: grid; justify-items: center; gap: 2px; font-weight: 600; }
+.aw-mine .big-number { color: var(--gold); }
+.aw-final-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; text-align: left; }
+.aw-final-grid h2 { font-size: 22px; margin-bottom: 8px; }
+@media (max-width: 720px) { .aw-final-grid { grid-template-columns: 1fr; } .aw-vote-head { flex-direction: column; text-align: center; } }
+
+/* ---- the main stage -------------------------------------------------------------------------------------- */
+.aws-vote { display: grid; justify-items: center; text-align: center; gap: 10px; padding-top: 2vh; }
+.aws-vote h1 { font-size: clamp(48px, 6vw, 86px); }
+.aws-sub { font-size: 28px; font-weight: 600; margin: 0 0 12px; }
+.aws-wall { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 1300px; }
+.aws-orn { animation: float 3s ease-in-out infinite; animation-delay: calc(var(--i) * -.3s); }
+.calm .aws-orn { animation: none; }
+.aws-ceremony { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+.aws-rail { padding: 18px; }
+.aws-rail h2 { font-size: 26px; margin-bottom: 12px; }
+.aws-rail .aw-rail li { font-size: 18px; padding: 10px 14px; }
+.aws-spot .aw-spot--big { min-height: 64vh; align-content: center; gap: 14px; border-radius: var(--radius); background: radial-gradient(ellipse at 50% 100%, rgba(40, 20, 0, .6), rgba(0, 0, 0, .35)); border: 1px solid var(--line); }
+.aw-spot--big .aw-title { font-size: clamp(56px, 6vw, 96px); }
+.aw-spot--big .eyebrow { font-size: 18px; }
+.aw-spot--big .aw-suspense { font-size: 34px; }
+.aw-spot--big .aw-trophy { font-size: 170px; }
+.aw-spot--big .envelope { width: 300px; height: 200px; }
+.aw-spot--big .env-seal { width: 70px; height: 70px; font-size: 34px; }
+.aw-spot--big .env-card { font-size: 70px; }
+.aw-spot--big .aw-person b { font-size: 40px; }
+.aw-spot--big .aw-person small { font-size: 20px; }
+.aw-spot--big .aw-team b { font-size: 52px; }
+.aw-spot--big .aw-team small { font-size: 22px; }
+.aws-final { display: grid; justify-items: center; text-align: center; gap: 12px; }
+.aws-final h1 { font-size: clamp(48px, 6vw, 84px); }
+.aws-final .podium { max-width: 820px; width: 100%; }
+.aws-final .podium .name { font-size: 28px; }
+.aws-final .podium .p1 .step { height: 200px; font-size: 52px; }
+.aws-final .podium .p2 .step { height: 150px; font-size: 44px; }
+.aws-final .podium .p3 .step { height: 110px; font-size: 40px; }
+.aws-final-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; width: 100%; max-width: 1300px; text-align: left; }
+
+/* ---- the host's panel ------------------------------------------------------------------------------------ */
+.awards-host { display: grid; gap: 14px; }
+.awards-host h3 { font-size: 22px; margin-bottom: 6px; }
+.ah-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ah-grid .input { min-height: 42px; font-size: 16px; flex: 1; min-width: 160px; }
+@media (max-width: 760px) { .ah-grid { grid-template-columns: 1fr; } }

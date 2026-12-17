@@ -1,0 +1,2 @@
+- [Always give the local URL](always-give-local-url.md) — end every finished change with http://localhost:8140 links
+- [Recognize kiosk project](recognize-kiosk-project.md) — SignLearn kiosk, live site, repo, ports, how to ship

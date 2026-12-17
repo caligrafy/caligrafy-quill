@@ -1,0 +1,5 @@
+- [ici-draft uses Interstellar, local only](ici-draft-interstellar.md) — build in ici-draft/ici with Interstellar rules; no Prism repo; dev server port 5180
+- [ici-draft collections follow Cases paradigm](ici-draft-key-findings.md) — reuse collection-toolbar.tsx for any list; tab is "Findings"
+- [GenOS v1 chosen; built on Interstellar kit](genos-v1-interstellar-build.md) — GenOS/prototype, port 5181, kit extracted from the zip
+- [GenOS wiki: log every ask, keep living docs current](genos-wiki-living-docs.md) — Vision, reqs, brief, research, UX strategy, reports; wiki/build.mjs order
+- [ici-draft: one style per component](ici-draft-one-component-style.md) — conventional actions are icon-only IconButton from Interstellar

@@ -1,0 +1,432 @@
+######## drag-and-drop.md
+title: Drag and drop
+introduction: Let users reorder items, or move them from one place to another, by dragging them with a grabber.
+<callout background="1">
+**Changed in Radiance 4.** The grabber uses the Radiance 4 `line/reorder-horizontal` and `line/reorder-vertical` icons. In the [grid and grammar](../foundation/grid-and-grammar.md), the grabber is a selection element: it comes first in a row or card, before the indicator and the name.
+</callout>
+## Problem
+Users want to put items in a specific order, such as the runs in an instrument queue, the sections of a report, or the columns of a table. Doing it with buttons takes many clicks.
+## Solution
+Let users grab an item and drop it where they want it. The design shows which item is moving and where it will land. Drag and drop is always a second way to do the task: provide buttons or menu items that do the same thing.
+## Use when
+* Users reorder items in a list, a set of cards, or a table.
+* Users reorder table columns.
+* Users move items between two lists, as an addition to the buttons of a [dual list](dual-list.md).
+## Do not use when
+* Drag and drop would be the only way to do the task — always provide buttons or menu items that do the same thing.
+* The list is already sorted — sorting sets the order; don't add drag and drop on top.
+## Usage examples
+**Reorder cards**
+Users move an urgent run up the instrument queue. The dragged card is lifted, a line shows where it will land, and a placeholder keeps its original spot until it is dropped.
+**Reorder table rows**
+In a table, the grabber is in the first column. The action menu at the end of each row offers the same moves for users who don't drag.
+**Reorder table columns**
+Users drag a column header to a new position. For data grids, follow the [AG Grid DS Rad 4](https://www.figma.com/design/D1wCbpoYfzR69cXl7srx1Q/AG-Grid-DS-Rad-4) library.
+## Anatomy
+**Anatomy**
+1. **Grabber.** `line/reorder-horizontal` (16 px, `label/tertiary`) at the start of each item that can move. In a card, it comes before the indicator and the name.
+2. **Dragged item.** The item follows the pointer, lifted above the other items.
+3. **Drop indicator.** A line where the item will land.
+4. **Placeholder.** The original position of the item, kept until the drop.
+## Interactions
+### With a pointer
+**Default**
+The grabber is always visible, so users can tell which items move.
+**Hover**
+When the pointer is over the item, it follows the usual hover state of the card or row, and the grabber turns `label/primary`. Over the grabber, the pointer becomes a grab cursor.
+**Dragging**
+Pressing the grabber and moving the pointer lifts the item. The cursor changes to grabbing. Only the grabber starts a drag, so users can still click the rest of the card or select text.
+**Dropped**
+When users release the item, it takes its new place, the other items close the gap, and the order is saved or marked as changed. Pressing Escape during a drag cancels it and puts the item back.
+### With a keyboard
+**Keyboard drag**
+Users focus the grabber and press Space to grab the item. The arrow keys move it, Enter drops it, and Escape cancels. Each step is announced.
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus to the next interactive element, including grabbers |
+| Shift + Tab | Moves focus to the previous interactive element |
+| Space | Grabs the focused item, or drops it |
+| Up and down arrows | Move the grabbed item in a vertical list |
+| Left and right arrows | Move the grabbed item in a horizontal list, such as column headers |
+| Enter | Drops the grabbed item |
+| Esc | Cancels the drag and puts the item back |
+### Alternative without dragging
+**Move actions in a menu**
+Always offer another way to move items, for example "Move up" and "Move down" in the item's [action menu](../overlay/menu.md), or the buttons of a [dual list](dual-list.md). Disable the moves that don't apply, such as "Move down" on the last item.
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+## UI text
+* Give each grabber an accessible name with the item name: "Reorder Pooling".
+* Announce each step of a keyboard drag: "Pooling, grabbed. Position 2 of 3.", "Moved to position 1 of 3.", "Pooling, dropped. Position 1 of 3.", "Reorder cancelled."
+* Name the menu alternatives "Move to top", "Move up", "Move down", and "Move to bottom".
+## Accessibility
+* Drag and drop is never the only way to do a task: provide buttons or menu items that do the same thing. This is required for users who can't use a pointer precisely.
+* Make grabbers focusable and usable with the keyboard, as described above.
+* Announce the start, each move, the drop, and a cancel in a live region.
+* Don't rely on the cursor change alone to show that an item can be dragged: show the grabber icon.
+**Dual list**
+**Card**
+**Table and data grid**
+**Action menu**
+**Icons**
+<callout background="4">
+**Open question for the design system team.**
+* The Radiance 4 library has the reorder icons, but no drag states: no lifted style for the dragged item, no drop indicator, and no placeholder. The illustrations on this page use the `surface 3 elevation` effect style on a `surface/elevation-3` item, a 2 px `border/focus` line for the drop position, and a dashed `border/secondary` placeholder. Radiance 3 also used a drop shadow on the dragged item. Confirm these styles, and whether the drag handle icon (`line/drag-handle`, listed in the icon set without variants) is meant to replace the reorder icons.
+* AG Grid doesn't support moving rows and columns with the keyboard. Until it does, data grids must offer column and row moves in a menu or a "Choose columns" sidecar.
+</callout>
+######## dual-list.md
+title: Dual list
+introduction: Let users build a list by moving items from a long list of available items to a list of selected items, and put them in order.
+<callout background="1">
+**Changed in Radiance 4.** A dual list now opens in a [sidecar](../overlay/sidecar.md) rather than a modal. It is built from Radiance 4 components: [checkboxes](../inputs/checkbox.md) for selection, `small` `medium emphasis` icon-only [buttons](../buttons/button.md) to move items, and [search fields](../inputs/search.md).
+</callout>
+## Problem
+Users need to pick several items from a long list (more than about 15 items, from Radiance 3), sometimes again and again, and often in a specific order. For example, they choose the six columns to show from 40 sample attributes, or the metrics to include in a run report.
+## Solution
+Show two lists side by side. The source list on the left holds the available items; users can search it. The destination list on the right holds the items users picked. Buttons between the lists move selected items from one to the other. Buttons next to the destination list reorder it, if the order matters.
+## Use when
+* The list to choose from is long (more than about 15 items, from Radiance 3), and users search or browse it several times to build their selection.
+* The order of the selected items matters, for example the order of table columns.
+* The items are flat, or grouped in categories.
+## Do not use when
+* There are fewer than about 15 items — use a [checkbox](../inputs/checkbox.md) group or a [select](../inputs/dropdown-select.md) instead.
+* Users search once to find a few items — use a [combobox](../inputs/combo-box.md) with [input chips](../inputs/input-chip.md) instead.
+## Usage examples
+**Choose table columns**
+Users open the sidecar from a "Columns" button in the table toolbar. They select columns on the left and move them to the right, then put them in order. "Apply" updates the table.
+**With categories**
+When the source list has categories, the destination list keeps them. Selecting a category selects all its items; when only some are selected, the category checkbox is indeterminate. A list with categories can't be reordered.
+## Anatomy
+**Anatomy**
+1. **Source list title.** The available items, with their number (optional): "Available columns 12". `title 4 emphasis` (Inter Medium 16), `header and copy/primary`; the count is `data`, `label/tertiary`.
+2. **Destination list title.** The selected items, with their number (optional): "Shown columns 3".
+3. **Search field (optional).** A `medium` [search field](../inputs/search.md) above each list. Add one to the destination list only when it can get long.
+4. **Source list.** Rows with a checkbox and a label, in a box with a 1 px `border/tertiary` border, `corners/elevation-2` (12 px) and a `fill/primary` fill. Selected rows are tinted with `fill/accent-selected-alpha`. The list scrolls inside its box.
+5. **Destination list.** Same as the source list.
+6. **Move buttons.** From top to bottom: "Move all", "Move", "Remove", "Remove all". `small` `medium emphasis` icon-only buttons with `line/chevron-right-double`, `line/chevron-right`, `line/chevron-left`, and `line/chevron-left-double`, `spacing/between atoms` (8 px) apart.
+7. **Reorder buttons (optional).** "Move up" and "Move down", with `line/arrow-up` and `line/arrow-down`. Add "Move to top" and "Move to bottom" for long lists.
+The buttons are aligned with the top of the lists and stay in view when the lists scroll. In a sidecar, the dual list sits on a sheet, and the footer holds "Cancel" and the primary action.
+## Interactions
+"Move" and "Remove" are required. The other buttons are optional: add them only if your users need them. Like toolbar buttons, they are enabled or disabled depending on the selection.
+**Nothing selected yet**
+When the destination list starts empty, it shows a short message that says how to fill it. Only "Move all" is enabled.
+**Move items**
+"Move" is enabled as soon as items are selected in the source list. "Remove" works the same way for the destination list. "Move all" and "Remove all" are enabled unless their list is empty.
+**After moving**
+Moved items leave the source list and are added at the bottom of the destination list, in the order they were moved. The counts update. When the destination list gets long and users don't need a custom order, prefer sorting it alphabetically.
+**Reorder**
+The reorder buttons are disabled until items are selected in the destination list. Each click moves the selected items one position. Keep the moved items selected so users can click again.
+**Search brings no results**
+Filter the list as users type. When nothing matches, say so in the list. See [Empty state](empty-state.md).
+* While a list loads, show a loading indicator in its box.
+* Drag and drop can be added as a second way to move and reorder items, but the buttons always stay. See [Drag and drop](drag-and-drop.md).
+* Nothing is saved until users click the primary action. "Cancel" or closing the sidecar discards the changes.
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus between the search fields, the lists, and the buttons |
+| Up and down arrows | Move focus between the items of a list |
+| Space | Selects or clears the focused item |
+| Enter | Activates the focused button |
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+* Show sort controls on the source list only if users need to change its order. Show them on the destination list only when it is long and users aren't building a custom order.
+## UI text
+* Name the lists with the best noun for your case: "Available analyses" and "Selected analyses", "Available columns" and "Shown columns".
+* Give every icon-only button an accessible name and a tooltip: "Move all", "Move", "Remove", "Remove all", "Move to top", "Move up", "Move down", "Move to bottom".
+* Name the sidecar after the button that opened it, such as "Choose columns".
+## Accessibility
+* The move and reorder buttons are the accessible way to use the pattern. Keep them even when you add drag and drop.
+* Mark each list as a multi-select list box (`role="listbox"`, `aria-multiselectable="true"`), labeled by its title.
+* After moving items, announce the result, for example "2 analyses moved to Selected analyses", and keep focus in the list users moved from.
+**Sidecar**
+**Checkbox**
+**Combobox**
+**Drag and drop**
+<callout background="4">
+**Open question for the design system team.** There is no dual list component or list-item component for it in the Radiance 4 library. The readiness audit counts the V3 dual list artboards as mostly convertible, but the list items themselves (selectable rows inside a bordered box) aren't specified. The examples on this page compose them from the `checkbox` and Radiance 4 tokens. Confirm the item style, or point teams to a library component.
+</callout>
+######## empty-state.md
+title: Empty state
+introduction: Use an empty state to explain why a page or a section has no content, and how to fill it.
+<callout background="1">
+**Changed in Radiance 4.** The empty state is now an `empty state` component with two levels: `page level`, shown on the page background, and `sheet level`, shown inside a sheet with a thin border. Radiance 4 no longer uses "N/A" for missing values: show "--" or nothing (see [Empty values](#empty-values)).
+</callout>
+## Problem
+When an area of the application is empty, users need to understand what is happening and how to move forward.
+Sometimes an empty area is expected: no run has been planned yet, or the user archived every sample of a project. At other times it is unexpected: content failed to load, or a saved filter hides everything and the user doesn't remember why.
+## Solution
+Show an `empty state` in every page or section that has no content. At a minimum, it says what is missing. When it helps, it also says why, and offers the action that fills the area. Write a more detailed message for errors and for complex or infrequent tasks.
+## Use when
+* Content has loaded and a page or a section has nothing to show.
+* A search or a filter returns no results.
+* The user removed every item from a view.
+* An area reserved for system content, such as alerts or notifications, has none.
+* Content failed to load.
+* You need to explain an empty whole page or section.
+## Do not use when
+* A single value is missing in a table cell, a label-value pair, or a metadata row — see [Empty values](#empty-values) instead.
+* Content is still loading — show a loading indicator until loading finishes.
+## Usage examples
+**Empty page**
+The Runs page has only one section and nothing to show yet. The sheet is removed and a `page level` empty state sits directly on the page background, until there is content. The page-level "Plan run" action stays in the page header.
+**Empty section**
+When a page has several sheets, keep the empty sheet and put a `sheet level` empty state in it. Here the message also says when content will appear.
+**Search brings no results**
+Keep the toolbar and the column headers so users can see and change what they searched for. The message repeats the search term and offers to clear it.
+**Filter brings no results**
+When a filter hides every row, say so and offer "Clear filters". This matters most for saved filters, which users may not remember setting.
+**Content didn't load**
+Say what didn't load, why if you know, and what to do next.
+**Nothing needs attention**
+An empty state can carry good news. Here there is nothing to do, so there is no action.
+**First use**
+When users reach a frequently used area for the first time, help them get started. Use the optional title and explain what the area is for.
+## Anatomy
+**Page level**
+**Sheet level**
+1. **Illustration slot (optional).** 80 × 80 px. The default illustration is a 56 px light gray circle with a 2 px gray border and a 20 px `solid/info` icon. Use it as it comes: in the library its colors are bound to primitives, which are private (see the open question below).
+2. **Title (optional).** `title 4 emphasis` (Inter Medium 16), `header and copy/primary`. Off by default.
+3. **Text.** `body` (Inter Regular 16), centered. The library binds it to `header and copy/secondary`, which the guidance marks "Do not use" (see the [open question on Sheet](../layout-and-display/sheet.md#anatomy)).
+4. **Actions slot (optional).** `medium emphasis` buttons, `spacing/between atoms` (8 px) apart. Following the size rule, they're `medium` in a page-level empty state, which sits on the page background, and `small` in a sheet-level one. The library component shows `small` buttons. The illustration, title, and text are `spacing/between atoms` apart; the actions are `spacing/between sections` (20 px) below the text.
+5. **Container (sheet level only).** 1 px `border/tertiary`, `corners/elevation-2` (12 px), and `spacing/container padding` (20 px). A page-level empty state has no container.
+## Options
+### Level
+**Page level (default)**
+Use it when the page has a single section without tabs: remove the sheet and show the empty state on the page background, vertically centered in the free space.
+**Sheet level**
+Use it inside a sheet when the page has other sheets, or when the sheet has tabs. It fills the sheet's content slot.
+### Title
+**With a title**
+Add a title when the empty state is the main content of the page and needs more than a sentence, for example on first use. Most empty states don't need one.
+### Illustration
+**Without illustration**
+Turn the illustration off in small sections, where it would make the empty state taller than the content it replaces.
+### Actions
+**Without actions**
+Turn the actions off when users can't do anything about the empty state, or when the action is already next to it, for example in the sheet header.
+### Options list
+| **Property** | **Values** | **Default values** |
+| --- | --- | --- |
+| level | page level, sheet level | page level |
+| illustration | true, false | true |
+| title | true, false | false |
+| actions | true, false | true |
+## Interactions
+Actions in an empty state help users change it: create the first item, clear a search or a filter, or try loading again. They follow the usual `button` states.
+**Actions**
+The actions slot uses `medium emphasis` buttons: `medium` size in a page-level empty state, `small` in a sheet. Put the most useful action first. When the same action is already a page-level action in the page header, you can repeat it in the empty state: the empty state is where the user is looking.
+* Show the empty state only after loading is complete. While content loads, show a loading indicator instead.
+* When the empty state comes from a search or a filter, keep the search field, filters, and column headers visible so users can change them.
+* When the user adds the first item, replace the empty state with the content. If the page-level empty state replaced a sheet, bring the sheet back.
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+## Empty values
+For a single missing value, in a table cell, a label-value pair, or a metadata row, don't use the `empty state` component.
+**Missing values in a table**
+"--" stands for a value that doesn't exist yet. "Not in a run" is more descriptive than "--". The Notes cells are blank because there is nothing to show.
+* **No value yet, but there could be one later:** show "--" by default. Better, say what the situation is: "Run name: --" becomes "Not in a run".
+* **There can never be a value:** show nothing (blank) by default. Better, say why: "QC status: not evaluable".
+* **Never show "N/A".** Users sometimes read it as a system or access problem.
+* **Editable fields:** leave them empty, and use hint text if users need guidance on what to enter.
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+## UI text
+* Start with what is missing, using the object type of your context: "No reference files", "No runs yet".
+* Then, if it helps, say why or when content will appear and what to do: "No QC metrics yet. They appear after cycle 26."
+* For no results, repeat the search term or name the filter, and say how to widen the search: "No samples match "LP-2027". Check the sample ID or clear the search."
+* When content didn't load, follow the pattern "<Items> didn't load. <Why, if you know.> <What to do next.>": "Instrument logs didn't load. The instrument may be offline. Try again in a few minutes."
+* A positive message can replace a plain "No <items>" when nothing needs attention: "No alerts. All 6 instruments are running normally."
+* A single short phrase has no end punctuation. Use punctuation as soon as the message has more than one sentence.
+* Label actions with a verb and the object: "Plan run", "Clear filters", "Try again".
+## Accessibility
+* Make the actions in the empty state reachable and usable with the keyboard alone.
+* Don't refresh the page or redirect users automatically when there are no results. It is disorienting.
+* When a search or a filter updates the results without a page load, announce the empty state to screen readers, for example with an `aria-live="polite"` region.
+* The illustration is decorative: hide it from screen readers. The text carries the message.
+* Don't rely on a symbol alone for an empty value. Give "--" an accessible name, such as "No value", so screen readers don't read "dash dash".
+**Sheet**
+**Table and data grid**
+**Label-value pair**
+**Interaction and navigation**
+<callout background="4">
+**Open question for the design system team.** The illustration slot only has the default info illustration today. A Figma note on the library says "Illustrations coming soon + new illustration component", and an "empty state asset" is on the team's list. Until it ships, use the default illustration for every case, including errors and no-results states, or turn the illustration off. The default illustration is also bound to primitives (`neutral-99`, `neutral-70`): should it use semantic tokens?
+</callout>
+######## eula.md
+title: EULA
+introduction: An end-user license agreement (EULA) is a legally binding document that defines the user's rights and restrictions when using a software product; users accept or decline it before they use the application.
+<callout background="1">
+**Changed in Radiance 4.** The Illumina logo no longer needs its own placement: the V4 [global header](../navigation/header.md) already centers it, so the EULA screens use the global header without its controls. Long terms are a full page. Brief terms used a modal in V3; in V4 [modal dialogs](../overlay/modal-dialog.md) are kept for backwards compatibility (see the open question below). Button labels are in sentence case: "I accept" and "I decline".
+</callout>
+## Problem
+Customers want users to agree to the terms of use, so that users are legally bound to the allowed use of the application.
+## Solution
+Show the terms before the user uses the application, and ask the user to accept or decline them. Pick the variant from the content:
+* **Full page** when the terms are long and the user has to scroll.
+* **Modal** when the terms are brief.
+* **Modal with checkboxes** when the user must agree to specific conditions before accepting.
+Every variant has an "I accept" and an "I decline" button. "I decline" takes the user back to the previous page, without access to the application.
+## Use when
+- Users must accept the terms of use before they can use an application.
+## Usage examples
+**Full page**
+Use a full page when the terms are long and the user has to scroll. The terms sit on a [sheet](../layout-and-display/sheet.md) that scrolls on its own, so the buttons stay visible. In V3 the full-page EULA was at most 1440 px wide (from Radiance 3).
+**Modal**
+Use the [modal dialog](../overlay/modal-dialog.md) when the terms are brief. The EULA modal hides the close button of the modal dialog: the user has to accept or decline (see the open question below).
+**Modal with checkboxes**
+Use checkboxes when the user must agree to specific conditions before accepting the terms.
+## Anatomy
+**Anatomy**
+1. **[Global header](../navigation/header.md).** Application name and the centered Illumina logo, without controls.
+2. **Page heading.** "End-user license agreement", or the name of the document.
+3. **Terms.** On a sheet that scrolls when the terms are long.
+4. **I decline.** A medium emphasis [button](../buttons/button.md).
+5. **I accept.** A high emphasis button, last.
+In the modal variants, the title is the modal title (`title 1 emphasis`, Inter Medium 28), the terms and [checkboxes](../inputs/checkbox.md) go in the content slot, and the buttons go in the footer, right-aligned.
+## Interactions
+**Checkboxes not selected**
+Users must select all the required checkboxes before they can accept. Until then, "I accept" is disabled.
+**All checkboxes selected**
+When every required checkbox is selected (`selection=selected`), "I accept" is enabled.
+### Keyboard interactions
+| **Key** | **Interaction** |
+| --- | --- |
+| Tab | Moves focus to the next interactive element: the terms, the checkboxes, then the buttons |
+| Shift + Tab | Moves focus to the previous interactive element |
+| Space | Selects or clears the checkbox in focus |
+| Space or Enter | Activates the button in focus |
+| Arrow keys, Page Up, Page Down | Scroll the terms when they are in focus |
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+## UI text
+* Write checkbox labels as statements the user agrees to, for example "I will use the application for research purposes."
+* Use "I accept" and "I decline" for the buttons.
+* Use the name of the document as the heading, for example "End-user license agreement" or "Terms of use".
+## Accessibility
+* Every interactive element of the EULA, including the scrolling terms, can be reached and used with the keyboard.
+* Make the scrolling terms container focusable (`tabindex="0"`) and give it an accessible name, so keyboard users can scroll it.
+* In the modal variants, keep focus inside the modal until the user accepts or declines.
+* The Radiance 4 library targets WCAG 2.2 compliance.
+**Modal dialog**
+**Checkbox**
+**Sign in**
+Pattern
+<callout background="4">
+**Open question for the design system team.**
+* **Brief terms host.** V3 used a modal for brief terms. The Radiance 4 guidance says modals should be extremely rare and mostly for backwards compatibility, and the `modal` component in the library says so too. A EULA isn't a self-contained task, so a sidecar doesn't fit, and it isn't a short message, so an alert dialog doesn't fit either. Decide whether brief terms keep the modal, or whether every EULA becomes a full page.
+* **"I accept" with checkboxes.** V3 doesn't say whether "I accept" is disabled until the checkboxes are selected, or enabled with an error when the user tries to accept. The images on this page show it disabled. Disabled buttons give no reason why they can't be used, and the [form pattern](../patterns/form.md) keeps primary actions enabled; confirm the behavior.
+* **Hidden close control.** The [modal dialog](../overlay/modal-dialog.md) anatomy has a close button, which the EULA modal hides so users must accept or decline: confirm that hiding it is allowed.
+</callout>
+######## form.md
+title: Form
+introduction: Arrange inputs in a form so that users can enter, edit, and review information quickly and complete their task.
+<callout background="1">
+**Changed in Radiance 4.** Forms no longer live in modals. A self-contained task, such as adding an instrument, goes in a [sidecar](../overlay/sidecar.md). Creating or configuring a complex entity, such as planning a run, uses the [guided task](../page-templates/guided-task.md) template. Editing a whole object on its own page uses the [editable details](../page-templates/editable-details.md) template. Side labels now sit on form-label keylines.
+</callout>
+## Problem
+Users need an efficient way to add, edit, and read information to complete a process, such as registering an instrument, naming a run, or setting up how reports are generated.
+## Solution
+Put the right inputs in a form, in the order users think about the information. Group related inputs into sections. Make the path to completion obvious, with one primary action at the end. Validate when users submit, and help them fix each problem where it is.
+The primary goal of every form is completion: filling it out should be as simple as possible.
+## Use when
+* You need users to enter, edit, or display information about an object.
+* Users create a new object, such as a user, a library, or a workflow.
+* Users change settings.
+Pick the container by the size of the task:
+| Task | Container |
+| --- | --- |
+| Short, self-contained task started from a page, such as "Add instrument" | [Sidecar](../overlay/sidecar.md) (preferred) |
+| Creating or configuring a complex entity with many inputs, such as planning a run | [Guided task](../page-templates/guided-task.md) template, hosted in a sidecar or on its own page |
+| Editing all the attributes of an existing object | [Editable details](../page-templates/editable-details.md) template |
+| A few inputs that change one part of the view, such as a filter | [Popover](../overlay/popover.md) |
+## Do not use when
+* You would put the form in a modal — Radiance 4 hosts forms in a sidecar, guided task, editable details page, or popover instead.
+## Usage examples
+**In a sidecar**
+Users keep the page they started from in view. The form sits on a sheet in the content slot. The footer holds "Cancel" and the primary action together on the trailing side ("Cancel", "Add instrument"), as in the Figma `sidecar`.
+**On an editable details page**
+When users edit a whole object, the form takes the page. Each section is a sheet. The actions are at the bottom of the page: "Cancel" on the leading side, the primary action on the trailing side.
+**In a guided task**
+For complex entities, split the form into steps. The sheets are keylined so they don't stretch across the whole viewport. See [Guided task](../page-templates/guided-task.md).
+## Anatomy
+**Form in a sidecar**
+1. **Form title.** Matches the action that opened it ("Add instrument" opens "Add instrument"). In a sidecar, the sidecar heading (`display title`, Inter 32).
+2. **Label.** `data emphasis` (Inter Medium 14), `label/primary`.
+3. **Required marker.** An asterisk in `label/tertiary` after the label.
+4. **Input.** A [text field](../inputs/text-field.md), [select](../inputs/dropdown-select.md), [checkbox](../inputs/checkbox.md), or other input, `medium` size.
+5. **Hint text (optional).** `data` (Inter 14), `header and copy/tertiary`.
+6. **Error text.** Replaces the hint text. `messaging/error/label-accent-strong` with the `solid/messaging-error` icon. The label and the input border turn red too.
+7. **Actions.** One `high emphasis` primary action, last on the trailing side. "Cancel" is low paired ([see open question](../page-templates/guided-task.md#keyboard-interactions)); other secondary actions are `medium emphasis`.
+Fields are separated by `spacing/between components` (16 px). Sections are separate sheets, `spacing/between sections` (20 px) apart.
+## Layout
+### Label position
+**Labels on top (default)**
+Top labels are fast to fill in: label and input are read in one glance. They leave room for long and translated labels. Use them by default, and always in a sidecar.
+**Labels on the side**
+Side labels take less height and make filled-in values easy to scan, which suits long forms that users review and edit, such as editable details pages. Side labels sit on a form-label keyline, so all inputs of the form start at the same place, `spacing/between components` (16 px) after the label column.
+**Form-label keylines**
+`keylines/form label sm` (160 px), `md` (200 px), and `lg` (320 px). Pick the smallest keyline that fits the longest label of the form without wrapping, and use the same keyline for the whole form.
+### Columns
+**Single column (default)**
+A single column gives a clear top-to-bottom path to completion. Use it for long and complex forms, and always in a sidecar.
+**Two columns**
+Use two columns sparingly, for short forms on wide pages where related fields of similar length go together. Use top labels, and set the tab order to go down the first column before moving to the next.
+### Field width
+Make each input as wide as the content you expect. Prefer about three widths per form (from Radiance 3). Make selects wide enough for their longest option, because options can't scroll horizontally. For notes and comments, use a wide [text area](../inputs/text-area.md).
+## Interactions
+### Opening a form
+A form opens from a page action, a menu item, or a link. Its title repeats the words of what the user clicked: "Lab settings" in a menu opens "Lab settings", and "Add instrument" opens "Add instrument". Use a noun for an object and a verb with a noun for an action.
+When creating an object, leave inputs empty unless there is a meaningful default.
+### Required fields
+**Required fields**
+Mark every required field with an asterisk, even when most fields are required. Don't mark optional fields.
+### Submitting
+* A form has one primary action that submits it, such as "Add instrument" or "Save lab information". It is the last button on the trailing side.
+* Keep the primary action enabled (from Radiance 3). Users can't tell why a button is disabled, and disabled buttons can't be focused. Validate on submit instead. One possible exception: the [EULA](eula.md) modal disables "I accept" until users select the required checkboxes (an open question on that page).
+* Disable the primary action only for a short time: while the form is being saved, to avoid submitting twice, or while a background task inside the form runs, such as a file upload. Then show what is happening, for example "Uploading sample sheet…".
+* After a successful submit, close the sidecar or go back to the page the user came from. Confirm with a [toast](../feedback/toast-notification.md) when the saved item isn't visible after saving, for example after a sidecar closes. When the change is visible in place, the new value is the confirmation: no toast.
+### Validation
+Validate when users submit, not while they type: don't show errors before users have had a chance to fill in the form. Remove an error once the user has fixed it and leaves the field.
+**Field errors**
+Show each problem next to its field. The error text replaces the hint text and says how to fix the problem.
+**Error summary in a sidecar**
+When several fields have errors, or the form is long, summarize at the top of the form with a content-level error banner, and move focus to it.
+**Error summary on a page**
+On a full-page form, the summary is a page-level error banner under the page header. Link each item to its field. Use the banner alone for problems that aren't about one field, such as a server error.
+Typical checks:
+* Format: "Enter an email address with a domain, like name@lab.org."
+* Range: "Enter an end date after the start date."
+* Length: "Use 8 characters or more."
+* Uniqueness: "A run with this name already exists. Enter a different name."
+## Guidelines
+| Rule | Image | Caption | Description |
+| :--- | :--- | :--- | :--- |
+Inputs stay `medium` in forms, including forms on sheets: only toolbars use `small` inputs. The footers of sidecars and page templates use `medium` buttons, as in Figma.
+## UI text
+* **Labels:** sentence case, no end punctuation, usually two or three words. Use your users' terms, not internal jargon. Use a colon only for a read-only value shown on the same line as its label.
+* **Hint text:** formats and guidance, such as "IS- followed by 4 digits, for example IS-0063". Don't repeat the label.
+* **Error text:** one or two short sentences that say what to do, starting with a verb, ending with a period: "Enter a name for the instrument."
+* **Buttons:** a verb and the object for the primary action ("Add instrument", "Save lab information"), "Cancel" to leave.
+* **Options:** focus on what differs between options. Put what they share in the group label.
+## Accessibility
+* Give every input a visible label, tied to it in code. Group checkboxes and radio buttons under a group label (`fieldset` and `legend`).
+* Follow a logical tab order: top to bottom, and column by column in two-column forms.
+* Mark required fields in code too (`required` or `aria-required`), not only with the asterisk.
+* Tie hint and error text to the input with `aria-describedby`. Errors always have an icon and text, never color alone.
+* After a failed submit, move focus to the error summary, or to the first field in error when there is no summary.
+* Let users submit with Enter in single-line inputs.
+**Sidecar**
+**Guided task**
+Template
+**Editable details**
+Template
+**Text field**
+**Select**
+**Checkbox**
+**Banner**
+* Wroblewski, Luke. "Web Form Design." *Rosenfeld Media*, 2008.
+* Jarrett, Caroline. "Forms that Work: Designing Web Forms for Usability." *Morgan Kaufmann*, 2008.

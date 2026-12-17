@@ -1,0 +1,547 @@
+     1	<?php
+     2	
+     3	use Caligrafy\Database;
+     4	use Caligrafy\Notify;
+     5	use Caligrafy\ServiceError;
+     6	
+     7	/**
+     8	 * Tracker: sends the parts of a plan, then moves each transfer through its life:
+     9	 *   scheduled -> initiated -> processing -> completed            (into an account)
+    10	 *   scheduled -> initiated -> processing -> ready -> completed   (cash: a code waits at an ATM or an agent)
+    11	 * with a retry on the same rail, then a fallback to the next best rail, before failing and giving the money back.
+    12	 * Transfers held by the risk checks wait in `review` for an administrator.
+    13	 * Every change is a provider event: the simulated provider is polled, a real one calls receive_provider_event.
+    14	 */
+    15	class Tracker
+    16	{
+    17	    const ATM_CODE_MINUTES = 30;
+    18	    const AGENT_CODE_HOURS = 72;
+    19	
+    20	    /**
+    21	     * Sends a chosen option. Idempotent: the same key returns the transfers it already created.
+    22	     * @return array ['plan_ref', 'transfers' => rows, 'pin' => the ATM PIN shown once, or null, 'replayed' => bool]
+    23	     */
+    24	    public static function send($userId, array $plan, array $option, $key, array $extra = array())
+    25	    {
+    26	        $existing = self::byKey($userId, $key);
+    27	        if ($existing) {
+    28	            return array('plan_ref' => $existing[0]['plan_ref'], 'transfers' => $existing, 'pins' => array(), 'replayed' => true);
+    29	        }
+    30	        $now = GetGo::now();
+    31	        $planRef = 'gg_' . bin2hex(random_bytes(6));
+    32	        $scheduled = !empty($extra['scheduled_for']) ? new DateTimeImmutable($extra['scheduled_for']) : null;
+    33	        if ($scheduled && $scheduled <= $now) {
+    34	            $scheduled = null;
+    35	        }
+    36	        $pins = array();
+    37	        try {
+    38	            Database::transaction(function () use ($userId, $plan, $option, $key, $extra, $now, $planRef, $scheduled, &$pins) {
+    39	                // the balance is read again inside the transaction: two sends at once cannot spend it twice
+    40	                Database::execute('SELECT id FROM profiles WHERE user_id = ? FOR UPDATE', array($userId));
+    41	                if (Ledger::balance($userId) < $option['net'] + $option['fee']) {
+    42	                    throw ServiceError::conflict('Your balance changed: you have ' . GetGo::usd(Ledger::balance($userId)) . ' available.');
+    43	                }
+    44	                $count = count($option['parts']);
+    45	                foreach ($option['parts'] as $i => $part) {
+    46	                    $rail = GetGo::rail($part['rail_code']);
+    47	                    $destination = isset($part['destination_id']) ? Database::table('destinations')->find($part['destination_id']) : null;
+    48	                    $flag = Ledger::risk($userId, $part['amount'], $destination);
+    49	                    $isCash = isset($part['cash_point_id']);
+    50	                    $row = array(
+    51	                        'user_id' => $userId,
+    52	                        'direction' => 'out',
+    53	                        'goal' => $isCash ? 'cash' : 'account',
+    54	                        'plan_ref' => $planRef,
+    55	                        'part' => $i + 1,
+    56	                        'parts' => $count,
+    57	                        'idempotency_key' => $key,
+    58	                        'destination_id' => $part['destination_id'] ?? null,
+    59	                        'cash_point_id' => $part['cash_point_id'] ?? null,
+    60	                        'rail_code' => $part['rail_code'],
+    61	                        'fallback_rail' => self::fallbackFor($plan, $part),
+    62	                        'amount' => $part['amount'],
+    63	                        'fee' => $part['fee'],
+    64	                        'cost' => $part['cost'],
+    65	                        'net' => $part['net'],
+    66	                        'currency' => $option['currency'],
+    67	                        'fx_rate' => $option['currency'] === 'LBP' ? GetGo::lbpRate() : null,
+    68	                        'net_local' => $option['currency'] === 'LBP' ? round($part['net'] * GetGo::lbpRate(), -3) : null,
+    69	                        'why' => mb_substr($option['why'] ?: $part['explainer'], 0, 255),
+    70	                        'fee_saved' => $i === 0 ? $option['fee_saved'] : 0,
+    71	                        'recipient_name' => $isCash ? mb_substr($extra['recipient_name'] ?? '', 0, 120) : '',
+    72	                        'recipient_phone' => $isCash ? mb_substr($extra['recipient_phone'] ?? '', 0, 24) : '',
+    73	                        'scheduled_for' => $scheduled ? GetGo::stamp($scheduled) : null,
+    74	                        'flagged' => $flag ? 1 : 0,
+    75	                        'flag_reason' => $flag,
+    76	                    );
+    77	                    if ($isCash) {
+    78	                        $row['pickup_code'] = GetGo::digits($rail['kind'] === 'atm' ? 8 : 6);
+    79	                        if ($rail['kind'] === 'atm') {
+    80	                            $pin = GetGo::digits(4);
+    81	                            $row['pin_hash'] = password_hash($pin, PASSWORD_DEFAULT);
+    82	                            $pins[$i + 1] = $pin;
+    83	                        }
+    84	                    }
+    85	                    $timeline = GetGo::step(null, 'initiated', 'You confirmed ' . GetGo::usd($part['amount']) . ' via ' . $rail['name'] . ' (simulated)');
+    86	                    if ($flag) {
+    87	                        $row['status'] = 'review';
+    88	                        $row['status_text'] = $flag;
+    89	                        $timeline = GetGo::step($timeline, 'review', 'Held for a quick check: ' . $flag);
+    90	                    } elseif ($scheduled) {
+    91	                        $row['status'] = 'scheduled';
+    92	                        $row['status_text'] = 'Leaves ' . GetGo::clock($scheduled, GetGo::timezoneOf(self::countryOf($userId)));
+    93	                        $timeline = GetGo::step($timeline, 'scheduled', $row['status_text'] . ', when it costs less');
+    94	                    } else {
+    95	                        $row['status'] = 'initiated';
+    96	                        $row['status_text'] = 'Getting it ready';
+    97	                    }
+    98	                    $row['timeline'] = $timeline;
+    99	                    $id = Database::table('transfers')->insert($row);
+   100	                    if ($row['status'] === 'initiated') {
+   101	                        self::submit($id);
+   102	                    }
+   103	                }
+   104	            });
+   105	        } catch (\PDOException $e) {
+   106	            // the unique (user, key, part) index: a second click or a retried request with the same key
+   107	            $existing = self::byKey($userId, $key);
+   108	            if ($existing) {
+   109	                return array('plan_ref' => $existing[0]['plan_ref'], 'transfers' => $existing, 'pins' => array(), 'replayed' => true);
+   110	            }
+   111	            throw $e;
+   112	        }
+   113	        return array('plan_ref' => $planRef, 'transfers' => self::byKey($userId, $key), 'pins' => $pins, 'replayed' => false);
+   114	    }
+   115	
+   116	    public static function byKey($userId, $key)
+   117	    {
+   118	        return Database::table('transfers')->where(array('user_id' => $userId, 'idempotency_key' => $key))->orderBy('part')->get();
+   119	    }
+   120	
+   121	    /** The next best rail to the same place, kept for a fallback */
+   122	    private static function fallbackFor(array $plan, array $part)
+   123	    {
+   124	        if (isset($part['cash_point_id'])) {
+   125	            return $part['rail_code'] === 'ATM_CASH' ? 'AGENT_CASH' : '';
+   126	        }
+   127	        foreach ($plan['options'] as $o) {
+   128	            $p = $o['parts'][0];
+   129	            if (!$o['split'] && $p['rail_code'] !== $part['rail_code'] && ($p['destination_id'] ?? null) === $part['destination_id']) {
+   130	                return $p['rail_code'];
+   131	            }
+   132	        }
+   133	        return '';
+   134	    }
+   135	
+   136	    private static function countryOf($userId)
+   137	    {
+   138	        return Database::table('profiles')->where('user_id', $userId)->value('country') ?: 'LB';
+   139	    }
+   140	
+   141	    /** Hands a transfer to its rail's provider (the first time, a retry, or a fallback) */
+   142	    private static function submit($id, $text = null)
+   143	    {
+   144	        $t = Database::table('transfers')->find($id);
+   145	        $rail = GetGo::rail($t['rail_code']);
+   146	        $t['attempts'] = (int) $t['attempts'] + 1;
+   147	        $t['first_rail'] = self::firstRail($t);
+   148	        $answer = Providers::of($rail)->submit($t, $rail);
+   149	        $timing = GetGo::arrival($rail, GetGo::now());
+   150	        $isCash = $t['goal'] === 'cash';
+   151	        Database::table('transfers')->where('id', $id)->update(array(
+   152	            'attempts' => $t['attempts'],
+   153	            'provider_ref' => $answer['reference'],
+   154	            'will_fail' => $answer['will_fail'] ?? 0,
+   155	            'status' => 'processing',
+   156	            'status_text' => $text ?: ($isCash ? 'Preparing your pickup code' : 'On its way through ' . $rail['name']),
+   157	            'expected_at' => GetGo::stamp($timing['arrives']),
+   158	            'timeline' => GetGo::step($t['timeline'], 'processing', $text ?: $answer['message']),
+   159	        ));
+   160	    }
+   161	
+   162	    private static function firstRail(array $t)
+   163	    {
+   164	        $steps = json_decode($t['timeline'] ?: '[]', true) ?: array();
+   165	        foreach ($steps as $s) {
+   166	            if (preg_match('/via (.+) \(simulated\)$/', $s['text'], $m)) {
+   167	                foreach (GetGo::rails() as $rail) {
+   168	                    if ($rail['name'] === $m[1]) {
+   169	                        return $rail['code'];
+   170	                    }
+   171	                }
+   172	            }
+   173	        }
+   174	        return $t['rail_code'];
+   175	    }
+   176	
+   177	    /** Moves one transfer forward if its time has come. Returns the row after the change. */
+   178	    public static function advance($id)
+   179	    {
+   180	        $events = array();
+   181	        Database::transaction(function () use ($id, &$events) {
+   182	            $rows = Database::execute('SELECT * FROM transfers WHERE id = ? FOR UPDATE', array($id));
+   183	            $t = $rows[0] ?? null;
+   184	            if (!$t || $t['direction'] !== 'out') {
+   185	                return;
+   186	            }
+   187	            $now = GetGo::now();
+   188	            switch ($t['status']) {
+   189	                case 'scheduled':
+   190	                    if (GetGo::at($t['scheduled_for']) <= $now) {
+   191	                        self::submit($id, 'Left at the time you chose');
+   192	                    }
+   193	                    break;
+   194	                case 'initiated':
+   195	                    self::submit($id);
+   196	                    break;
+   197	                case 'processing':
+   198	                case 'retrying':
+   199	                    $rail = GetGo::rail($t['rail_code']);
+   200	                    if ($t['status'] === 'retrying') {
+   201	                        if (GetGo::at($t['expected_at']) <= $now) {
+   202	                            self::submit($id, strpos($t['status_text'], 'Switching') !== false ? 'Now going via ' . $rail['name'] : 'Trying ' . $rail['name'] . ' again');
+   203	                        }
+   204	                        break;
+   205	                    }
+   206	                    $event = Providers::of($rail)->poll($t, $rail);
+   207	                    $events = array_merge($events, self::apply($t, $event));
+   208	                    break;
+   209	                case 'ready':
+   210	                    if (GetGo::at($t['expires_at']) <= $now) {
+   211	                        self::change($t, 'expired', 'The code expired before pickup: ' . GetGo::usd($t['amount']) . ' is back in your balance');
+   212	                        $events[] = array($t, 'Your pickup code expired', GetGo::usd($t['amount']) . ' is back in your GetGo balance.');
+   213	                    }
+   214	                    break;
+   215	            }
+   216	        });
+   217	        foreach ($events as $e) {
+   218	            self::notify($e[0], $e[1], $e[2]);
+   219	        }
+   220	        return Database::table('transfers')->find($id);
+   221	    }
+   222	
+   223	    /** Applies a provider event (polled, or received by the webhook). Returns notifications to send after commit. */
+   224	    public static function apply(array $t, array $event)
+   225	    {
+   226	        $rail = GetGo::rail($t['rail_code']);
+   227	        $events = array();
+   228	        if ($event['status'] === 'processing') {
+   229	            return $events;
+   230	        }
+   231	        if ($event['status'] === 'delivered') {
+   232	            if ($t['goal'] === 'cash') {
+   233	                $point = Database::table('cash_points')->find($t['cash_point_id']);
+   234	                $expires = $rail['kind'] === 'atm'
+   235	                    ? GetGo::now()->modify('+' . self::ATM_CODE_MINUTES . ' minutes')
+   236	                    : GetGo::now()->modify('+' . self::AGENT_CODE_HOURS . ' hours');
+   237	                self::change($t, 'ready', 'Your cash is ready at ' . ($point['name'] ?? 'the cash point'), array('expires_at' => GetGo::stamp($expires)));
+   238	                $events[] = array($t, 'Your cash is ready', GetGo::usd($t['net']) . ' is waiting at ' . ($point['name'] ?? 'the cash point') . '. Code ' . $t['pickup_code'] . '.');
+   239	            } else {
+   240	                self::change($t, 'completed', 'Arrived: ' . GetGo::usd($t['net']) . ' is in ' . self::destinationLabel($t), array('completed_at' => GetGo::stamp(GetGo::now())));
+   241	                $events[] = array($t, 'Your money has arrived', GetGo::usd($t['net']) . ' landed in ' . self::destinationLabel($t) . '.');
+   242	            }
+   243	            return $events;
+   244	        }
+   245	        // failed: retry once on the same rail, then fall back, then give the money back
+   246	        if ((int) $t['attempts'] < 2) {
+   247	            self::change($t, 'retrying', $event['message'] . '. Trying again in a few seconds', array('expected_at' => GetGo::stamp(GetGo::now()->modify('+5 seconds'))));
+   248	            return $events;
+   249	        }
+   250	        $fallback = $t['fallback_rail'] ? GetGo::rail($t['fallback_rail']) : null;
+   251	        if ($fallback && (int) $fallback['enabled'] && $fallback['code'] !== $t['rail_code']) {
+   252	            $changes = array('rail_code' => $fallback['code'], 'fallback_rail' => '');
+   253	            $where = '';
+   254	            if ($t['goal'] === 'cash') {
+   255	                $agent = self::nearestAgent($t);
+   256	                if (!$agent) {
+   257	                    return self::fail($t, $event['message']);
+   258	                }
+   259	                $changes += array('cash_point_id' => $agent['id'], 'pickup_code' => GetGo::digits(6), 'pin_hash' => '');
+   260	                $where = ', at ' . $agent['name'];
+   261	            }
+   262	            // never charge more because the first way failed: the person keeps the lower fee
+   263	            $fee = min((float) $t['fee'], GetGo::fee($fallback, (float) $t['amount']));
+   264	            $changes += array('fee' => $fee, 'net' => round($t['amount'] - $fee, 2), 'cost' => GetGo::cost($fallback, (float) $t['amount']));
+   265	            self::change($t, 'retrying', $event['message'] . '. Switching to ' . $fallback['name'] . $where, $changes + array('expected_at' => GetGo::stamp(GetGo::now())));
+   266	            $events[] = array($t, 'We found another way', $rail['name'] . ' did not go through, so your money is now going via ' . $fallback['name'] . $where . '. Same fee or less.');
+   267	            return $events;
+   268	        }
+   269	        return self::fail($t, $event['message']);
+   270	    }
+   271	
+   272	    private static function fail(array $t, $message)
+   273	    {
+   274	        self::change($t, 'failed', $message . '. ' . GetGo::usd($t['amount']) . ' is back in your balance');
+   275	        return array(array($t, 'Your transfer did not go through', GetGo::usd($t['amount']) . ' is back in your GetGo balance. ' . $message . '.'));
+   276	    }
+   277	
+   278	    private static function nearestAgent(array $t)
+   279	    {
+   280	        $from = Database::table('cash_points')->find($t['cash_point_id']);
+   281	        $best = null;
+   282	        foreach (Database::table('cash_points')->where(array('kind' => 'agent', 'country' => $from['country'] ?? 'LB'))->whereIn('status', array('online', 'low'))->get() as $a) {
+   283	            if ((float) $a['usd_cash'] < (float) $t['amount']) {
+   284	                continue;
+   285	            }
+   286	            $km = GetGo::km((float) $from['lat'], (float) $from['lng'], (float) $a['lat'], (float) $a['lng']);
+   287	            if ($best === null || $km < $best[0]) {
+   288	                $best = array($km, $a);
+   289	            }
+   290	        }
+   291	        return $best ? $best[1] : null;
+   292	    }
+   293	
+   294	    /** Changes a transfer's status, with a step on its timeline */
+   295	    public static function change(array $t, $status, $text, array $more = array())
+   296	    {
+   297	        Database::table('transfers')->where('id', $t['id'])->update($more + array(
+   298	            'status' => $status,
+   299	            'status_text' => mb_substr($text, 0, 255),
+   300	            'timeline' => GetGo::step($t['timeline'], $status, $text),
+   301	        ));
+   302	    }
+   303	
+   304	    public static function destinationLabel(array $t)
+   305	    {
+   306	        if (!$t['destination_id']) {
+   307	            return 'your account';
+   308	        }
+   309	        $d = Database::table('destinations')->find($t['destination_id']);
+   310	        return $d ? $d['label'] . ($d['last4'] ? ' ••' . $d['last4'] : '') : 'your account';
+   311	    }
+   312	
+   313	    /** Simulation only: brings the next step forward, so a 2-day bank transfer can be watched in seconds */
+   314	    public static function skipAhead(array $t)
+   315	    {
+   316	        $now = GetGo::stamp(GetGo::now()->modify('-1 second'));
+   317	        $changes = array('expected_at' => $now);
+   318	        if ($t['status'] === 'scheduled') {
+   319	            $changes['scheduled_for'] = $now;
+   320	        }
+   321	        Database::table('transfers')->where('id', $t['id'])->update($changes);
+   322	        return self::advance($t['id']);
+   323	    }
+   324	
+   325	    /**
+   326	     * Pays out a ready cash code at a cash point (the ATM or the agent's counter).
+   327	     * ATM: the code and its PIN (3 wrong PINs lock the code and give the money back). Agent: the code and the name on the ID.
+   328	     */
+   329	    public static function redeem($cashPointId, $code, $pin, $name)
+   330	    {
+   331	        $point = Database::table('cash_points')->find($cashPointId);
+   332	        if (!$point) {
+   333	            throw ServiceError::notFound('No cash point #' . (int) $cashPointId);
+   334	        }
+   335	        $result = Database::transaction(function () use ($point, $code, $pin, $name) {
+   336	            $rows = Database::execute("SELECT * FROM transfers WHERE pickup_code = ? AND status = 'ready' FOR UPDATE", array($code));
+   337	            $t = $rows[0] ?? null;
+   338	            if (!$t) {
+   339	                throw ServiceError::invalid(array('code' => 'This code is not ready for pickup, or was already used.'));
+   340	            }
+   341	            $rail = GetGo::rail($t['rail_code']);
+   342	            if (($rail['kind'] === 'atm') !== ($point['kind'] === 'atm')) {
+   343	                throw ServiceError::invalid(array('code' => $rail['kind'] === 'atm' ? 'This is an ATM code: use it at a partner ATM.' : 'This code is for an agent counter.'));
+   344	            }
+   345	            if ($rail['kind'] === 'atm') {
+   346	                if (!password_verify((string) $pin, $t['pin_hash'])) {
+   347	                    $tries = (int) $t['pin_tries'] + 1;
+   348	                    if ($tries >= 3) {
+   349	                        self::change($t, 'expired', 'Locked after 3 wrong PINs: ' . GetGo::usd($t['amount']) . ' is back in the balance', array('pin_tries' => $tries));
+   350	                        return array('locked' => true, 't' => $t);
+   351	                    }
+   352	                    Database::table('transfers')->where('id', $t['id'])->update(array('pin_tries' => $tries));
+   353	                    return array('wrong_pin' => 3 - $tries);
+   354	                }
+   355	            } elseif ($t['recipient_name'] !== '' && mb_strtolower(trim($name)) !== mb_strtolower(trim($t['recipient_name']))) {
+   356	                throw ServiceError::invalid(array('name' => 'The name does not match the person this cash is for.'));
+   357	            }
+   358	            $cash = $t['currency'] === 'LBP' ? 'lbp_cash' : 'usd_cash';
+   359	            $out = $t['currency'] === 'LBP' ? (float) $t['net_local'] : (float) $t['net'];
+   360	            if ((float) $point[$cash] < $out) {
+   361	                throw ServiceError::conflict('This machine does not hold enough cash right now. The code still works at another partner ' . ($point['kind'] === 'atm' ? 'ATM' : 'agent') . '.');
+   362	            }
+   363	            Database::table('cash_points')->where('id', $point['id'])->decrement($cash, $out, array('cash_updated_at' => GetGo::stamp(GetGo::now())));
+   364	            self::change($t, 'completed', 'Cash collected at ' . $point['name'], array('completed_at' => GetGo::stamp(GetGo::now()), 'cash_point_id' => $point['id']));
+   365	            return array('paid' => true, 't' => $t, 'out' => $out);
+   366	        });
+   367	        if (isset($result['wrong_pin'])) {
+   368	            throw ServiceError::invalid(array('pin' => 'Wrong PIN. ' . $result['wrong_pin'] . ' tr' . ($result['wrong_pin'] === 1 ? 'y' : 'ies') . ' left.'));
+   369	        }
+   370	        if (!empty($result['locked'])) {
+   371	            self::notify($result['t'], 'Pickup code locked', 'Three wrong PINs: the code is locked and ' . GetGo::usd($result['t']['amount']) . ' is back in your balance.');
+   372	            throw ServiceError::invalid(array('pin' => 'Wrong PIN three times: this code is now locked and the money went back to its owner.'));
+   373	        }
+   374	        $t = $result['t'];
+   375	        self::notify($t, 'Cash collected', GetGo::usd($t['net']) . ' was collected at ' . $point['name'] . '.');
+   376	        return array(
+   377	            'simulated' => true,
+   378	            'dispensed' => $t['currency'] === 'LBP' ? GetGo::lbp($result['out']) : GetGo::usd($result['out']),
+   379	            'amount' => $result['out'],
+   380	            'currency' => $t['currency'],
+   381	            'transfer_id' => (int) $t['id'],
+   382	            'message' => 'This was a simulation: no real money moved.',
+   383	        );
+   384	    }
+   385	
+   386	    public static function notify(array $t, $title, $body)
+   387	    {
+   388	        try {
+   389	            Notify::user($t['user_id'], array(
+   390	                'title' => mb_substr($title, 0, 80),
+   391	                'body' => mb_substr($body . ' (simulated)', 0, 300),
+   392	                'url' => '/transfers/' . $t['id'],
+   393	                'tag' => 'transfer-' . $t['id'],
+   394	            ));
+   395	        } catch (\Throwable $e) {
+   396	            error_log('GetGo notify: ' . $e->getMessage());
+   397	        }
+   398	    }
+   399	
+   400	    /** The transfers whose time may have come: for the job that runs every minute */
+   401	    public static function due()
+   402	    {
+   403	        return Database::table('transfers')
+   404	            ->where('direction', 'out')
+   405	            ->whereIn('status', array('scheduled', 'initiated', 'processing', 'retrying', 'ready'))
+   406	            ->where(function ($q) {
+   407	                $now = GetGo::stamp(GetGo::now());
+   408	                $q->where('expected_at', '<=', $now)->orWhere('scheduled_for', '<=', $now)->orWhere('expires_at', '<=', $now)->orWhere('status', 'initiated');
+   409	            })
+   410	            ->limit(500)
+   411	            ->pluck('id');
+   412	    }
+   413	}
+     1	<?php
+     2	
+     3	/**
+     4	 * The registry of payment providers: the `provider` column of a rail names one of these.
+     5	 * To plug in a real processor: write a class implementing PaymentProvider, add it to PROVIDERS, and set the rail's
+     6	 * provider column (on /admin or in SQL). Real credentials go in .env, never in the database or the code.
+     7	 */
+     8	class Providers
+     9	{
+    10	    const PROVIDERS = array(
+    11	        'simulated' => SimulatedProvider::class,
+    12	    );
+    13	
+    14	    private static $instances = array();
+    15	
+    16	    public static function of(array $rail)
+    17	    {
+    18	        $name = $rail['provider'] ?: 'simulated';
+    19	        if (!isset(self::PROVIDERS[$name])) {
+    20	            $name = 'simulated';
+    21	        }
+    22	        if (!isset(self::$instances[$name])) {
+    23	            $class = self::PROVIDERS[$name];
+    24	            self::$instances[$name] = new $class();
+    25	        }
+    26	        return self::$instances[$name];
+    27	    }
+    28	
+    29	    public static function names()
+    30	    {
+    31	        return array_keys(self::PROVIDERS);
+    32	    }
+    33	}
+     1	<?php
+     2	
+     3	/**
+     4	 * SimulatedProvider: a payment network that moves no money. It accepts payouts, delivers them at the time the rail
+     5	 * promises, and fails about as often as the rail's success rate says (so retries and fallbacks really happen).
+     6	 *
+     7	 * Test scenarios: an amount whose cents are .44 always fails its first attempt (to watch the retry and the fallback);
+     8	 * .45 fails every attempt on every rail (to watch the money come back).
+     9	 */
+    10	class SimulatedProvider implements PaymentProvider
+    11	{
+    12	    public function name()
+    13	    {
+    14	        return 'simulated';
+    15	    }
+    16	
+    17	    public function available(array $rail)
+    18	    {
+    19	        return (bool) $rail['enabled'];
+    20	    }
+    21	
+    22	    public function submit(array $transfer, array $rail)
+    23	    {
+    24	        return array(
+    25	            'reference' => 'sim_' . bin2hex(random_bytes(8)),
+    26	            'accepted' => true,
+    27	            'message' => 'Accepted by the simulated ' . $rail['name'] . ' network',
+    28	            'guaranteed' => (bool) $rail['instant_guaranteed'],
+    29	            'will_fail' => $this->willFail($transfer, $rail),
+    30	        );
+    31	    }
+    32	
+    33	    public function poll(array $transfer, array $rail)
+    34	    {
+    35	        $expected = GetGo::at($transfer['expected_at']);
+    36	        if ($expected && GetGo::now() < $expected) {
+    37	            return array('status' => 'processing', 'message' => 'On its way through ' . $rail['name']);
+    38	        }
+    39	        if ((int) $transfer['will_fail'] === 1) {
+    40	            return array('status' => 'failed', 'message' => $this->reason($rail));
+    41	        }
+    42	        return array('status' => 'delivered', 'message' => 'Delivered by ' . $rail['name']);
+    43	    }
+    44	
+    45	    /** Whether this attempt will fail: the scenarios above, else a draw against the rail's success rate */
+    46	    private function willFail(array $transfer, array $rail)
+    47	    {
+    48	        $cents = (int) round(fmod((float) $transfer['amount'] * 100, 100));
+    49	        if ($cents === 45) {
+    50	            return 1;
+    51	        }
+    52	        if ($cents === 44) {
+    53	            return (int) $transfer['attempts'] <= 1 && $transfer['rail_code'] === $transfer['first_rail'] ? 1 : 0;
+    54	        }
+    55	        return (random_int(0, 9999) / 10000) >= (float) $rail['success_rate'] ? 1 : 0;
+    56	    }
+    57	
+    58	    private function reason(array $rail)
+    59	    {
+    60	        switch ($rail['kind']) {
+    61	            case 'bank':
+    62	                return 'The receiving bank returned the transfer';
+    63	            case 'card':
+    64	                return 'The card network declined the push';
+    65	            case 'wallet':
+    66	                return 'The wallet network timed out';
+    67	            default:
+    68	                return 'The cash network could not confirm the code';
+    69	        }
+    70	    }
+    71	}
+     1	<?php
+     2	
+     3	/**
+     4	 * The provider abstraction layer: every payment rail is run by a provider. Today every rail runs on
+     5	 * SimulatedProvider; a real processor (an RTP or FedNow bank partner, a push-to-card processor, a wallet or
+     6	 * cash-agent network) implements this interface and is named in the rail's `provider` column. Nothing else changes.
+     7	 *
+     8	 * A provider never receives a raw card or account number: only the masked destination token.
+     9	 */
+    10	interface PaymentProvider
+    11	{
+    12	    /** A short name, the value of rails.provider (e.g. "simulated") */
+    13	    public function name();
+    14	
+    15	    /** Is the network up now for this rail? (a real provider asks its status endpoint) */
+    16	    public function available(array $rail);
+    17	
+    18	    /**
+    19	     * Sends a payout. Returns ['reference' => provider id, 'accepted' => bool, 'message' => string,
+    20	     * 'guaranteed' => bool (the provider commits to instant delivery)].
+    21	     * $transfer['idempotency_key'] and part must be passed on so a retried call never pays twice.
+    22	     */
+    23	    public function submit(array $transfer, array $rail);
+    24	
+    25	    /**
+    26	     * Where a payout stands now, as an event: ['status' => 'processing'|'delivered'|'failed', 'message' => string].
+    27	     * A real provider is usually asked by its webhook instead (Route::webhook -> receive_provider_event).
+    28	     */
+    29	    public function poll(array $transfer, array $rail);
+    30	}
