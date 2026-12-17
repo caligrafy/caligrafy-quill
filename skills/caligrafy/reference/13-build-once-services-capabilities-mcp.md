@@ -53,8 +53,8 @@ Claude then does the following:
 + It adds the channels you need to `application/config/routing/web.php` (`Route::page`, `Route::form`,
   `Route::capability`, `Route::capabilities`, `Route::mcp`) and runs `php caligrafer.php client` for a Vue app.
 + It creates a token only when an agent or a program needs one, shows it once, and never writes it in a file.
-+ It checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`), and
-  writes a test in `tests/` (`php caligrafer.php test`).
++ It checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`),
+  writes a test in `tests/` (`php caligrafer.php test`), and runs `php caligrafer.php check`.
 
 **Check** these points before you say OK:
 + `php caligrafer.php capabilities` lists it with the scope and the flag you expect (`read`, `writes`, `destroys`).

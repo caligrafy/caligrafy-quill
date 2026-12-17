@@ -50,7 +50,7 @@ otherwise show the list."
 For a new request, the `caligrafy` skill never writes a controller. Claude writes a capability in
 `application/services/<Folder>/`, `webOnly: true` only when the request needs it, and one line of
 `application/config/routing/web.php`. To move an existing controller, it writes one capability per action, swaps the
-routes, removes the controller, and runs `php caligrafer.php test`. Ask the `caligrafy-reviewer` agent to review it,
+routes, removes the controller, and runs `php caligrafer.php test` and `php caligrafer.php check`. Ask the `caligrafy-reviewer` agent to review it,
 because it flags new controllers where a declared route fits.
 
 **Check**

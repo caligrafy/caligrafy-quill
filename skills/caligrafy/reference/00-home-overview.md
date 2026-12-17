@@ -80,7 +80,7 @@ Everything Claude does is plain Caligrafy that you can write yourself, in the sa
 | Step | What you do | With |
 | --- | --- | --- |
 | **1. Describe it** | a running project, your tables, and each feature written once with its rules | `.bin/caligrafer quickstart`, `create_db.sql` and a model, a capability (`php caligrafer.php service`) |
-| **2. Approve it** | every experience and every permission, checked | `Route::page`, `Route::form`, `Route::auth`, `Route::capabilities`, `Route::mcp`, `scope` and `level`, tests, the reviewer, `php caligrafer.php doctor` |
+| **2. Approve it** | every experience and every permission, checked | `Route::page`, `Route::form`, `Route::auth`, `Route::capabilities`, `Route::mcp`, `scope` and `level`, tests, the reviewer, `php caligrafer.php check` and `doctor` |
 | **3. Ship it** | your application at a public address | the production `Dockerfile`, `php caligrafer.php cloud deploy` |
 
 The [course](https://github.com/caligrafy/caligrafy-quill-course) teaches both ways. You can follow it with Claude, or
@@ -187,7 +187,8 @@ feature step by step, with the table, the model, the page, a form and sign-in.
   OpenRouter, Ollama...), chatbots, face detection and machine learning in the browser, search and social metadata.
 + **Made for AI-assisted development.** A [Claude Code plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin)
   knows the framework. It builds features the Caligrafy way, or a whole application from your idea, and puts it
-  online. `AGENTS.md` guides other coding agents.
+  online. `AGENTS.md` guides other coding agents, and Codex, Cursor, Copilot and Gemini find their own files
+  (`.agents/skills`, `.cursor/rules`, `.github/copilot-instructions.md`, `GEMINI.md`).
 + **Online in a few commands.** Every project has a production `Dockerfile`, and the database is prepared at every
   start. With [Caligrafy Cloud](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#cloud),
   `php caligrafer.php cloud deploy` puts the app at `https://<name>.caligrafy.com`, and every new app is free for its
@@ -195,7 +196,7 @@ feature step by step, with the table, the model, the page, a form and sign-in.
 + **Sell what you built.** You can offer an app that is online on the [marketplace of caligrafy.com](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#marketplace).
   Caligrafy sells a prompt that recreates it, and you earn 25% of every sale. `/caligrafy-quill:marketplace` reads
   your code, screenshots its key features and submits the listing (`php caligrafer.php cloud submit`).
-+ **Tools.** `php caligrafer.php doctor` checks your setup and services, and `call` tries a capability in one line.
++ **Tools.** `php caligrafer.php doctor` checks your setup and services, `check` reads your code for the framework's rules, and `call` tries a capability in one line.
   `migrate` changes the database, `test` runs your tests and `queue work` runs background jobs. `update` moves a
   project to the latest release in one command (keeping what you changed), `upgrade` updates its `application/`
   templates and tells you what to check, and `version` tells you which release you run.

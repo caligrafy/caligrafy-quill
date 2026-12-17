@@ -981,7 +981,8 @@ reports it as `paginate-without-page`. Proof: `framework/core/Query.php` (`pagin
 apps of `public/` and reports what breaks the framework's rules (`php caligrafer.php check --rules` lists them, each with
 its gotcha), with `file:line`, the fix and `--json` for agents and CI; it exits 1 on an error, never on a warning. Files
 that are still byte for byte the framework's template are left out (they are the release's), and so are
-`node_modules`, `dist`, `ios` and `android`. It decides from the text alone, so it misses what needs judgment (a vague
-capability description, a scope that is too wide): the `caligrafy-reviewer` agent goes further. An existing controller
-is a warning, never an error, because it keeps working. Run `check` after writing code, `doctor` before shipping,
+`node_modules`, `dist`, `vendor`, `build`, `ios` and `android`. It decides from the text alone, so it misses what needs judgment (a vague
+capability description, a scope that is too wide): the `caligrafy-reviewer` agent goes further. A controller of the project's own,
+and a model it uses, are warnings, because it keeps working; request data in its SQL and PHP that does not compile are
+still errors. Run `check` after writing code, `doctor` before shipping,
 `test` for behavior. Proof: `framework/core/Checker.php`, `qa/unit/CheckerTest.php`.

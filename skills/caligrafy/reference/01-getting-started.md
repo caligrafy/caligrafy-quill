@@ -179,6 +179,7 @@ Caligrafer is the framework's command line tool. You run it as `php caligrafer.p
 | `token create <name> --scopes ...` | a token for a program or an AI agent ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#token)) |
 | `test [make <Name>]` | runs your app's tests, or writes one ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#test)) |
 | `doctor` | checks the project and its services ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#doctor)) |
+| `check` | reads your code for the framework's rules ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check)) |
 | `update` | moves the project to a newer release ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update)) |
 
 + `php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.36.2` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).

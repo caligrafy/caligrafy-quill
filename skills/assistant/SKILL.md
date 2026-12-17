@@ -139,6 +139,7 @@ when `php caligrafer.php snap` or `doctor` says it is missing, then commit `comp
 
 ```bash
 php caligrafer.php snap
+php caligrafer.php check application/views application/config   # 2.37.0+: the card views and hints, no error
 ```
 
 Every line `[ok]` that the app needs. Then, signed in, open `/assistant` (Home greets the person, its sections show

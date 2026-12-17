@@ -80,7 +80,8 @@ On a simulator (development builds call the local site over http, G181): `npm ru
   screen: start Chrome with `--disable-fre --no-first-run` (`/data/local/tmp/chrome-command-line` and
   `am set-debug-app --persistent com.android.chrome`) rather than accepting its terms.
 Walk the whole sign-in on each: Sign in, the site's page, Allow, back in the app, a restart (still signed in), Sign out
-(the token revoked: `/mobile/session` answers 401).
+(the token revoked: `/mobile/session` answers 401). Then `php caligrafer.php check public/<name>` (2.37.0+) reports no
+error: no key in the bundle (G50).
 
 ## 4. Notifications (when the app sends any)
 

@@ -523,7 +523,7 @@ A page has **one** import map. When it maps names of its own (a library it bundl
 | `- $open = isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()` then `if $open` | a `::` on the `if` line after `??` or in a ternary (`if isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()`): it is read as a Pug filter, `Failed to compile: Unknown filter signUpOpen` |
 | `- $tags = implode(', ', array_map(fn ($t) => '#' . $t, $book['tags']))` then `p= $tags` (or `function ($t) { return '#' . $t; }`) | an arrow function in `p= ...`, an attribute or `#{...}`: a fatal `syntax error, unexpected token "isset"` (the page answers 500) |
 
-`php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`.
+`php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`, and since 2.37.0 `php caligrafer.php check` refuses `+` between strings and a layout without `!= importmap()`.
 
 ### Compiled views, debug mode and the Optimizer
 

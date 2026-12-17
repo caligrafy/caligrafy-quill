@@ -22,12 +22,13 @@ git remote get-url origin                         # a GitHub repository
 git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' | grep -v '^framework/settings/'  # must print nothing (.env.php too, 2.19.0+)
 php caligrafer.php doctor --only project
 php caligrafer.php doctor --only packages        # 2.35.0+ (else composer audit): no library with a security advisory (G193)
+php caligrafer.php check                         # 2.37.0+: the framework's rules in the code, no error (G196)
 ```
 
 + **Dockerfile and `Dockerfile.dockerignore`** at the root: 2.4.0 projects have them; an upgraded project copies them
   from the release (they are not templates).
 + **`composer.lock` committed** (G69).
-+ **No secrets in git**: no `.env` (or `.env.production`...) tracked, no keys in code or in `public/`. If one is tracked,
++ **No secrets in git**: no `.env` (or `.env.production`...) tracked, no keys in code or in `public/` (`php caligrafer.php check --only secret-in-client`, 2.37.0+). If one is tracked,
   stop: it must be removed from git *and* rotated (new `APP_KEY`/`API_KEY`, new service keys), because it stays in the
   history. Never print a secret's value; name the file and the key only.
 + **Every `application/models/*/create_db.sql` is safe to run again** (G68): `CREATE TABLE IF NOT EXISTS`, no `DROP`

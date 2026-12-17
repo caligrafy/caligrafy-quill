@@ -35,4 +35,4 @@ repository instead. You get an answer, and the fix ships as a patch release of e
 ## Upgrading
 
 Each minor release has its release notes (linked from the sidebar), which say what changed and what to check after
-`php caligrafer.php update`. The command `php caligrafer.php doctor` reports what a project should change.
+`php caligrafer.php update`. The command `php caligrafer.php doctor` reports what a project should change, and `php caligrafer.php check` what its code should change.
