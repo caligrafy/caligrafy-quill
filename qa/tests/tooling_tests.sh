@@ -201,11 +201,11 @@ fi
 # --- initialize keeps a .git folder unless --yes (it used to delete it without asking) ---------------------------
 mkdir -p "$TMP/initgit" && cd "$TMP/initgit"
 cp -r "$ROOT/framework" "$ROOT/caligrafer.php" . && ln -s "$ROOT/vendor" vendor && mkdir -p public/uploads .git
-cp -r "$ROOT/.claude" "$ROOT/.claude-plugin" "$ROOT/llms.txt" "$ROOT/context7.json" .
+cp -r "$ROOT/.claude" "$ROOT/.claude-plugin" "$ROOT/llms.txt" "$ROOT/llms-medium.txt" "$ROOT/context7.json" .
 cp framework/settings/.env.example .env
 php caligrafer.php initialize < /dev/null >/dev/null 2>&1
 KEPT=$([ -d .git ] && echo yes || echo no)
-INDEX=$([ -e llms.txt ] || [ -e context7.json ] && echo kept || echo removed)
+INDEX=$([ -e llms.txt ] || [ -e llms-medium.txt ] || [ -e context7.json ] && echo kept || echo removed)
 printf '# My app\n\n> What my app does.\n' > llms.txt
 php caligrafer.php initialize --yes < /dev/null >/dev/null 2>&1
 if [ "$KEPT" = yes ] && [ ! -d .git ] && [ -d application ]; then
@@ -235,7 +235,8 @@ fi
 # the framework's index for coding agents describes Caligrafy, not a project: initialize removes it, archives and update
 # leave it out, and a project's own llms.txt survives initialize
 if [ "$INDEX" = removed ] && grep -q '^# My app' llms.txt 2>/dev/null && grep -q '^/llms.txt export-ignore$' "$ROOT/.gitattributes" \
-    && grep -q '^/context7.json export-ignore$' "$ROOT/.gitattributes" && grep -q 'llms(-full)?' "$ROOT/framework/core/Updater.php"; then
+    && grep -q '^/context7.json export-ignore$' "$ROOT/.gitattributes" && grep -q '^/llms-medium.txt export-ignore$' "$ROOT/.gitattributes" \
+    && grep -q 'llms(-full|-medium)?' "$ROOT/framework/core/Updater.php"; then
     ok "caligrafer initialize removes the framework's llms.txt and context7.json, keeps a project's own; releases leave them out"
 else
     ko "the framework's index for agents and projects" "after initialize: $INDEX; project's own llms.txt: $(head -1 llms.txt 2>/dev/null || echo gone)"
@@ -481,7 +482,7 @@ else
     ko "the index for coding agents is stale" "gotchas end at G$LAST: llms.txt and AGENTS.md must say G1-G$LAST; context7.json must be JSON, each rule at most 255 characters, the description 500"
 fi
 if [ -n "${QA_WIKI:-}" ]; then
-    OUT=$(php qa/build-llms-full.php "$QA_WIKI" --check 2>&1) && ok "$OUT" || ko "llms-full.txt is stale" "$OUT"
+    OUT=$(php qa/build-llms-full.php "$QA_WIKI" --check 2>&1) && ok "$OUT" || ko "llms-full.txt or llms-medium.txt is stale" "$OUT"
 fi
 # each coding agent's own files (.agents/skills, Cursor, Copilot, Gemini CLI) are what AGENTS.md and the plugin give
 OUT=$(php qa/build-agent-files.php --check 2>&1) && ok "$OUT" || ko "the agent files are stale" "$OUT"

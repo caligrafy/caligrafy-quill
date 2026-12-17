@@ -17,7 +17,7 @@ Rules an agent must follow in a Caligrafy project:
 - A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
 - After writing code, run `php caligrafer.php check` (2.37.0+, `--json` for agents): it reads the project and names each place that breaks these rules, with its gotcha and its fix. Then `php caligrafer.php test`.
-- Exact signatures are in the API reference, and the verified pitfalls (G1-G196) are in the gotchas. Read them before writing code.
+- Exact signatures are in the API reference, and the verified pitfalls (G1-G197) are in the gotchas. Read them before writing code.
 
 A minimal capability (`application/services/Bookshelf/ListBooks.php`):
 
@@ -84,6 +84,7 @@ The same capability is served everywhere from `web.php` with `Route::page('/book
 
 ## Optional
 
+- [llms-medium.txt](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/llms-medium.txt): the core pages in one file (about 200 KB), enough to build a feature
 - [llms-full.txt](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/llms-full.txt): every wiki page in one file
 - [Caligrafer, the command line](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Caligrafer.md)
 - [Background jobs](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Background-Jobs.md), [scheduled jobs](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Scheduled-Jobs.md), [notifications](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Notifications.md), [the cache](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Caching.md), [dependency injection](https://raw.githubusercontent.com/wiki/caligrafy/caligrafy-quill/Dependency-Injection.md)

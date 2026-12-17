@@ -34,6 +34,7 @@
 + [Migrations, database changes in order](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations)
 + [The cache](https://github.com/caligrafy/caligrafy-quill/wiki/Caching)
 + [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App)
++ [Errors, every code with its cause and its fix](https://github.com/caligrafy/caligrafy-quill/wiki/Errors)
     > + [Testing capabilities](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Capabilities) · [pages, forms and actions](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Pages-Forms-and-Actions) · [the test database](https://github.com/caligrafy/caligrafy-quill/wiki/The-Test-Database)
 + [Dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection)
 + [Validation rules](https://github.com/caligrafy/caligrafy-quill/wiki/6.-Validation)

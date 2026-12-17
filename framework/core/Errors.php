@@ -97,20 +97,25 @@ class Errors extends \stdClass
     /**
      * Sends an error response: HTTP status code and the error text (HTML requests) or
      * {"error": {"code": ..., "message": ...}} (requests that want JSON)
-     * Framework errors keep their message. Other exceptions caught by the application keep theirs too
-     * unless $hideUnknown is true (uncaught exceptions), in which case the message is only shown when APP_DEBUG is true
+     * Framework errors (their codes, and codes the application added with set()) keep their message, and so does a
+     * ServiceError, which answers with its own status (422, 401, 403, 404, 409). Any other throwable is a 500 whose
+     * message is shown only when APP_DEBUG is true (2.37.1): before, an exception caught by the routes file showed its
+     * message in production, and a PDOException (MySQL's 2002 and 2003 share the framework's codes) could print the
+     * database's host and user.
      * @param \Throwable $e the error
-     * @param bool $hideUnknown hides the message of errors that are not framework errors unless APP_DEBUG is true
+     * @param bool $hideUnknown kept for older callers: unknown messages are always hidden unless APP_DEBUG is true
     */
-    public static function handle(\Throwable $e, $hideUnknown = false) {
+    public static function handle(\Throwable $e, $hideUnknown = true) {
+        if ($e instanceof ServiceError) {
+            self::respond($e->status(), $e->status(), $e->getMessage());
+            return;
+        }
         $code = (int)$e->getCode();
-        $known = isset(self::$_errors[$code]) && $e instanceof \Exception;
+        $known = isset(self::$_errors[$code]) && $e instanceof \Exception && !($e instanceof \PDOException);
         $message = $e->getMessage();
         if (!$known) {
             $code = 500;
-            if ($hideUnknown) {
-                $message = self::debug()? '[ERROR 500] ' . $message : self::GENERIC_MESSAGE;
-            }
+            $message = self::debug()? '[ERROR 500] ' . $message : self::GENERIC_MESSAGE;
         }
         self::respond(self::status($code), $code, $message);
     }

@@ -16,7 +16,7 @@ Your code goes in `application/` (routes in `application/config/routing/web.php`
 ## Read before writing code
 - `claude-plugin/skills/caligrafy/SKILL.md` is the index of the framework knowledge and the workflow rules.
 - `claude-plugin/skills/caligrafy/reference/api-reference.md` has the exact signatures, verified against the source.
-- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G196 (read the relevant ones).
+- `claude-plugin/skills/caligrafy/reference/gotchas.md` lists the verified pitfalls G1-G197 (read the relevant ones).
 - `claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md` covers capabilities, tokens and MCP.
 - `claude-plugin/skills/caligrafy/reference/ui-guidelines.md` says how every new page and client app looks (page components).
 - `ARCHITECTURE.md` explains how a request runs and the build-once design.
@@ -85,7 +85,7 @@ This applies only in the framework repository (`github.com/caligrafy/caligrafy-q
   suite, with Docker; `QA_WIKI=../caligrafy-quill.wiki` also checks the wiki).
 - A change reaches the plugin, the README, the wiki, the version and the changelog, and `.claude/skills/caligrafy-contributor/SKILL.md`
   lists every step. `framework/settings/application` is the template that `initialize` copies to `application/`.
-- `llms.txt` (written by hand) and `llms-full.txt` (`php qa/build-llms-full.php ../caligrafy-quill.wiki`) describe the
+- `llms.txt` (written by hand), `llms-medium.txt` and `llms-full.txt` (`php qa/build-llms-full.php ../caligrafy-quill.wiki`) describe the
   framework to agents, and `context7.json` tells Context7 what to index. `initialize` removes them from a project.
 - `php qa/build-agent-files.php` writes `.agents/skills/`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`
   and `GEMINI.md` from this file's rules and the plugin's skills (`--check` in QA). Never edit those by hand.

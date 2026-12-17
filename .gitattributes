@@ -8,6 +8,7 @@
 # The framework's own index for coding agents and documentation indexes (llmstxt.org, Context7): not a project's
 /llms.txt export-ignore
 /llms-full.txt export-ignore
+/llms-medium.txt export-ignore
 /context7.json export-ignore
 # The framework's own plans and notes (docs/): for contributors, not a project's
 /docs export-ignore

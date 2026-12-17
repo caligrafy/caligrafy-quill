@@ -11,7 +11,7 @@ agents (build once, experience everywhere).
 
 | Component | Name | What it does |
 | - | - | - |
-| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 90 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G196) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
+| Skill (auto) | `caligrafy` | Indexes the complete Caligrafy wiki (its 90 mirrored pages in `skills/caligrafy/reference/`). It also holds UI guidelines for every new page, a source-verified API reference, a list of verified gotchas and wiki errata (G1-G197) and end-to-end recipes (OpenAI/Groq chat apps, face login). It loads whenever Claude works in a Quill project |
 | Skill | `/caligrafy-quill:new-resource <Entity> [field:type ...]` | Writes the SQL `create_db.sql`, the Model, the CRUD capabilities, the REST routes, pages with `Route::page` and forms with `Route::form` (no controller) |
 | Skill | `/caligrafy-quill:idea <your idea>` | The Quickstart with Claude, which turns your idea into a complete app online with one confirmation. It plans the app with the user and builds every feature once (tables, capabilities, sign-in, a page, REST, MCP and a token page for agents). Then it checks every experience and ships the app with the `ship` skill |
 | Skill | `/caligrafy-quill:ship [app-name] [--public]` | Puts the project online without handing work to the user. It commits, creates the GitHub repository and pushes (SSH first, then HTTPS, then a browser approval of the GitHub CLI). It signs in to Caligrafy Cloud by a browser approval, creates the app, adds its deploy key, deploys and checks it. It asks only before spending credits (`scripts/github.sh`) |
@@ -57,6 +57,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.49.1** - Caligrafy Quill 2.37.1: the errors reference (65-errors.md, every code and message with its cause and fix) and G197 (only the framework's errors show their message in production).
 - **1.49.0** - Caligrafy Quill 2.37.0: `php caligrafer.php check` in the CLI table of the API reference, G195 and G196; the idea, new-capability, new-resource, new-app, assistant, mobile, ship and deploy skills run it before they finish, the reviewer agent starts from its findings, and the update skill has the steps of 2.37.0.
 - **1.48.2** - Caligrafy Quill 2.36.2: the update skill has the steps of every release from 2.24.0 (and 2.36.2's import map for client apps); the reviewer checks G154 to G192; the Snap SDK is added with `add snap` (G156); G66 and G190 updated; the API reference names `rate-limited`, the template versions, `snap views` and the 2.26 doctor checks; the skills cover `human: true` from page scripts, SPAs and phone apps, and the `'person'` test caller.
 - **1.48.1** - Caligrafy Quill 2.36.1: the version lines and the release notes of the patch release (template and test library patches).

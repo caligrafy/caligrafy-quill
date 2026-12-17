@@ -34,7 +34,7 @@ class Updater
     const SKIP = array('/^qa\//', '/^docs\//', '/^tests\//', '/^\.github\/(?!copilot-instructions\.md$)/', '/^composer\.lock$/', '/^public\/uploads\//', '/^application\//',
         '/^\.claude\/settings\.json$/', '/^\.claude-plugin\/marketplace\.json$/',
         '/^\.claude\/skills\/caligrafy-contributor\//', '/^\.gitattributes$/',   // contributors to the framework only
-        '/^llms(-full)?\.txt$/', '/^context7\.json$/');   // the framework's own index for coding agents, not a project's
+        '/^llms(-full|-medium)?\.txt$/', '/^context7\.json$/');   // the framework's own index for coding agents, not a project's
     // merged instead of compared
     const MERGED = array('composer.json', '.gitignore');
     // replaced when untouched, else left alone without a .caligrafy-new, never added (the project's own documents:

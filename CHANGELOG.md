@@ -6,6 +6,15 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.37.1] - 2026-12-17
+
+### Security
+- **An error shows its message in production only when it is the framework's.** The catch block of `web.php` calls `Errors::handle($e)`, and until now it showed the message of any exception thrown while routing, even with `APP_DEBUG=false`. A database connection error is a `PDOException` whose MySQL codes 2002 and 2003 are also framework codes, so it could print the database's host and user. `Errors::handle()` now answers the framework's codes and the codes an application registers with `Errors::set()` with their text, a `ServiceError` with its own status and message, and anything else with `[ERROR 500] Internal Server Error`, whose real message shows only when `APP_DEBUG=true` (G197). Projects get the fix with `php caligrafer.php update`: their `web.php` does not change.
+
+### Documentation
+- A wiki page, [Errors](https://github.com/caligrafy/caligrafy-quill/wiki/Errors), lists every error code and common message with its cause and its fix, and the plugin mirrors it.
+- `llms-medium.txt` holds the core pages of the wiki in one file (about 200 KB), for coding agents that cannot read all of `llms-full.txt`. `llms.txt` links it.
+
 ## [2.37.0] - 2026-12-17
 
 ### Added

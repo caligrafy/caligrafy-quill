@@ -43,6 +43,35 @@ final class ErrorsTest extends TestCase
         $this->assertSame('[ERROR 1001] Not found', $this->respond(404, 1001, '[ERROR 1001] Not found'));
     }
 
+    /**
+     * handle() (2.37.1): only framework errors and ServiceError keep their message; any other exception, a PDOException
+     * included, is a 500 with the generic message unless APP_DEBUG is true
+     */
+    public function testHandleHidesUnknownMessagesWithoutDebug(): void
+    {
+        if (defined('APP_DEBUG') && filter_var(APP_DEBUG, FILTER_VALIDATE_BOOLEAN)) {
+            $this->markTestSkipped('APP_DEBUG is true in this run');
+        }
+        $_SERVER['HTTP_ACCEPT'] = 'application/json';
+        $this->assertSame(['error' => ['code' => 500, 'message' => 'Internal Server Error']], json_decode($this->handle(new LogicException('secret detail')), true));
+        $pdo = new PDOException('SQLSTATE[HY000] [2002] Connection refused for user root@db', 2002);
+        $this->assertSame(['error' => ['code' => 500, 'message' => 'Internal Server Error']], json_decode($this->handle($pdo), true));
+        $this->assertSame(['error' => ['code' => 1001, 'message' => 'Invalid Controller or Action']], json_decode($this->handle(Errors::raise(1001)), true));
+    }
+
+    public function testHandleAnswersAServiceErrorWithItsStatusAndMessage(): void
+    {
+        $_SERVER['HTTP_ACCEPT'] = 'application/json';
+        $this->assertSame(['error' => ['code' => 404, 'message' => 'No such book']], json_decode($this->handle(Caligrafy\ServiceError::notFound('No such book')), true));
+    }
+
+    private function handle(Throwable $e): string
+    {
+        ob_start();
+        Errors::handle($e);
+        return ob_get_clean();
+    }
+
     private function respond($status, $code, $message): string
     {
         ob_start();

@@ -80,7 +80,7 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
 2. A template of `framework/settings/application` changed: `php qa/build-template-history.php`.
 3. The index for coding agents: read `llms.txt` against the change (its rules, its example, its links: a new wiki page
    that matters gets a line), then `php qa/build-llms-full.php ../caligrafy-quill.wiki` after the wiki is final (step 3)
-   so that `llms-full.txt` is every page of it; `--check` says whether it is current. `context7.json`'s `rules` follow
+   so that `llms-full.txt` is every page of it and `llms-medium.txt` its core pages; `--check` says whether it is current. `context7.json`'s `rules` follow
    the same rules as `AGENTS.md`, and a new release-notes page of the plugin reference joins its `excludeFiles`.
    Then `php qa/build-agent-files.php`, which writes each coding agent's own files (`.agents/skills/`,
    `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`) from `AGENTS.md` and the plugin's

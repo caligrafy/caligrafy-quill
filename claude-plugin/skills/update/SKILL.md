@@ -62,6 +62,8 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.37.1: nothing to change. In production an error now shows its message only when it is the framework's or a
+  `ServiceError` (G197): a page that relied on an exception's text reaching visitors refuses with `ServiceError` instead.
 + 2.37.0: `php caligrafer.php check` reads the project's own code for the framework's rules and lists what to fix
   (G196). Run it after the update and fix its errors; its warnings (N+1 loops, `paginate()` without a page, new
   controllers) are worth fixing when the user agrees. The project gets `.agents/skills`, `.cursor/rules`, `GEMINI.md` and
