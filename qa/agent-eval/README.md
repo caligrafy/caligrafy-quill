@@ -51,3 +51,14 @@ Each Claude run is capped by `--budget`, $5 by default. The pilot's cost tells h
 ## Pilot, 2026-12-17
 
 One run of `claude-plugin` with Sonnet 5.5 (Claude Code 2.1.337, framework commit a1c440a) passed 21 of 21 acceptance checks, with no error or warning from `check` and no PHP that failed to compile. It took 2 minutes 44 seconds, 46 turns and $0.90, and wrote `EVAL.md`. Nine of its shell commands were refused because they began with `cd` or ran `python3`, and it found another way each time. One run proves the harness, not the framework: a round needs several runs per cell, and a harder spec if every cell passes everything.
+
+## Round 1, 2026-12-17
+
+Five runs of each Claude Code cell with Sonnet 5.5 (Claude Code 2.1.337, framework commit 9600fc1, the cells taking turns), $11.03 in all:
+
+| cell | runs | acceptance | all passed | check errors | check warnings | php -l | minutes | cost $ | turns |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| claude-plugin (sonnet) | 5 | 21/21 (21–21) | 5/5 | 0 (0–0) | 0 (0–0) | 0 (0–0) | 3.1 (2.77–3.17) | 1.01 (0.9–1.1) | 50 (49–75) |
+| claude-noplugin (sonnet) | 5 | 21/21 (21–21) | 5/5 | 0 (0–0) | 0 (0–0) | 0 (0–0) | 3.6 (3.07–4.03) | 1.23 (1.01–1.3) | 77 (57–90) |
+
+Every run of both cells built a correct application, so this spec no longer tells the cells apart on correctness: it measures the cost of getting there. With the plugin, the median run cost 18% less, took 14% less time and needed a third fewer turns. Five runs per cell show a direction, not a precise size. The next round needs a harder spec (several resources, relations, uploads, a job, a Snap card) where runs can fail, and the cells of other agents.
