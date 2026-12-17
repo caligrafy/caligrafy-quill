@@ -41,7 +41,7 @@ You approve **once**, at the plan. Your OK covers the rest, which is setting the
 | Your OK | | read the plan, change it, say OK. Say "stop before putting it online" to review it locally first |
 | Start | checks Docker and the ports, then runs `.bin/caligrafer quickstart` for the Docker server, the database, the framework tables, the `/capabilities` and `/mcp` routes | nothing |
 | Build once | writes for each table a `create_db.sql` and a model, each feature as a capability (`php caligrafer.php service ...`), sign-in with `Route::auth`, the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a page where signed-in people create a token for their AI agents, and tests | nothing |
-| Check | `capabilities`, `call` on every capability, REST with and without sign-in, the page at desktop and phone width, MCP `tools/list` and `tools/call`, `test`, `doctor`, a review by the `caligrafy-reviewer` agent | nothing |
+| Check | `capabilities`, `call` on every capability, REST with and without sign-in, the page at desktop and phone width, MCP `tools/list` and `tools/call`, `test`, `doctor`, `check`, a review by the `caligrafy-reviewer` agent | nothing |
 | Everywhere, locally | shows you the page at `http://localhost:8080`, a `curl` line and the line that connects an agent | try it if you like |
 | **3. Ship it** (the `ship` skill) | | |
 | GitHub | commits, creates the private repository and pushes, with your SSH key when GitHub knows it, else over HTTPS with the GitHub CLI, else after a browser approval | only if needed, enter the code GitHub shows in the page Claude opens |
@@ -58,7 +58,7 @@ Before you say OK to the plan, check these points:
 Before you call it done, check these:
 + The address Claude reports opens, you can sign up and sign in, and the main page adds and changes your data.
 + The `curl` line answers with your data.
-+ `doctor` and the tests passed in Claude's report.
++ `doctor`, `check` and the tests passed in Claude's report.
 
 ## What you get
 

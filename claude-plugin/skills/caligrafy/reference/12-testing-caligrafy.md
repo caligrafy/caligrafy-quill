@@ -31,7 +31,7 @@ composer install
 
 Before the phases, it generates what a project needs, and it removes all of it at the end. It generates a `.env` from `framework/settings/.env.example` (marked `# QA-GENERATED`, with `DB_HOST=mysql` and the database `quillqa`), an `application` folder copied from the templates (marked with `application/.qa-generated`) plus the fixtures of `qa/fixtures/application` and `qa/fixtures/facelogin`, the QA routes added to `web.php` (with every commented route of the template turned on, and the 2.19 declarative routes), the client apps `public/qaapp`, `public/qabot`, `public/qafacedetect` and `public/qafacelogin`, and the tables of `models/Auth/create_db.sql`, `qa/fixtures/books.sql`, the face login fixture and `platform install`. Inside the web container it also serves the Watson mock (port `8769`) and the push service mock (port `8770`).
 
-> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present. Move them aside or use a clean checkout. Every Caligrafer command except `version` and `doctor` creates `.env` from the template when it is missing, so delete that copy before you run the suite.
+> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present. Move them aside or use a clean checkout. Every Caligrafer command except `version`, `doctor` and `check` creates `.env` from the template when it is missing, so delete that copy before you run the suite.
 
 ### Phases
 
@@ -43,7 +43,7 @@ Before the phases, it generates what a project needs, and it removes all of it a
 | HTTP tests | `qa/tests/http_tests.php` on the host, against `http://localhost:8090` (or the next free port) | The front controller, the web app manifest and service worker, server files that must not be served, client apps (`?app=`), CSRF and API access, the REST API example of the wiki, uploads, the authentication module, the AI controller, face login with liveness and passkeys, the [declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) (`Route::auth`, `Route::form`, file inputs, `Route::webhook` and `Route::download` in 2.19.0, the `POST /logout` form in 2.19.1), MCP without a token (`401`, 2.19.1), `backups/` denied (2.19.1), HTTP status codes |
 | Doctor tests | `qa/tests/doctor_tests.sh` | `php caligrafer.php doctor` against the mocks, with good and wrong keys, unknown models, leading spaces, DNS errors, Agent providers, masked secrets |
 | FileInfo hosts | `qa/run.sh` itself | The `.htaccess` rules on a host that only allows `AllowOverride FileInfo`. Pages still load, server files and uploaded scripts answer `403`, `sw.js` keeps `Service-Worker-Allowed` and the manifest its type |
-| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`, and since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin |
+| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`, and since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin, the files of the other coding agents (`php qa/build-agent-files.php --check`), and `check` on a new project, which finds nothing |
 
 The suite exits with `0` when every phase passes. Each check prints `PASS` or `FAIL` with the reason.
 
@@ -87,6 +87,9 @@ On some slow or proxied networks, `apt-get install` in `docker/Dockerfile` grows
 ### Build once and the cross-channel tests
 The HTTP phase proves that one capability behaves the same on every channel, with the Bookshelf capabilities of `qa/fixtures/application/services/Books`. A book created on a web page (`BookPageController`, `Controller::call()`) is the same through REST (`Route::capability`), the generic endpoint, MCP over HTTP and stdio, and the generated JS client run in Node. Invalid input gets the same field errors everywhere. A token without the scope, or an owner without the level, is refused on REST and MCP alike. The audit log names each channel. Tokens are created with `php caligrafer.php token create` inside the web container, like a user would.
 
+### The agent eval
+`qa/agent-eval` measures how well a coding agent builds a small application with Caligrafy when nobody helps it. Each run starts from a fresh project, gives one agent (Claude Code with or without the plugin, Codex or Gemini) the Bookshelf spec, and then measures what it left: 21 acceptance tests over HTTP and MCP, `php caligrafer.php check`, `php -l`, and the agent's cost, turns and time. It is not part of `qa/run.sh`. Its [README](https://github.com/caligrafy/caligrafy-quill/blob/master/qa/agent-eval/README.md) explains how to start its database and run a cell, so a change to the framework, the plugin or the agent files can be judged by its numbers.
+
 ## Unit tests (PHPUnit)
 
 ```bash
@@ -108,6 +111,7 @@ The configuration is `phpunit.xml.dist`. It sets the test suite `unit` (the fold
 | `ModelTest.php` | `prepareInputs()` keeps `0`, `''` and `false` and drops `null` and restricted properties; identifier quoting accepts safe names and rejects unsafe ones |
 | `ControllerTest.php` | `validate()` and `filter()` (GUMP) |
 | `UpgraderTest.php` | `caligrafer upgrade` in a temporary project: the classification of files, the template history, `--apply` only replaces untouched files and never touches `.env` |
+| `CheckerTest.php` | `php caligrafer.php check` (2.37.0): each rule, the files the release wrote left out, the exit code and `--json` |
 | `DoctorTest.php` | `Doctor::mask()` and the key format checks (leading space, missing dash after the prefix) |
 | `DoctorWebAppTest.php` | The install to home screen check of doctor: the framework manifest, missing or invalid manifests, missing icons, required sizes and fields, the service worker check only when `PWA_SERVICE_WORKER` is on |
 | `AgentTest.php` | `Agent::settings()`: Groq is the default, the `GROQ_*` and `AGENT_*` settings, key precedence, the defaults of every provider, Ollama without a key, unknown providers |
@@ -204,6 +208,7 @@ Choose the phase by what the check needs:
 + **Behavior seen by a browser or an API client** (status codes, headers, routes). Add a `qa_test()` to `qa/tests/http_tests.php`. If it needs a route, add it to the routes that `qa/run.sh` inserts into `web.php`, and its controller to `qa/fixtures/application/controllers`.
 + **Files, Caligrafer commands, scaffolds, front-end libraries, the plugin.** Add an `ok`/`ko` check to `qa/tests/tooling_tests.sh`. It runs on the host and works in `qa/tmp`.
 + **doctor.** Add a variant `.env` and a check to `qa/tests/doctor_tests.sh`.
++ **A framework rule that the code alone shows.** Add it to `framework/core/Checker.php` with its gotcha, and a test to `qa/unit/CheckerTest.php`.
 
 Make the check fail first (break the code it protects), then make it pass. Never print a secret in a check message.
 
@@ -214,7 +219,7 @@ With [Claude Code](https://claude.com/claude-code) in the framework repository, 
 The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`git clone https://github.com/caligrafy/caligrafy-quill.wiki.git ../caligrafy-quill.wiki`).
 
 1. **Claude plugin.** Update what the change touches in `claude-plugin/`. This means `skills/caligrafy/reference/api-reference.md` and `gotchas.md`, which are written by hand from the source (a new behavior goes in the API reference, a pitfall found becomes the next `G<n>`, and the range `G1-G<n>` of `skills/caligrafy/SKILL.md` follows). It also means `ui-guidelines.md` when the look changes, and every other skill and the `caligrafy-reviewer` agent, read in full against the change.
-2. **README and root documents.** In `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7, with its rules and its links) and `claude-plugin/README.md`, change what the change makes wrong or incomplete.
+2. **README and root documents.** In `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7, with its rules and its links) and `claude-plugin/README.md`, change what the change makes wrong or incomplete. Then run `php qa/build-agent-files.php`, which rewrites `.agents/skills`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md` and `GEMINI.md` from `AGENTS.md` and the plugin's skills (`--check` is part of the tooling phase).
 3. **Wiki.** Update every page the change affects, read in full. A minor or major release gets a page `Release-notes:-X.Y.0.md`, linked in `_Sidebar.md`, and a patch release gets a short `Release-notes:-X.Y.Z.md` too (`php caligrafer.php update` links to the release notes of the exact version it installs). The banner image is only on `Home.md`. Then refresh the plugin's mirrors of the wiki:
     ```bash
     python3 claude-plugin/scripts/sync-wiki.py ../caligrafy-quill.wiki            # rewrite the mirrors
@@ -254,6 +259,7 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     ```bash
     gh release create v2.19.0 --title "Caligrafy Quill 2.19.0" --notes-file <its CHANGELOG section> --latest
     ```
+10. **Context7 and Packagist.** After the push, refresh the library on [Context7](https://context7.com/caligrafy/caligrafy-quill) so that its snippets are the release's, and check that Packagist shows the new tag. Both are public, so the maintainer decides.
 
 ## Related pages
 

@@ -104,11 +104,14 @@ A running container uses about **35 MB**, and the first request of a new contain
 Every project ships a Claude Code plugin. It holds a skill with the framework docs, an API reference generated from
 the source and a numbered list of known gotchas. It also has commands for the recurring jobs (`/caligrafy-quill:new-capability`,
 `/caligrafy-quill:new-resource`, `/caligrafy-quill:ship`) and `/caligrafy-quill:idea`, which takes one sentence to an app
-online. Other agents (Cursor, Codex, Copilot, Gemini) get `AGENTS.md`, `llms.txt`, `llms-full.txt` and a Context7
-listing. When something is off, one read-only command checks the project and every service in `.env`:
+online. Other agents (Cursor, Codex, Copilot, Gemini) get `AGENTS.md`, the plugin's skills as Agent Skills in
+`.agents/skills`, their own files (`.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`),
+`llms.txt`, `llms-full.txt` and a Context7 listing. When something is off, `doctor` checks the project and every
+service in `.env`, and `check` reads the code for the framework's rules. Both only read:
 
 ```bash
 php caligrafer.php doctor
+php caligrafer.php check
 ```
 
 ### 7. Ship it, to our cloud or your server

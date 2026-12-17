@@ -301,6 +301,10 @@ so accounts cannot be created in bulk over REST or MCP.
   source-verified API reference and gotchas, skills that build features capabilities first (`idea`, `new-capability`,
   `new-resource`, `new-app`, `assistant`, `mobile`, `design`, `db`, `server`, `ship`, `deploy`, `update`,
   `marketplace`), and a reviewer agent that checks the rules of this file.
+- Other coding agents read the same knowledge from `AGENTS.md` and files written from it and the plugin by
+  `qa/build-agent-files.php`: Agent Skills in `.agents/skills` (Codex, Cursor, GitHub Copilot), `.cursor/rules`,
+  `.github/copilot-instructions.md` and `GEMINI.md` (2.37.0). `qa/agent-eval` measures how well an agent builds a
+  spec application with them, with no human help.
 
 ## What existing projects depend on (must keep working)
 

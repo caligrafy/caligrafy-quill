@@ -6,6 +6,8 @@
 Your app's **tests** check what it does through its capabilities, the same way its pages, REST API, Vue apps and AI
 agents reach them, with the permission checks, the validation and the audit. Each test runs in a database transaction
 that is rolled back at its end, so tests leave the database as they found it. Tests exist since 2.18.0.
+Tests check what the app does, and `php caligrafer.php check` reads its code for the framework's rules without running
+it, so run both before a commit or in CI.
 
 ## With Claude
 
@@ -216,3 +218,4 @@ The production image leaves `tests/` out, and the framework never loads it on a 
 + [Background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs#test) explains `assertQueued()`
 + [Testing Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy) describes the framework's own QA suite
 + [Caligrafer: test](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#test)
++ [Caligrafer: check](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check) reads your code for the framework's rules

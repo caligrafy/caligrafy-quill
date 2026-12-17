@@ -61,11 +61,13 @@ Run the QA suite before opening a pull request that touches `framework/`, `calig
 
 [Testing Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy) explains every phase, the mocks of `qa/fixtures`, how to add a test and why the framework's unit tests are not in `tests/` (since 2.18.0 `tests/` holds an application's own tests, `php caligrafer.php test`).
 
+To measure how well coding agents build with the framework, `qa/agent-eval` gives an agent a spec in a fresh project and tests what it built. Its README explains the cells, the costs and the rules that keep the numbers honest.
+
 ## Release process
 1. After changing a template of `framework/settings/application`, run `php qa/build-template-history.php` and commit `framework/settings/template-history.json` (`php caligrafer.php upgrade` uses it to recognize untouched files).
 2. Update the [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) pages that the change affects, and add a `Release-notes:-<version>` page for the release (a minor release also gets a link in `_Sidebar.md`).
 3. Refresh the wiki mirrors of the Claude plugin with `python3 claude-plugin/scripts/sync-wiki.py <wiki clone>` (a new wiki page also needs a line in its `PAGES` table). Update `claude-plugin/skills/caligrafy/reference/api-reference.md` and `gotchas.md` when `framework/` changes.
-4. For a framework release, set `Caligrafy\Framework::VERSION` (`framework/core/Framework.php`, [semantic versioning](https://semver.org)) and add its section at the top of `CHANGELOG.md`. The QA suite checks that they agree. Bump `version` in `claude-plugin/.claude-plugin/plugin.json`, add a line to the changelog of `claude-plugin/README.md` and run `claude plugin validate ./claude-plugin --strict`.
+4. For a framework release, set `Caligrafy\Framework::VERSION` (`framework/core/Framework.php`, [semantic versioning](https://semver.org)) and add its section at the top of `CHANGELOG.md`. The QA suite checks that they agree. Bump `version` in `claude-plugin/.claude-plugin/plugin.json`, add a line to the changelog of `claude-plugin/README.md` and run `claude plugin validate ./claude-plugin --strict`. After a change to `AGENTS.md` or the plugin's skills, run `php qa/build-agent-files.php` so that the files of the other coding agents (`.agents/skills`, `.cursor/rules`, `.github/copilot-instructions.md`, `GEMINI.md`) say the same. A new rule that a program can see in a project's code belongs in `framework/core/Checker.php`, which `php caligrafer.php check` runs.
 5. Run `QA_WIKI=<wiki clone> ./qa/run.sh` and open the pull request.
 6. After the merge, tag the release on `master` with `git tag -a v<version> -m "Caligrafy Quill <version>"`, then push the tag with `git push origin v<version>`. Packagist picks up the tag. Create the GitHub Release from it, with the changelog section as its notes.
 

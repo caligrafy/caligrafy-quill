@@ -82,7 +82,7 @@ Everything Claude does is plain Caligrafy that you can write yourself, in the sa
 | Step | What you do | With |
 | --- | --- | --- |
 | **1. Describe it** | a running project, your tables, and each feature written once with its rules | `.bin/caligrafer quickstart`, `create_db.sql` and a model, a capability (`php caligrafer.php service`) |
-| **2. Approve it** | every experience and every permission, checked | `Route::page`, `Route::form`, `Route::auth`, `Route::capabilities`, `Route::mcp`, `scope` and `level`, tests, the reviewer, `php caligrafer.php doctor` |
+| **2. Approve it** | every experience and every permission, checked | `Route::page`, `Route::form`, `Route::auth`, `Route::capabilities`, `Route::mcp`, `scope` and `level`, tests, the reviewer, `php caligrafer.php check` and `doctor` |
 | **3. Ship it** | your application at a public address | the production `Dockerfile`, `php caligrafer.php cloud deploy` |
 
 The [course](https://github.com/caligrafy/caligrafy-quill-course) teaches both ways. You can follow it with Claude, or
@@ -186,7 +186,8 @@ feature step by step, with the table, the model, the page, a form and sign-in.
   OpenRouter, Ollama...), chatbots, face detection and machine learning in the browser, search and social metadata.
 + **Made for AI-assisted development.** A [Claude Code plugin](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin)
   knows the framework. It builds features the Caligrafy way, or a whole application from your idea, and puts it
-  online. `AGENTS.md` guides other coding agents.
+  online. `AGENTS.md` guides other coding agents, and Codex, Cursor, Copilot and Gemini find their own files
+  (`.agents/skills`, `.cursor/rules`, `.github/copilot-instructions.md`, `GEMINI.md`).
 + **Online in a few commands.** Every project has a production `Dockerfile`, and the database is prepared at every
   start. With [Caligrafy Cloud](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#cloud),
   `php caligrafer.php cloud deploy` puts the app at `https://<name>.caligrafy.com`, and every new app is free for its
@@ -194,7 +195,7 @@ feature step by step, with the table, the model, the page, a form and sign-in.
 + **Sell what you built.** You can offer an app that is online on the [marketplace of caligrafy.com](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#marketplace).
   Caligrafy sells a prompt that recreates it, and you earn 25% of every sale. `/caligrafy-quill:marketplace` reads
   your code, screenshots its key features and submits the listing (`php caligrafer.php cloud submit`).
-+ **Tools.** `php caligrafer.php doctor` checks your setup and services, and `call` tries a capability in one line.
++ **Tools.** `php caligrafer.php doctor` checks your setup and services, `check` reads your code for the framework's rules, and `call` tries a capability in one line.
   `migrate` changes the database, `test` runs your tests and `queue work` runs background jobs. `update` moves a
   project to the latest release in one command (keeping what you changed), `upgrade` updates its `application/`
   templates and tells you what to check, and `version` tells you which release you run.
@@ -338,11 +339,14 @@ A running container uses about **35 MB**, and the first request of a new contain
 Every project ships a Claude Code plugin. It holds a skill with the framework docs, an API reference generated from
 the source and a numbered list of known gotchas. It also has commands for the recurring jobs (`/caligrafy-quill:new-capability`,
 `/caligrafy-quill:new-resource`, `/caligrafy-quill:ship`) and `/caligrafy-quill:idea`, which takes one sentence to an app
-online. Other agents (Cursor, Codex, Copilot, Gemini) get `AGENTS.md`, `llms.txt`, `llms-full.txt` and a Context7
-listing. When something is off, one read-only command checks the project and every service in `.env`:
+online. Other agents (Cursor, Codex, Copilot, Gemini) get `AGENTS.md`, the plugin's skills as Agent Skills in
+`.agents/skills`, their own files (`.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`),
+`llms.txt`, `llms-full.txt` and a Context7 listing. When something is off, `doctor` checks the project and every
+service in `.env`, and `check` reads the code for the framework's rules. Both only read:
 
 ```bash
 php caligrafer.php doctor
+php caligrafer.php check
 ```
 
 ### 7. Ship it, to our cloud or your server
@@ -430,7 +434,7 @@ You approve **once**, at the plan. Your OK covers the rest, which is setting the
 | Your OK | | read the plan, change it, say OK. Say "stop before putting it online" to review it locally first |
 | Start | checks Docker and the ports, then runs `.bin/caligrafer quickstart` for the Docker server, the database, the framework tables, the `/capabilities` and `/mcp` routes | nothing |
 | Build once | writes for each table a `create_db.sql` and a model, each feature as a capability (`php caligrafer.php service ...`), sign-in with `Route::auth`, the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a page where signed-in people create a token for their AI agents, and tests | nothing |
-| Check | `capabilities`, `call` on every capability, REST with and without sign-in, the page at desktop and phone width, MCP `tools/list` and `tools/call`, `test`, `doctor`, a review by the `caligrafy-reviewer` agent | nothing |
+| Check | `capabilities`, `call` on every capability, REST with and without sign-in, the page at desktop and phone width, MCP `tools/list` and `tools/call`, `test`, `doctor`, `check`, a review by the `caligrafy-reviewer` agent | nothing |
 | Everywhere, locally | shows you the page at `http://localhost:8080`, a `curl` line and the line that connects an agent | try it if you like |
 | **3. Ship it** (the `ship` skill) | | |
 | GitHub | commits, creates the private repository and pushes, with your SSH key when GitHub knows it, else over HTTPS with the GitHub CLI, else after a browser approval | only if needed, enter the code GitHub shows in the page Claude opens |
@@ -447,7 +451,7 @@ Before you say OK to the plan, check these points:
 Before you call it done, check these:
 + The address Claude reports opens, you can sign up and sign in, and the main page adds and changes your data.
 + The `curl` line answers with your data.
-+ `doctor` and the tests passed in Claude's report.
++ `doctor`, `check` and the tests passed in Claude's report.
 ## <a name="result"></a>What you get
 
 | Experience | Where |
@@ -968,6 +972,7 @@ For each entity, the `new-resource` skill writes the table script (`application/
 + No capability that changes data is `public: true`, unless you asked for it.
 + `web.php` has no controller, and the forms are `Route::form` lines.
 + The page opens, and an empty form shows a message under each required field.
++ `php caligrafer.php check` reports no error.
 ## By hand
 
 In Docker, every `php caligrafer.php` command runs as `docker compose exec dev-box php caligrafer.php ...`. On your own PHP, run `php caligrafer.php ...` in the project folder.
@@ -1684,6 +1689,7 @@ A second book with the same ISBN is now refused on every channel with `"isbn": "
 + `curl http://localhost:8080/api/books` answers `200`, a `POST` without a token answers `401`, and with the `books agent` token it answers `201`.
 + `php caligrafer.php test` ends with `OK`.
 + `php caligrafer.php migrate status` shows `add_books_isbn` as run.
++ `php caligrafer.php check` reports no error.
 ## Common mistakes
 
 + **A capability without `--scope`.** `service` then writes `scope: ''`. Since 2.26.0 a token then needs the scope named after the capability (`create_book`) or `*`, and a read-only capability is open to any token. Give every capability a `resource:action` scope.
@@ -1694,6 +1700,8 @@ A second book with the same ISBN is now refused on every channel with `"isbn": "
 + **A `POST` with `curl` without `Accept: application/json`.** It is treated as a form without a CSRF token and refused with `[ERROR 3000]` (403).
 + **Editing a `create_db.sql` that already ran online** to change a table. The change belongs in a migration (step 9).
 + **Model code outside a capability.** Pages, forms, custom requests (`Route::action`) and scripts call capabilities, and only capabilities read and write models.
+
+`php caligrafer.php check` finds a model used outside a capability and `paginate()` without a page for you.
 ## <a name="next"></a>What you built
 
 One feature, written once in four small classes, used from a web page, by other programs and by AI agents, with the same rules everywhere. Here is where to go next:
@@ -1759,8 +1767,8 @@ Claude then does the following:
 + It adds the channels you need to `application/config/routing/web.php` (`Route::page`, `Route::form`,
   `Route::capability`, `Route::capabilities`, `Route::mcp`) and runs `php caligrafer.php client` for a Vue app.
 + It creates a token only when an agent or a program needs one, shows it once, and never writes it in a file.
-+ It checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`), and
-  writes a test in `tests/` (`php caligrafer.php test`).
++ It checks every channel (`capabilities`, `call`, REST with `curl`, MCP `tools/list` and `tools/call`, `audit`),
+  writes a test in `tests/` (`php caligrafer.php test`), and runs `php caligrafer.php check`.
 
 **Check** these points before you say OK:
 + `php caligrafer.php capabilities` lists it with the scope and the flag you expect (`read`, `writes`, `destroys`).
@@ -4731,6 +4739,8 @@ runs it. The web server keeps its own, so run the command as that user or restar
 Your app's **tests** check what it does through its capabilities, the same way its pages, REST API, Vue apps and AI
 agents reach them, with the permission checks, the validation and the audit. Each test runs in a database transaction
 that is rolled back at its end, so tests leave the database as they found it. Tests exist since 2.18.0.
+Tests check what the app does, and `php caligrafer.php check` reads its code for the framework's rules without running
+it, so run both before a commit or in CI.
 ## With Claude
 
 The `new-capability` skill writes a test with each capability. To test capabilities that already exist, ask like this:
@@ -4934,6 +4944,7 @@ The production image leaves `tests/` out, and the framework never loads it on a 
 + [Background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs#test) explains `assertQueued()`
 + [Testing Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy) describes the framework's own QA suite
 + [Caligrafer: test](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#test)
++ [Caligrafer: check](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check) reads your code for the framework's rules
 
 
 ---
@@ -6510,7 +6521,7 @@ A page has **one** import map. When it maps names of its own (a library it bundl
 | `- $open = isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()` then `if $open` | a `::` on the `if` line after `??` or in a ternary (`if isset($signUp) ? $signUp : \Caligrafy\AuthRoutes::signUpOpen()`): it is read as a Pug filter, `Failed to compile: Unknown filter signUpOpen` |
 | `- $tags = implode(', ', array_map(fn ($t) => '#' . $t, $book['tags']))` then `p= $tags` (or `function ($t) { return '#' . $t; }`) | an arrow function in `p= ...`, an attribute or `#{...}`: a fatal `syntax error, unexpected token "isset"` (the page answers 500) |
 
-`php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`.
+`php caligrafer.php doctor` points to the `$` before digits and the one-line `- if` it finds in `application/views`, and since 2.37.0 `php caligrafer.php check` refuses `+` between strings and a layout without `!= importmap()`.
 
 ### <a name="debug"></a>Compiled views, debug mode and the Optimizer
 
@@ -9318,7 +9329,7 @@ otherwise show the list."
 For a new request, the `caligrafy` skill never writes a controller. Claude writes a capability in
 `application/services/<Folder>/`, `webOnly: true` only when the request needs it, and one line of
 `application/config/routing/web.php`. To move an existing controller, it writes one capability per action, swaps the
-routes, removes the controller, and runs `php caligrafer.php test`. Ask the `caligrafy-reviewer` agent to review it,
+routes, removes the controller, and runs `php caligrafer.php test` and `php caligrafer.php check`. Ask the `caligrafy-reviewer` agent to review it,
 because it flags new controllers where a declared route fits.
 
 **Check**
@@ -9633,7 +9644,7 @@ Before you start, create the Bookshelf tables, the `Book` model, `list_books`, `
 "Move application/controllers/BookController.php to declared routes."
 ```
 
-Claude writes one capability per action, swaps the routes, removes the controller, and runs `php caligrafer.php test`.
+Claude writes one capability per action, swaps the routes, removes the controller, and runs `php caligrafer.php test` and `php caligrafer.php check`.
 Ask the `caligrafy-reviewer` agent to review it, because it flags controllers where a declared route fits.
 ## 1. Pick the route type
 
@@ -9762,6 +9773,7 @@ integer and the `back` option sends the person there with the message in `flash(
 - [ ] `php caligrafer.php call open_author_books author_id=3` answers `not_found`, because only the route reaches it.
 - [ ] `grep -n BookController application/config/routing/web.php` prints nothing.
 - [ ] `php caligrafer.php test` passes. A test of the action uses `$this->action(...)`, not `$this->call(...)`.
+- [ ] `php caligrafer.php check` reports no error.
 ## Common mistakes
 
 + **Everything made web-only.** A web-only capability is reached by `Route::action` only. Work that REST, the JS client
@@ -20724,12 +20736,13 @@ command does. `update` exists since 2.9.0, and `upgrade` looks for a newer relea
 ```
 
 The `update` skill runs `update --check`, shows what changes, runs `update`, merges every `.caligrafy-new` file into
-yours, runs `platform install`, `doctor` and the tests, reads the release notes of every version passed, and refreshes
+yours, runs `platform install`, `doctor`, `check` and the tests, reads the release notes of every version passed, and refreshes
 Claude Code's copy of the plugin.
 
 **Check** these before you say OK:
 + `php caligrafer.php version` is the new version;
 + `find . -name '*.caligrafy-new' -not -path './vendor/*' -not -path './backups/*'` prints nothing;
++ `php caligrafer.php check` reports no error;
 + `php caligrafer.php doctor` has no `FAIL`, and sign-in and the forms work from a private window.
 ## By hand
 
@@ -20786,6 +20799,7 @@ docker compose exec dev-box php caligrafer.php version
 docker compose exec dev-box php caligrafer.php platform install   # the framework tables of the new release
 docker compose exec dev-box php caligrafer.php upgrade --local    # nothing outdated left in application/
 docker compose exec dev-box php caligrafer.php doctor
+docker compose exec dev-box php caligrafer.php check            # your code against the framework's rules (2.37.0)
 docker compose exec dev-box php caligrafer.php test
 ```
 
@@ -20815,8 +20829,10 @@ compares your files with your own release, so it can tell what you changed:
 
    Your documents (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `ARCHITECTURE.md`,
    `LICENSE`) are replaced only when untouched, left alone without a `.caligrafy-new` when you changed them, and never
-   added. This step never touches `application/`, `tests/`, `qa/`, `public/uploads/`, `composer.lock`, the CI files, and the
-   project's plugin source files.
+   added. This step never touches `application/`, `tests/`, `qa/`, `docs/`, `public/uploads/`, `composer.lock`, the CI files, and the
+   project's plugin source files. It adds the files of the other coding agents, `.agents/skills`, `.cursor/rules/caligrafy.mdc`
+   and `GEMINI.md`. `.github/copilot-instructions.md` comes with the updates made from 2.37.0 on, and from an older release
+   you take it with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`.
 3. **Merged files** are merged instead of compared. `composer.json` gets the new packages and versions you did not
    change, then `composer update` runs for them (`--no-composer` prints the command instead). `.gitignore` gets the new
    lines, and `.env` the new settings with their defaults. Existing values are never changed.
@@ -21078,7 +21094,7 @@ repository instead. You get an answer, and the fix ships as a patch release of e
 ## Upgrading
 
 Each minor release has its release notes (linked from the sidebar), which say what changed and what to check after
-`php caligrafer.php update`. The command `php caligrafer.php doctor` reports what a project should change.
+`php caligrafer.php update`. The command `php caligrafer.php doctor` reports what a project should change, and `php caligrafer.php check` what its code should change.
 
 
 ---
@@ -21092,7 +21108,7 @@ Current version: **1.49.0**, for Caligrafy Quill v2.37.0.
 
 | Component | Name | What it does |
 | --- | --- | --- |
-| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 194 verified gotchas (G1-G194) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
+| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 196 verified gotchas (G1-G196) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
 | Command | `/caligrafy-quill:idea` | Your idea turned into a complete app online, with one confirmation, through the plan, the project, every feature as a capability, the checks, then GitHub and Caligrafy Cloud |
 | Command | `/caligrafy-quill:new-capability` | One capability, served to the channels you need (REST, the JavaScript client, pages and forms, MCP), with a token and tests |
 | Command | `/caligrafy-quill:new-resource` | A table, its model, its five CRUD capabilities, their REST routes, pages and forms |
@@ -21109,7 +21125,7 @@ Current version: **1.49.0**, for Caligrafy Quill v2.37.0.
 | Agent | `caligrafy-reviewer` | Reviews your Caligrafy code for framework bugs and security issues, and never edits files |
 | Hook | `php -l` | After Claude writes or edits a `.php` file, checks its syntax and sends an error back to Claude (skipped when PHP is not installed) |
 
-Claude also runs `php caligrafer.php doctor` first when something does not work. The [plugin changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/claude-plugin/README.md#changelog) lists what each version added, and each [release note](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0) names the plugin version that follows it.
+Claude also runs `php caligrafer.php doctor` first when something does not work. After it writes code, Claude runs `php caligrafer.php check` and fixes every error it reports. The [plugin changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/claude-plugin/README.md#changelog) lists what each version added, and each [release note](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0) names the plugin version that follows it.
 ## <a name="install"></a>Installing the plugin
 
 ### With a project (recommended)
@@ -21155,7 +21171,7 @@ Claude Code runs a copy of the plugin made when it was installed, not the projec
 ### `/caligrafy-quill:idea <your idea>`
 This is the [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude). Claude works in three steps:
 1. **Describe it.** Claude turns the idea into a plan (a name, 1 to 3 tables, 4 to 12 capabilities, who may do what, one page per main table, sample data, and jobs, alerts and background work only when the idea needs them) and waits for your OK.
-2. **Approve it.** Claude sets the project up (`.bin/caligrafer quickstart`, after checking Docker and the ports), writes each table's `create_db.sql` and model, each capability with `php caligrafer.php service`, sign-in with `Route::auth` (a username by default, or an email when the plan says so, [kept in the `username` column](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin)), the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a card where signed-in people create a token for their AI agents, and tests. Then it checks every capability (`call`), REST, the page at desktop and phone width, MCP, `test`, `doctor` and a review by `caligrafy-reviewer`, and shows you the app locally.
+2. **Approve it.** Claude sets the project up (`.bin/caligrafer quickstart`, after checking Docker and the ports), writes each table's `create_db.sql` and model, each capability with `php caligrafer.php service`, sign-in with `Route::auth` (a username by default, or an email when the plan says so, [kept in the `username` column](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin)), the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a card where signed-in people create a token for their AI agents, and tests. Then it checks every capability (`call`), REST, the page at desktop and phone width, MCP, `test`, `doctor`, `check` and a review by `caligrafy-reviewer`, and shows you the app locally.
 3. **Ship it.** Claude follows `/caligrafy-quill:ship`.
 
 Your OK at the plan covers everything after it, the framework's `.git` included. You only approve sign-ins in the browser pages Claude opens, and say yes before credits are spent. "Stop before putting it online" makes it wait after the checks.
@@ -21164,7 +21180,7 @@ Your OK at the plan covers everything after it, the framework's `.git` included.
 ```
 
 ### `/caligrafy-quill:new-capability <capability_name> [scope] [read-only|destructive]`
-Scaffolds the class with `php caligrafer.php service <Folder>/<Name> --scope <scope>`, writes its description for agents, its `$rules`, `$filters` and `$descriptions`, and a `handle()` that reads with the query builder and refuses with `ServiceError`. It adds the channels you ask for in `web.php`, among `Route::capability`, `Route::capabilities` and the JavaScript client, `Route::page`, `Route::form`, `Route::download`, `Route::webhook`, `Route::action` (a web-only capability, for what a page or a form cannot say) and `Route::mcp`. It creates a token when an agent needs one, checks every channel (`capabilities`, `call`, REST with and without the scope, MCP `tools/list` and `tools/call`, `audit`), writes a test, and asks `caligrafy-reviewer` to review. Learn more in [Build Once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP).
+Scaffolds the class with `php caligrafer.php service <Folder>/<Name> --scope <scope>`, writes its description for agents, its `$rules`, `$filters` and `$descriptions`, and a `handle()` that reads with the query builder and refuses with `ServiceError`. It adds the channels you ask for in `web.php`, among `Route::capability`, `Route::capabilities` and the JavaScript client, `Route::page`, `Route::form`, `Route::download`, `Route::webhook`, `Route::action` (a web-only capability, for what a page or a form cannot say) and `Route::mcp`. It creates a token when an agent needs one, checks every channel (`capabilities`, `call`, REST with and without the scope, MCP `tools/list` and `tools/call`, `audit`), writes a test, runs `php caligrafer.php check`, and asks `caligrafy-reviewer` to review. Learn more in [Build Once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP).
 ```text
 /caligrafy-quill:new-capability create_book books:write
 ```
@@ -21247,7 +21263,7 @@ Gives the project its iOS and Android app (Caligrafy Quill 2.27.0+). Claude agre
 ```
 
 ### `/caligrafy-quill:update [version]`
-Asks you to commit uncommitted work first, shows what [`php caligrafer.php update`](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update) will change, applies it, then merges every `.caligrafy-new` file into your version. Your changes are kept, the release's are added, and a note marks where both rewrote the same lines. It ends with `version`, `doctor` and `upgrade --local`. A project before 2.9.0 gets the command first.
+Asks you to commit uncommitted work first, shows what [`php caligrafer.php update`](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update) will change, applies it, then merges every `.caligrafy-new` file into your version. Your changes are kept, the release's are added, and a note marks where both rewrote the same lines. It ends with `version`, `doctor`, `check` and `upgrade --local`. A project before 2.9.0 gets the command first.
 ```text
 /caligrafy-quill:update
 ```
@@ -21277,6 +21293,7 @@ Review the Books capabilities with the caligrafy-reviewer agent
 This section is for contributors to the framework.
 + The numbered files of `skills/caligrafy/reference/` and `wiki-sidebar.md` mirror the pages of this wiki, with a link to the source page at the top of each. Refresh them with `python3 claude-plugin/scripts/sync-wiki.py <wiki clone>`, and `--check` exits with `1` when a mirror is stale.
 + `api-reference.md` and `gotchas.md` are written by hand from the framework source. When they and the wiki disagree, the source-verified files win.
++ `php qa/build-agent-files.php` writes the files of the other coding agents (`.agents/skills`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`) from `AGENTS.md` and the skills. Run it after changing a skill, because `--check` fails the QA suite when they are stale.
 + After a change to `framework/`, update them, run the [QA suite](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy#qa), bump `version` in `claude-plugin/.claude-plugin/plugin.json` and the "Current version" line of this page, and follow the [release process](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy#release).
 + Load the plugin from a folder with `claude --plugin-dir ./claude-plugin`, and validate it with `claude plugin validate ./claude-plugin --strict`.
 > **Safety notes**
@@ -37882,7 +37899,7 @@ php caligrafer.php update 2.21.6       # to one release
 On the latest release, it prints `Caligrafy Quill 2.36.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
-2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `public/uploads/` and `composer.lock` are never touched here;
+2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `docs/`, `public/uploads/` and `composer.lock` are never touched here. The files of the other coding agents are added like the release's other files: `.agents/skills`, `.cursor/rules/caligrafy.mdc` and `GEMINI.md` with an update to 2.37.0, and `.github/copilot-instructions.md` with the updates made from 2.37.0 on (from an older release, take it with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`);
 3. merges `composer.json` (packages, scripts and, 2.22.1+, `config.allow-plugins`, where the project kept the release's value) and runs `composer update` for the new or changed packages (`--no-composer` prints the command instead), adds the new lines of `.gitignore` and the new settings of `.env` with their defaults;
 4. runs `php caligrafer.php upgrade --apply` for `application/`, and refreshes Claude Code's copy of the plugin.
 
@@ -39027,12 +39044,13 @@ keep a project current. `doctor` checks its setup, `check` reads its code for th
 | to know what is wrong | "run doctor and fix what fails" |
 | your code checked against the framework's rules | "run check and fix every error" |
 
-**Check** before you say OK that `php caligrafer.php doctor` has no `FAIL`, and that no `.caligrafy-new` file is left
-after an update.
+**Check** before you say OK that `php caligrafer.php doctor` has no `FAIL`, that `php caligrafer.php check` reports no
+error, and that no `.caligrafy-new` file is left after an update.
 ## By hand
 
 ```bash
 docker compose exec dev-box php caligrafer.php doctor
+docker compose exec dev-box php caligrafer.php check
 docker compose exec dev-box php caligrafer.php update --check
 docker compose exec dev-box php caligrafer.php design list
 ```
@@ -39636,6 +39654,7 @@ Caligrafer is the framework's command line tool. You run it as `php caligrafer.p
 | `token create <name> --scopes ...` | a token for a program or an AI agent ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#token)) |
 | `test [make <Name>]` | runs your app's tests, or writes one ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#test)) |
 | `doctor` | checks the project and its services ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#doctor)) |
+| `check` | reads your code for the framework's rules ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check)) |
 | `update` | moves the project to a newer release ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update)) |
 
 + <a name="version"></a>`php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.36.2` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
@@ -40747,11 +40766,11 @@ bots off the public forms that send email, and what the framework protects by it
 |---|---|
 | to know whether the project is ready for production | `/caligrafy-quill:deploy` (a read-only check of the Dockerfile, `composer.lock`, scripts safe to run again, no secrets in git, `APP_DEBUG=false` online) |
 | to keep bots off the forms that send email (sign-up, password reset, a waitlist) | "make my public forms check for a person" (Claude adds `human: true`, `=human()` and `'human' => true` to `Route::auth`, as in [public forms and bots](#bots)) |
-| a review of your code for security mistakes | "review my code" (the `caligrafy-reviewer` agent looks for SQL built from input, CSRF, uploads, exposed secrets...) |
+| a review of your code for security mistakes | "review my code" (Claude runs `php caligrafer.php check`, then the `caligrafy-reviewer` agent looks for SQL built from input, CSRF, uploads, exposed secrets...) |
 | the latest release | `/caligrafy-quill:update` (or `/caligrafy-quill:update 2.19.0`) |
 
 `/caligrafy-quill:update` runs `php caligrafer.php update --check`, shows you what it changes, runs
-`php caligrafer.php update`, merges each `<file>.caligrafy-new` into your version, then runs `version`, `doctor`,
+`php caligrafer.php update`, merges each `<file>.caligrafy-new` into your version, then runs `version`, `doctor`, `check`,
 `upgrade --local` and `platform install`, and checks the sign-in flows and the forms. It commits only with your OK.
 
 **Check**
@@ -40759,6 +40778,7 @@ bots off the public forms that send email, and what the framework protects by it
 + `php caligrafer.php version` prints the new version.
 + `find . -name '*.caligrafy-new' -not -path './vendor/*' -not -path './backups/*'` prints nothing.
 + `php caligrafer.php doctor` has no `FAIL`.
++ `php caligrafer.php check` reports no error.
 + Sign in, sign out, sign up and one form work from a private window.
 ## By hand: the production settings
 
@@ -40972,6 +40992,7 @@ docker compose exec dev-box php caligrafer.php version            # Caligrafy Qu
 docker compose exec dev-box php caligrafer.php platform install   # the framework tables of the new release; safe to run again
 docker compose exec dev-box php caligrafer.php upgrade --local    # nothing outdated left in application/
 docker compose exec dev-box php caligrafer.php doctor             # no FAIL
+docker compose exec dev-box php caligrafer.php check              # no error in your code (2.37.0)
 docker compose exec dev-box php caligrafer.php test               # when tests/ has tests
 ```
 
@@ -40989,7 +41010,7 @@ it out, and since 2.19.1 the root `.htaccess` refuses it too.
 + No `.caligrafy-new` file is left.
 + The sign-in flows and the forms work from a fresh session.
 
-**From 2.36.2 to 2.37.0.** Nothing in a project has to change. `update` adds the files other coding agents read (`.agents/skills`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`). Run `php caligrafer.php check` after the update: it reads your code for the framework's rules and names what to fix, and older code often has a few of its warnings.
+**From 2.36.2 to 2.37.0.** Nothing in a project has to change. `update` adds the files other coding agents read, `.agents/skills`, `.cursor/rules/caligrafy.mdc` and `GEMINI.md`. It adds `.github/copilot-instructions.md` only in the updates made from 2.37.0 on, so take that file once with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`. Run `php caligrafer.php check` after the update: it reads your code for the framework's rules and names what to fix, and older code often has a few of its warnings.
 
 **From 2.36.1 to 2.36.2.** A client app made earlier with `php caligrafer.php app` adds `<?php echo importmap(); ?>` to the head of its `index.php`, right after its `<title>`. Its `scripts/main.js` imports `public/js/capabilities.js`, and the import map gives that file a versioned address, so a browser never runs an old copy after a release. Apps made from 2.36.2 print it already.
 
@@ -41127,6 +41148,8 @@ that reads `$_SESSION['token']` on a `GET` reads `session('token')`. A model tha
   with `PASSKEY_RP_ID` and `PASSKEY_ORIGIN` set ([face login](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.2-Face-Detection-and-Face-Recognition#face-login)).
 + **Database changes.** `php caligrafer.php migrate status` shows no `changed` migration, and the deploy step runs the
   pending ones.
++ **Code rules.** `php caligrafer.php check` reports no error, so no request data reaches SQL, no key sits in client
+  code and every public form that sends email checks for a person.
 + **Health check.** `php caligrafer.php doctor` (or `--env .env.production`) shows every configured service `OK`, and
   Stripe in live mode.
 + **Libraries.** `php caligrafer.php doctor --only packages` shows no security advisory. When it names a library,
@@ -41318,7 +41341,7 @@ The suite refuses to run when an `application` folder or a `.env` file that it d
 
 If the Docker image cannot be built on your network (see the Docker troubleshooting below), build or obtain the `quillqa-web` image once and run the suite with `QA_NO_BUILD=1 ./qa/run.sh`. It reuses the existing image instead of rebuilding it.
 
-The suite also runs the PHPUnit unit tests of the framework core (`qa/unit`, covering routing, errors, requests, models, validation, upgrade and doctor helpers, face login checks and passkeys, capabilities, tokens, deploy, the scheduler, the view cache, the class map, migrations, the container, the cache, the query builder, lazy sessions and the declarative routes). They need no web server, database or `.env`, so you can run them on their own with the development dependencies installed.
+The suite also runs the PHPUnit unit tests of the framework core (`qa/unit`, covering routing, errors, requests, models, validation, upgrade and doctor helpers, face login checks and passkeys, capabilities, tokens, deploy, the scheduler, the view cache, the class map, migrations, the container, the cache, the query builder, lazy sessions, the declarative routes and the code checker). They need no web server, database or `.env`, so you can run them on their own with the development dependencies installed.
 ```bash
 composer install
 vendor/bin/phpunit
@@ -41424,7 +41447,7 @@ composer install
 
 Before the phases, it generates what a project needs, and it removes all of it at the end. It generates a `.env` from `framework/settings/.env.example` (marked `# QA-GENERATED`, with `DB_HOST=mysql` and the database `quillqa`), an `application` folder copied from the templates (marked with `application/.qa-generated`) plus the fixtures of `qa/fixtures/application` and `qa/fixtures/facelogin`, the QA routes added to `web.php` (with every commented route of the template turned on, and the 2.19 declarative routes), the client apps `public/qaapp`, `public/qabot`, `public/qafacedetect` and `public/qafacelogin`, and the tables of `models/Auth/create_db.sql`, `qa/fixtures/books.sql`, the face login fixture and `platform install`. Inside the web container it also serves the Watson mock (port `8769`) and the push service mock (port `8770`).
 
-> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present. Move them aside or use a clean checkout. Every Caligrafer command except `version` and `doctor` creates `.env` from the template when it is missing, so delete that copy before you run the suite.
+> **The suite refuses to run** when an `application` folder or a `.env` file that it did not create is present. Move them aside or use a clean checkout. Every Caligrafer command except `version`, `doctor` and `check` creates `.env` from the template when it is missing, so delete that copy before you run the suite.
 
 ### Phases
 
@@ -41436,7 +41459,7 @@ Before the phases, it generates what a project needs, and it removes all of it a
 | HTTP tests | `qa/tests/http_tests.php` on the host, against `http://localhost:8090` (or the next free port) | The front controller, the web app manifest and service worker, server files that must not be served, client apps (`?app=`), CSRF and API access, the REST API example of the wiki, uploads, the authentication module, the AI controller, face login with liveness and passkeys, the [declarative routes](https://github.com/caligrafy/caligrafy-quill/wiki/Declarative-Routes) (`Route::auth`, `Route::form`, file inputs, `Route::webhook` and `Route::download` in 2.19.0, the `POST /logout` form in 2.19.1), MCP without a token (`401`, 2.19.1), `backups/` denied (2.19.1), HTTP status codes |
 | Doctor tests | `qa/tests/doctor_tests.sh` | `php caligrafer.php doctor` against the mocks, with good and wrong keys, unknown models, leading spaces, DNS errors, Agent providers, masked secrets |
 | FileInfo hosts | `qa/run.sh` itself | The `.htaccess` rules on a host that only allows `AllowOverride FileInfo`. Pages still load, server files and uploaded scripts answer `403`, `sw.js` keeps `Service-Worker-Allowed` and the manifest its type |
-| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`, and since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin |
+| Tooling tests | `qa/tests/tooling_tests.sh` on the host | `php -l` on the framework, `caligrafer initialize` and `upgrade` on an older project, the client app scaffolds, the liveness logic (`node qa/tests/liveness_tests.js`), front-end libraries (pinned and reachable CDN URLs, no jQuery, no Bootstrap 3), the Bootstrap 5 compatibility layer of `theme.css`, `.env` templates, the web app manifest, the Vue SPA template (build, ESLint, `npm audit`, and since 2.19.1 relative paths, hash history, no API key in the bundle, `dist/` kept in git), the project's `.gitignore` (every `.env.*` but `.env.example`) and `migrate --env <file>` (2.19.1), the Claude plugin, the files of the other coding agents (`php qa/build-agent-files.php --check`), and `check` on a new project, which finds nothing |
 
 The suite exits with `0` when every phase passes. Each check prints `PASS` or `FAIL` with the reason.
 
@@ -41479,6 +41502,9 @@ On some slow or proxied networks, `apt-get install` in `docker/Dockerfile` grows
 ### <a name="buildonce"></a>Build once and the cross-channel tests
 The HTTP phase proves that one capability behaves the same on every channel, with the Bookshelf capabilities of `qa/fixtures/application/services/Books`. A book created on a web page (`BookPageController`, `Controller::call()`) is the same through REST (`Route::capability`), the generic endpoint, MCP over HTTP and stdio, and the generated JS client run in Node. Invalid input gets the same field errors everywhere. A token without the scope, or an owner without the level, is refused on REST and MCP alike. The audit log names each channel. Tokens are created with `php caligrafer.php token create` inside the web container, like a user would.
 
+### <a name="agenteval"></a>The agent eval
+`qa/agent-eval` measures how well a coding agent builds a small application with Caligrafy when nobody helps it. Each run starts from a fresh project, gives one agent (Claude Code with or without the plugin, Codex or Gemini) the Bookshelf spec, and then measures what it left: 21 acceptance tests over HTTP and MCP, `php caligrafer.php check`, `php -l`, and the agent's cost, turns and time. It is not part of `qa/run.sh`. Its [README](https://github.com/caligrafy/caligrafy-quill/blob/master/qa/agent-eval/README.md) explains how to start its database and run a cell, so a change to the framework, the plugin or the agent files can be judged by its numbers.
+
 ## <a name="unit"></a>Unit tests (PHPUnit)
 
 ```bash
@@ -41500,6 +41526,7 @@ The configuration is `phpunit.xml.dist`. It sets the test suite `unit` (the fold
 | `ModelTest.php` | `prepareInputs()` keeps `0`, `''` and `false` and drops `null` and restricted properties; identifier quoting accepts safe names and rejects unsafe ones |
 | `ControllerTest.php` | `validate()` and `filter()` (GUMP) |
 | `UpgraderTest.php` | `caligrafer upgrade` in a temporary project: the classification of files, the template history, `--apply` only replaces untouched files and never touches `.env` |
+| `CheckerTest.php` | `php caligrafer.php check` (2.37.0): each rule, the files the release wrote left out, the exit code and `--json` |
 | `DoctorTest.php` | `Doctor::mask()` and the key format checks (leading space, missing dash after the prefix) |
 | `DoctorWebAppTest.php` | The install to home screen check of doctor: the framework manifest, missing or invalid manifests, missing icons, required sizes and fields, the service worker check only when `PWA_SERVICE_WORKER` is on |
 | `AgentTest.php` | `Agent::settings()`: Groq is the default, the `GROQ_*` and `AGENT_*` settings, key precedence, the defaults of every provider, Ollama without a key, unknown providers |
@@ -41594,6 +41621,7 @@ Choose the phase by what the check needs:
 + **Behavior seen by a browser or an API client** (status codes, headers, routes). Add a `qa_test()` to `qa/tests/http_tests.php`. If it needs a route, add it to the routes that `qa/run.sh` inserts into `web.php`, and its controller to `qa/fixtures/application/controllers`.
 + **Files, Caligrafer commands, scaffolds, front-end libraries, the plugin.** Add an `ok`/`ko` check to `qa/tests/tooling_tests.sh`. It runs on the host and works in `qa/tmp`.
 + **doctor.** Add a variant `.env` and a check to `qa/tests/doctor_tests.sh`.
++ **A framework rule that the code alone shows.** Add it to `framework/core/Checker.php` with its gotcha, and a test to `qa/unit/CheckerTest.php`.
 
 Make the check fail first (break the code it protects), then make it pass. Never print a secret in a check message.
 ## <a name="release"></a>Release process
@@ -41603,7 +41631,7 @@ With [Claude Code](https://claude.com/claude-code) in the framework repository, 
 The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`git clone https://github.com/caligrafy/caligrafy-quill.wiki.git ../caligrafy-quill.wiki`).
 
 1. **Claude plugin.** Update what the change touches in `claude-plugin/`. This means `skills/caligrafy/reference/api-reference.md` and `gotchas.md`, which are written by hand from the source (a new behavior goes in the API reference, a pitfall found becomes the next `G<n>`, and the range `G1-G<n>` of `skills/caligrafy/SKILL.md` follows). It also means `ui-guidelines.md` when the look changes, and every other skill and the `caligrafy-reviewer` agent, read in full against the change.
-2. **README and root documents.** In `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7, with its rules and its links) and `claude-plugin/README.md`, change what the change makes wrong or incomplete.
+2. **README and root documents.** In `README.md` (keep its banner), `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `llms.txt` and `context7.json` (the index for coding agents and Context7, with its rules and its links) and `claude-plugin/README.md`, change what the change makes wrong or incomplete. Then run `php qa/build-agent-files.php`, which rewrites `.agents/skills`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md` and `GEMINI.md` from `AGENTS.md` and the plugin's skills (`--check` is part of the tooling phase).
 3. **Wiki.** Update every page the change affects, read in full. A minor or major release gets a page `Release-notes:-X.Y.0.md`, linked in `_Sidebar.md`, and a patch release gets a short `Release-notes:-X.Y.Z.md` too (`php caligrafer.php update` links to the release notes of the exact version it installs). The banner image is only on `Home.md`. Then refresh the plugin's mirrors of the wiki:
     ```bash
     python3 claude-plugin/scripts/sync-wiki.py ../caligrafy-quill.wiki            # rewrite the mirrors
@@ -41643,6 +41671,7 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     ```bash
     gh release create v2.19.0 --title "Caligrafy Quill 2.19.0" --notes-file <its CHANGELOG section> --latest
     ```
+10. **Context7 and Packagist.** After the push, refresh the library on [Context7](https://context7.com/caligrafy/caligrafy-quill) so that its snippets are the release's, and check that Packagist shows the new tag. Both are public, so the maintainer decides.
 ## Related pages
 
 + [Release notes: 2.19.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0)

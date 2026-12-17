@@ -11,7 +11,7 @@ Current version: **1.49.0**, for Caligrafy Quill v2.37.0.
 
 | Component | Name | What it does |
 | --- | --- | --- |
-| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 194 verified gotchas (G1-G194) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
+| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 196 verified gotchas (G1-G196) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
 | Command | `/caligrafy-quill:idea` | Your idea turned into a complete app online, with one confirmation, through the plan, the project, every feature as a capability, the checks, then GitHub and Caligrafy Cloud |
 | Command | `/caligrafy-quill:new-capability` | One capability, served to the channels you need (REST, the JavaScript client, pages and forms, MCP), with a token and tests |
 | Command | `/caligrafy-quill:new-resource` | A table, its model, its five CRUD capabilities, their REST routes, pages and forms |
@@ -28,7 +28,7 @@ Current version: **1.49.0**, for Caligrafy Quill v2.37.0.
 | Agent | `caligrafy-reviewer` | Reviews your Caligrafy code for framework bugs and security issues, and never edits files |
 | Hook | `php -l` | After Claude writes or edits a `.php` file, checks its syntax and sends an error back to Claude (skipped when PHP is not installed) |
 
-Claude also runs `php caligrafer.php doctor` first when something does not work. The [plugin changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/claude-plugin/README.md#changelog) lists what each version added, and each [release note](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0) names the plugin version that follows it.
+Claude also runs `php caligrafer.php doctor` first when something does not work. After it writes code, Claude runs `php caligrafer.php check` and fixes every error it reports. The [plugin changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/claude-plugin/README.md#changelog) lists what each version added, and each [release note](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.19.0) names the plugin version that follows it.
 
 ## Installing the plugin
 
@@ -76,7 +76,7 @@ Claude Code runs a copy of the plugin made when it was installed, not the projec
 ### `/caligrafy-quill:idea <your idea>`
 This is the [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude). Claude works in three steps:
 1. **Describe it.** Claude turns the idea into a plan (a name, 1 to 3 tables, 4 to 12 capabilities, who may do what, one page per main table, sample data, and jobs, alerts and background work only when the idea needs them) and waits for your OK.
-2. **Approve it.** Claude sets the project up (`.bin/caligrafer quickstart`, after checking Docker and the ports), writes each table's `create_db.sql` and model, each capability with `php caligrafer.php service`, sign-in with `Route::auth` (a username by default, or an email when the plan says so, [kept in the `username` column](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin)), the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a card where signed-in people create a token for their AI agents, and tests. Then it checks every capability (`call`), REST, the page at desktop and phone width, MCP, `test`, `doctor` and a review by `caligrafy-reviewer`, and shows you the app locally.
+2. **Approve it.** Claude sets the project up (`.bin/caligrafer quickstart`, after checking Docker and the ports), writes each table's `create_db.sql` and model, each capability with `php caligrafer.php service`, sign-in with `Route::auth` (a username by default, or an email when the plan says so, [kept in the `username` column](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin)), the pages with `Route::page` and `Route::form`, the REST routes, the JavaScript client, a card where signed-in people create a token for their AI agents, and tests. Then it checks every capability (`call`), REST, the page at desktop and phone width, MCP, `test`, `doctor`, `check` and a review by `caligrafy-reviewer`, and shows you the app locally.
 3. **Ship it.** Claude follows `/caligrafy-quill:ship`.
 
 Your OK at the plan covers everything after it, the framework's `.git` included. You only approve sign-ins in the browser pages Claude opens, and say yes before credits are spent. "Stop before putting it online" makes it wait after the checks.
@@ -85,7 +85,7 @@ Your OK at the plan covers everything after it, the framework's `.git` included.
 ```
 
 ### `/caligrafy-quill:new-capability <capability_name> [scope] [read-only|destructive]`
-Scaffolds the class with `php caligrafer.php service <Folder>/<Name> --scope <scope>`, writes its description for agents, its `$rules`, `$filters` and `$descriptions`, and a `handle()` that reads with the query builder and refuses with `ServiceError`. It adds the channels you ask for in `web.php`, among `Route::capability`, `Route::capabilities` and the JavaScript client, `Route::page`, `Route::form`, `Route::download`, `Route::webhook`, `Route::action` (a web-only capability, for what a page or a form cannot say) and `Route::mcp`. It creates a token when an agent needs one, checks every channel (`capabilities`, `call`, REST with and without the scope, MCP `tools/list` and `tools/call`, `audit`), writes a test, and asks `caligrafy-reviewer` to review. Learn more in [Build Once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP).
+Scaffolds the class with `php caligrafer.php service <Folder>/<Name> --scope <scope>`, writes its description for agents, its `$rules`, `$filters` and `$descriptions`, and a `handle()` that reads with the query builder and refuses with `ServiceError`. It adds the channels you ask for in `web.php`, among `Route::capability`, `Route::capabilities` and the JavaScript client, `Route::page`, `Route::form`, `Route::download`, `Route::webhook`, `Route::action` (a web-only capability, for what a page or a form cannot say) and `Route::mcp`. It creates a token when an agent needs one, checks every channel (`capabilities`, `call`, REST with and without the scope, MCP `tools/list` and `tools/call`, `audit`), writes a test, runs `php caligrafer.php check`, and asks `caligrafy-reviewer` to review. Learn more in [Build Once](https://github.com/caligrafy/caligrafy-quill/wiki/11.-Build-Once:-Services,-Capabilities-and-MCP).
 ```text
 /caligrafy-quill:new-capability create_book books:write
 ```
@@ -168,7 +168,7 @@ Gives the project its iOS and Android app (Caligrafy Quill 2.27.0+). Claude agre
 ```
 
 ### `/caligrafy-quill:update [version]`
-Asks you to commit uncommitted work first, shows what [`php caligrafer.php update`](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update) will change, applies it, then merges every `.caligrafy-new` file into your version. Your changes are kept, the release's are added, and a note marks where both rewrote the same lines. It ends with `version`, `doctor` and `upgrade --local`. A project before 2.9.0 gets the command first.
+Asks you to commit uncommitted work first, shows what [`php caligrafer.php update`](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update) will change, applies it, then merges every `.caligrafy-new` file into your version. Your changes are kept, the release's are added, and a note marks where both rewrote the same lines. It ends with `version`, `doctor`, `check` and `upgrade --local`. A project before 2.9.0 gets the command first.
 ```text
 /caligrafy-quill:update
 ```
@@ -201,6 +201,7 @@ Review the Books capabilities with the caligrafy-reviewer agent
 This section is for contributors to the framework.
 + The numbered files of `skills/caligrafy/reference/` and `wiki-sidebar.md` mirror the pages of this wiki, with a link to the source page at the top of each. Refresh them with `python3 claude-plugin/scripts/sync-wiki.py <wiki clone>`, and `--check` exits with `1` when a mirror is stale.
 + `api-reference.md` and `gotchas.md` are written by hand from the framework source. When they and the wiki disagree, the source-verified files win.
++ `php qa/build-agent-files.php` writes the files of the other coding agents (`.agents/skills`, `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`) from `AGENTS.md` and the skills. Run it after changing a skill, because `--check` fails the QA suite when they are stale.
 + After a change to `framework/`, update them, run the [QA suite](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy#qa), bump `version` in `claude-plugin/.claude-plugin/plugin.json` and the "Current version" line of this page, and follow the [release process](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy#release).
 + Load the plugin from a folder with `claude --plugin-dir ./claude-plugin`, and validate it with `claude plugin validate ./claude-plugin --strict`.
 
