@@ -1,0 +1,12 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display My loans
+  section.cq-band
+    if !$loans
+      p You have no book out.
+    ul.cq-rows
+      each $l in $loans
+        li
+          a(href=$home . 'books/' . $l['book_id'])= $l['title']
+          span= ' due ' . $l['due_at']

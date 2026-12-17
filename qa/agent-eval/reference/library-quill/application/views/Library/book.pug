@@ -1,0 +1,19 @@
+extends ../default/master/site
+block content
+  - $error = flash('error')
+  section.cq-hero.cq-hero--page
+    h1.cq-display= $book['title']
+    p.cq-lead= 'by ' . $book['author'] . ', ' . $book['published_year']
+  section.cq-band
+    if $book['cover']
+      img(src=$book['cover'], alt='Cover of ' . $book['title'], width='200')
+    p= $book['available'] ? 'Available' : 'On loan'
+    if $error
+      p.cq-field-error= $error
+    if $user && $book['available']
+      form(method='POST', action=$home . 'books/' . $book['id'] . '/borrow')
+        =csrf()
+        button(type='submit') Borrow it for 14 days
+    if !$user
+      p
+        a(href=$home . 'login') Sign in to borrow it

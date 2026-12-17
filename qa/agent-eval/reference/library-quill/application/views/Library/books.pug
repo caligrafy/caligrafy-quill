@@ -1,0 +1,22 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display Books
+  section.cq-band
+    form(method='GET', action=$home . 'books')
+      .cq-field
+        label(for='q') Title or author
+        input#q(type='search', name='q', value=$q)
+      button(type='submit') Search
+    ul.cq-rows
+      each $b in $books['data']
+        li
+          a(href=$home . 'books/' . $b['id'])= $b['title']
+          span= ' by ' . $b['author'] . ' · ' . ($b['available'] ? 'Available' : 'On loan')
+    if $books['pages'] > 1
+      p
+        if $books['page'] > 1
+          a(href=$home . 'books?' . http_build_query(['q' => $q, 'page' => $books['page'] - 1])) Previous
+        span= ' Page ' . $books['page'] . ' of ' . $books['pages'] . ' '
+        if $books['page'] < $books['pages']
+          a(href=$home . 'books?' . http_build_query(['q' => $q, 'page' => $books['page'] + 1])) Next

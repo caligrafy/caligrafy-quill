@@ -1,12 +1,12 @@
 # Agent eval
 
-This harness measures how well a coding agent builds a real application with Caligrafy Quill when nobody helps it. Each run starts from a fresh project, made the way `git clone` and `php caligrafer.php quickstart` make it. One agent gets the spec in `spec/bookshelf.md` and works alone until it stops. The harness then measures what the agent left behind. Nothing is graded by hand and no person steps in, so two runs of the same cell can be compared and a change to the framework, the plugin or the agent files can be judged by its numbers.
+This harness measures how well a coding agent builds a real application with Caligrafy Quill when nobody helps it. Each run starts from a fresh project, made the way `git clone` and `php caligrafer.php quickstart` make it. One agent gets a spec, `spec/bookshelf.md` or the harder `spec/library.md`, and works alone until it stops. The harness then measures what the agent left behind. Nothing is graded by hand and no person steps in, so two runs of the same cell can be compared and a change to the framework, the plugin or the agent files can be judged by its numbers.
 
 The spec does not depend on any framework. It describes a small bookshelf that has pages, a sign-in, a form, a REST API with scoped tokens and MCP tools for agents. The same spec can therefore be given to an agent working in another framework, with an adapter that sets up that framework's project.
 
 ## What a run measures
 
-- **Acceptance.** `acceptance.php` runs 21 checks over HTTP and MCP against the running application: the seed, the pages, the 404, the sign-in, the form with its CSRF and its errors, the API with its 401, 403 and 422, and the MCP tools with their scopes. A run is a success when all 21 pass.
+- **Acceptance.** For the Bookshelf, `acceptance.php` runs 21 checks over HTTP and MCP against the running application: the seed, the pages, the 404, the sign-in, the form with its CSRF and its errors, the API with its 401, 403 and 422, and the MCP tools with their scopes. For the Lending library, `acceptance-library.php` runs 36 (see below). A run is a success when every check passes.
 - **Framework rules.** `php caligrafer.php check --json` counts the errors and warnings in the code the agent wrote.
 - **PHP that does not compile.** `php -l` runs on every PHP file in `application/`.
 - **The work.** The diff stat and the whole patch (`changes.patch`), whether the agent wrote `EVAL.md`, and the agent's own cost, turns, tokens, permission denials and time.
@@ -19,7 +19,7 @@ The spec does not depend on any framework. It describes a small bookshelf that h
 | `claude-noplugin` | Claude Code | CLAUDE.md, AGENTS.md and the files they point to, with no plugin loaded |
 | `codex` | OpenAI Codex CLI | AGENTS.md and `.agents/skills` |
 | `gemini` | Gemini CLI | GEMINI.md, which imports AGENTS.md |
-| `reference` | none | the hand-written answer in `reference/quill`, copied in: it proves the harness and the tests |
+| `reference` | none | the hand-written answer of the spec (`reference/quill`, `reference/library-quill`), copied in: it proves the harness and the tests |
 
 ## How to run it
 
@@ -31,6 +31,7 @@ The runs use a MySQL of their own, so no project's database is touched. Start it
 Then run one cell, and read the table of every run so far:
 
     php qa/agent-eval/run.php --cell reference
+    php qa/agent-eval/run.php --cell reference --spec library
     php qa/agent-eval/run.php --cell claude-plugin --run 1 --model sonnet --budget 5 --minutes 45
     php qa/agent-eval/summarize.php
 
@@ -62,3 +63,12 @@ Five runs of each Claude Code cell with Sonnet 5.5 (Claude Code 2.1.337, framewo
 | claude-noplugin (sonnet) | 5 | 21/21 (21–21) | 5/5 | 0 (0–0) | 0 (0–0) | 0 (0–0) | 3.6 (3.07–4.03) | 1.23 (1.01–1.3) | 77 (57–90) |
 
 Every run of both cells built a correct application, so this spec no longer tells the cells apart on correctness: it measures the cost of getting there. With the plugin, the median run cost 18% less, took 14% less time and needed a third fewer turns. Five runs per cell show a direction, not a precise size. The next round needs a harder spec (several resources, relations, uploads, a job, a Snap card) where runs can fail, and the cells of other agents.
+
+## The Lending library spec
+
+The Bookshelf spec stopped telling the cells apart, so `spec/library.md` asks for more of what real applications need. It has four related tables and two roles, a reader and a librarian. People borrow books through a form protected against forgery, at most three at once, and a book on loan cannot be borrowed again. The librarian adds books with a cover picture that must be a PNG or a JPEG, gives loans back and downloads them as CSV. The API pages its answers and refuses with 401, 403, 404, 409 and 422, and every token belongs to a person and carries scopes. Two MCP tools follow the same rules, and a command creates overdue notices once and only once.
+
+The agent also writes `EVAL.md` with four commands: `Setup:` builds the database from scratch, `Token:` makes a token for a person and scopes, `Overdue:` runs the notices and `Notices:` counts them. `acceptance-library.php --base <url> --project <folder>` runs those commands itself, so nothing in the 36 checks depends on the framework. They run in an order that changes the data the way a day at the library would: reads first, then loans on the site, through the API and through MCP, then the librarian's work and the notices.
+
+The reference answer, `reference/library-quill`, passes 36 of 36 with no finding from `check` (framework commit dc414bd). Writing it found three things the framework could not say. A token could be made for a person only by their id, so `token create --user` now also takes the username (2.37.1). A REST answer always wraps the result in `{"data": ...}`, so an API cannot answer `{"data": [...], "meta": {...}}` for a page of results. Every POST that writes answers 201, even one that creates nothing, such as giving a loan back. The spec accepts any of those shapes and statuses, and the last two are left for a later release.
+

@@ -1,0 +1,14 @@
+extends ../default/master/site
+block content
+  section.cq-hero.cq-hero--page
+    h1.cq-display Loans out
+    p
+      a(href=$home . 'loans.csv') Download as CSV
+  section.cq-band
+    ul.cq-rows
+      each $l in $loans
+        li
+          span= $l['book'] . ' · ' . $l['member'] . ' · due ' . $l['due_at']
+          form(method='POST', action=$home . 'loans/' . $l['id'] . '/return')
+            =csrf()
+            button(type='submit') Given back

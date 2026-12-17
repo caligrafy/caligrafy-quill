@@ -1,0 +1,31 @@
+extends ../default/master/site
+block content
+  - $error = flash('error')
+  section.cq-hero.cq-hero--page
+    h1.cq-display New book
+  section.cq-band
+    if $error
+      p.cq-field-error= $error
+    form(method='POST', action=$home . 'books', enctype='multipart/form-data')
+      =csrf()
+      .cq-field
+        label(for='title') Title
+        input#title(type='text', name='title', value=old('title'))
+        if errors('title')
+          p.cq-field-error= errors('title')
+      .cq-field
+        label(for='published_year') Year
+        input#published_year(type='number', name='published_year', value=old('published_year'))
+        if errors('published_year')
+          p.cq-field-error= errors('published_year')
+      .cq-field
+        label(for='author_id') Author
+        select#author_id(name='author_id')
+          each $a in $authors
+            option(value=$a['id'])= $a['name']
+      .cq-field
+        label(for='cover') Cover (PNG or JPEG, 2 MB at most)
+        input#cover(type='file', name='cover', accept='image/png,image/jpeg')
+        if errors('cover')
+          p.cq-field-error= errors('cover')
+      button(type='submit') Add book

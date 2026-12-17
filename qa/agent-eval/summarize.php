@@ -1,13 +1,14 @@
 <?php
 /**
- * The table of every run in results/: one line per cell, with the median and the spread of each measure.
+ * The table of every run in results/: one line per spec and cell, with the median and the spread of each measure.
  *
  *   php qa/agent-eval/summarize.php [--markdown]
  */
 $runs = array();
 foreach (glob(__DIR__ . '/results/*/result.json') as $file) {
     $result = json_decode(file_get_contents($file), true);
-    if (is_array($result)) $runs[$result['cell'] . ($result['model'] ? ' (' . $result['model'] . ')' : '')][] = $result;
+    $spec = basename((string) ($result['spec'] ?? 'bookshelf'), '.md');
+    if (is_array($result)) $runs[($spec !== 'bookshelf' ? "$spec: " : '') . $result['cell'] . ($result['model'] ? ' (' . $result['model'] . ')' : '')][] = $result;
 }
 if (!$runs) {
     print("No runs yet: php qa/agent-eval/run.php --cell <cell>\n");

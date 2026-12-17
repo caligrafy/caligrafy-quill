@@ -4,8 +4,9 @@
  * help, then the measures (acceptance tests over HTTP and MCP, php caligrafer.php check, php -l, the agent's own cost,
  * tokens, turns and time). See README.md.
  *
- *   php qa/agent-eval/run.php --cell claude-plugin [--run 1] [--model sonnet] [--budget 5] [--minutes 45] [--keep]
+ *   php qa/agent-eval/run.php --cell claude-plugin [--spec library] [--run 1] [--model sonnet] [--budget 5] [--minutes 45] [--keep]
  *   php qa/agent-eval/run.php --cell reference      the hand-written answer (reference/quill), no agent: checks the harness
+ *   --spec bookshelf (the default) or library: the spec (spec/<name>.md), its acceptance tests and its reference answer
  *
  * Needs the eval database, a MySQL 8 at 127.0.0.1:3399 with root / eval, for example: docker run -d --name caligrafy-eval-mysql -e MYSQL_ROOT_PASSWORD=eval
  *   -e MYSQL_INITDB_SKIP_TZINFO=1 -p 127.0.0.1:3399:3306 mysql:8.4 --innodb-buffer-pool-size=32M --performance-schema=OFF
@@ -32,18 +33,29 @@ const CLAUDE_TOOLS = 'Read Write Edit MultiEdit Glob Grep TodoWrite Skill Bash(p
 
 $here = __DIR__;
 $framework = dirname(__DIR__, 2);
-$opt = array('cell' => '', 'run' => '1', 'model' => 'sonnet', 'budget' => '5', 'minutes' => '45', 'port' => '', 'spec' => "$here/spec/bookshelf.md");
+$opt = array('cell' => '', 'run' => '1', 'model' => 'sonnet', 'budget' => '5', 'minutes' => '45', 'port' => '', 'spec' => 'bookshelf');
 for ($i = 1; $i < count($argv); $i++) {
     $key = substr($argv[$i], 2);
     if (substr($argv[$i], 0, 2) === '--' && array_key_exists($key, $opt) && isset($argv[$i + 1])) $opt[$key] = $argv[++$i];
 }
 $keep = in_array('--keep', $argv, true);
 if (!isset(CELLS[$opt['cell']])) {
-    fwrite(STDERR, "Usage: php qa/agent-eval/run.php --cell <" . implode('|', array_keys(CELLS)) . "> [--run N] [--model M] [--budget USD] [--minutes N] [--keep]\n");
+    fwrite(STDERR, "Usage: php qa/agent-eval/run.php --cell <" . implode('|', array_keys(CELLS)) . "> [--spec bookshelf|library] [--run N] [--model M] [--budget USD] [--minutes N] [--keep]\n");
     exit(2);
 }
 $cell = CELLS[$opt['cell']];
-$id = date('Ymd-His') . '-' . $opt['cell'] . '-' . $opt['run'];
+// each spec: its text, its acceptance tests and the reference answer the reference cell copies in
+const SPECS = array(
+    'bookshelf' => array('acceptance' => 'acceptance.php', 'reference' => 'reference/quill'),
+    'library' => array('acceptance' => 'acceptance-library.php', 'reference' => 'reference/library-quill'),
+);
+if (!isset(SPECS[$opt['spec']])) {
+    fwrite(STDERR, "Unknown spec '{$opt['spec']}': " . implode(', ', array_keys(SPECS)) . "\n");
+    exit(2);
+}
+$spec = SPECS[$opt['spec']];
+$specFile = "$here/spec/{$opt['spec']}.md";
+$id = date('Ymd-His') . '-' . ($opt['spec'] !== 'bookshelf' ? $opt['spec'] . '-' : '') . $opt['cell'] . '-' . $opt['run'];
 $port = $opt['port'] !== '' ? (int) $opt['port'] : 8500 + random_int(0, 400);
 $work = sys_get_temp_dir() . "/caligrafy-agent-eval/$id";
 $app = "$work/app";
@@ -133,7 +145,7 @@ $prompt = "Build the application described below with Caligrafy Quill, in this f
     . "already set up: the database in .env (MySQL at 127.0.0.1:" . DB['port'] . ") exists with the framework's tables. "
     . "The application is already served at http://127.0.0.1:$port by PHP's built-in server, which picks up every change: "
     . "do not start another server, and there is no Docker. Work on your own until it is done; nobody will answer questions.\n\n"
-    . file_get_contents($opt['spec']);
+    . file_get_contents($specFile);
 file_put_contents("$out/prompt.md", $prompt);
 $agent = array('started' => microtime(true));
 if ($cell['agent'] === 'claude') {
@@ -146,7 +158,7 @@ if ($cell['agent'] === 'claude') {
 } elseif ($cell['agent'] === 'gemini') {
     $command = 'gemini --yolo --output-format json ' . ($opt['model'] !== 'sonnet' ? '-m ' . escapeshellarg($opt['model']) . ' ' : '') . '-p ' . escapeshellarg($prompt);
 } else {
-    $command = 'cp -R ' . escapeshellarg("$here/reference/quill") . '/. . && sh reference-setup.sh';
+    $command = 'cp -R ' . escapeshellarg("$here/{$spec['reference']}") . '/. . && sh reference-setup.sh';
 }
 say('agent: ' . ($cell['agent'] ?? 'reference') . ($cell['agent'] ? " ({$opt['model']}, at most \${$opt['budget']}, {$opt['minutes']} min)" : ''));
 $agent['exit'] = sh_limited($command, (int) $opt['minutes'] * 60, $app, "$out/agent-output.json");
@@ -186,11 +198,16 @@ sh('git add -A && git diff --cached --stat HEAD | tail -1', $stat, $app);
 sh('git diff --cached HEAD -- . ":(exclude)vendor" > ' . escapeshellarg("$out/changes.patch"), $o, $app);
 $measures['changes'] = trim($stat);
 // tokens for the tests, made the framework's way
-sh('php caligrafer.php token create "eval read" --scopes books:read', $r, $app);
-sh('php caligrafer.php token create "eval write" --scopes books:read,books:write', $w, $app);
-preg_match('/cq_\w+/', $r, $read);
-preg_match('/cq_\w+/', $w, $write);
-sh('php ' . escapeshellarg("$here/acceptance.php") . " --base http://127.0.0.1:$port --read " . escapeshellarg($read[0] ?? '') . ' --write ' . escapeshellarg($write[0] ?? '') . ' --json', $acceptJson);
+if ($opt['spec'] === 'bookshelf') {
+    sh('php caligrafer.php token create "eval read" --scopes books:read', $r, $app);
+    sh('php caligrafer.php token create "eval write" --scopes books:read,books:write', $w, $app);
+    preg_match('/cq_\w+/', $r, $read);
+    preg_match('/cq_\w+/', $w, $write);
+    sh('php ' . escapeshellarg("$here/acceptance.php") . " --base http://127.0.0.1:$port --read " . escapeshellarg($read[0] ?? '') . ' --write ' . escapeshellarg($write[0] ?? '') . ' --json', $acceptJson);
+} else {
+    // the spec's own commands (EVAL.md) make the tokens: the tests read them, whatever the framework
+    sh('php ' . escapeshellarg("$here/{$spec['acceptance']}") . " --base http://127.0.0.1:$port --project " . escapeshellarg($app) . ' --json', $acceptJson);
+}
 file_put_contents("$out/acceptance.json", $acceptJson);
 $accept = json_decode($acceptJson, true);
 $measures['acceptance'] = array('passed' => $accept['passed'] ?? 0, 'total' => $accept['total'] ?? 0,
@@ -201,7 +218,7 @@ say("acceptance {$measures['acceptance']['passed']}/{$measures['acceptance']['to
 proc_terminate($server);
 sh('git -C ' . escapeshellarg($framework) . ' rev-parse --short HEAD', $commit);
 $result = array('id' => $id, 'cell' => $opt['cell'], 'run' => (int) $opt['run'], 'model' => $cell['agent'] ? $opt['model'] : null,
-    'framework_commit' => trim($commit), 'spec' => basename($opt['spec']), 'date' => date('c'), 'human_interventions' => 0,
+    'framework_commit' => trim($commit), 'spec' => $opt['spec'], 'date' => date('c'), 'human_interventions' => 0,
     'agent' => $agent, 'measures' => $measures, 'project' => $keep ? $app : null);
 file_put_contents("$out/result.json", json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 if (!$keep) {
