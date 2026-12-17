@@ -965,3 +965,23 @@ printed by `=human()`) stops it. A Turnstile answer serves once: a form sent wit
 `if (Human::once('reset-mail', $email, 3600)) { (new Mail())->sendMail(...); }`, and answer the same either way so the form never
 says whether an address exists. The address is never used to decide (behind a proxy `REMOTE_ADDR` is the proxy's). A page that prints `=human()` is never kept by
 a shared cache (`HttpCache::keepPrivate()`, even with `Route::page` `'cache'`): its token is the visitor's own.
+
+## 2.37.0: `php caligrafer.php check`
+
+**G195 (2.37.0). `paginate()` without a page reads `$_GET`, so REST, MCP, the CLI and jobs always get page 1.**
+`Query::paginate($perPage, $page = null)` takes the page from `->input($array)` when the query was given one, else from
+`$_GET['page']`. A capability is called from a page, from REST, from an agent over MCP, from `php caligrafer.php call`,
+from the scheduler and from the queue, and only the first has a query string: everywhere else `paginate(20)` answers
+page 1 whatever the caller asked for, and no error says so. Declare the page and pass it:
+`public $rules = array('page' => 'integer');` and `->paginate(20, $input['page'] ?? 1)`. `php caligrafer.php check`
+reports it as `paginate-without-page`. Proof: `framework/core/Query.php` (`paginate`, `input`).
+
+**G196 (2.37.0). `php caligrafer.php check` reads the code; `doctor` checks the project and its services.** `check`
+(framework/core/Checker.php) runs nothing and needs neither `.env` nor a database: it reads `application/` and the client
+apps of `public/` and reports what breaks the framework's rules (`php caligrafer.php check --rules` lists them, each with
+its gotcha), with `file:line`, the fix and `--json` for agents and CI; it exits 1 on an error, never on a warning. Files
+that are still byte for byte the framework's template are left out (they are the release's), and so are
+`node_modules`, `dist`, `ios` and `android`. It decides from the text alone, so it misses what needs judgment (a vague
+capability description, a scope that is too wide): the `caligrafy-reviewer` agent goes further. An existing controller
+is a warning, never an error, because it keeps working. Run `check` after writing code, `doctor` before shipping,
+`test` for behavior. Proof: `framework/core/Checker.php`, `qa/unit/CheckerTest.php`.

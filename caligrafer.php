@@ -26,7 +26,7 @@ require_once "framework/core/Caligrafer.php";
 require_once 'vendor/autoload.php';
        
 // load environment variables
-$isDoctor = strtolower($argv[1] ?? '') === 'doctor'; // read-only: never creates .env
+$isDoctor = in_array(strtolower($argv[1] ?? ''), ['doctor', 'check'], true); // read-only: never creates .env
 if (!file_exists('.env') && !$isDoctor) {
 	system("cp framework/settings/.env.example .env");
 }
@@ -56,6 +56,7 @@ $defaultMsg = "\n Available Functions:
 				\n - async <check | start>: experimental async server (2.26.0): the capabilities channel answered from processes that keep the app in memory; check lists which capabilities it may run
 				\n - optimize: compiles every Pug view and builds the class map now (the production image runs it at start), so the first page of a new container compiles nothing
 				\n - doctor [--only openai,groq] [--json] [--env <file>]: read-only health check of the project and of the services configured in .env
+				\n - check [<path> ...] [--only <rule,rule>] [--json] [--rules]: read-only check of the project's own code against the framework's rules (only capabilities touch models, bound SQL, no query per row, human: true, the import map, Pug strings, no keys in pages); each finding names its gotcha and its fix; exit 1 on an error
 				\n - design <list [--json] | show <name> | use <name> | off | status>: picks a design style (DESIGN_STYLE in .env) (framework/design, application/design); empty = Caligrafy's own look
 				\n - server <start | stop | rebuild>: Starts a Caligrafy local LAMP server with phpmyadmin (requires PHP, Composer and Docker); rebuild updates the server image
 				\n - sql <file.sql>: runs a SQL script on the database of .env
@@ -953,6 +954,10 @@ switch(strtolower($argv[1])) {
 		$onlyAt = array_search('--only', $argv);
 		$only = $onlyAt !== false? ($argv[$onlyAt + 1] ?? '') : null;
 		exit((new Caligrafy\Doctor('.', $only, $envFile))->run(in_array('--json', $argv)));
+
+	case 'check':
+		// the framework's rules in the project's own code, read without running it (framework/core/Checker.php)
+		exit(Caligrafy\Checker::cli(array_slice($argv, 2), '.'));
 
 	case 'design':
 		// Design styles: DESIGN_STYLE in .env, <application/design or framework/design/...>/<name>/DESIGN.md, public/css/designs/<name>.css

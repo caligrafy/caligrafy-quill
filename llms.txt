@@ -14,7 +14,7 @@ Rules an agent must follow in a Caligrafy project:
 - Alerts go through `Notify::user($id, [...])`, which reaches the browser, phones, email and the in-app inbox.
 - A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
-- Exact signatures are in the API reference, and the verified pitfalls (G1-G194) are in the gotchas. Read them before writing code.
+- Exact signatures are in the API reference, and the verified pitfalls (G1-G196) are in the gotchas. Read them before writing code.
 
 A minimal capability (`application/services/Bookshelf/ListBooks.php`):
 
