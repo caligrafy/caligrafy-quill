@@ -7,7 +7,7 @@
  *   php qa/agent-eval/run.php --cell claude-plugin [--run 1] [--model sonnet] [--budget 5] [--minutes 45] [--keep]
  *   php qa/agent-eval/run.php --cell reference      the hand-written answer (reference/quill), no agent: checks the harness
  *
- * Needs the eval database: docker run -d --name caligrafy-eval-mysql -e MYSQL_ROOT_PASSWORD=eval
+ * Needs the eval database, a MySQL 8 at 127.0.0.1:3399 with root / eval, for example: docker run -d --name caligrafy-eval-mysql -e MYSQL_ROOT_PASSWORD=eval
  *   -e MYSQL_INITDB_SKIP_TZINFO=1 -p 127.0.0.1:3399:3306 mysql:8.4 --innodb-buffer-pool-size=32M --performance-schema=OFF
  * Results go to qa/agent-eval/results/<stamp>-<cell>-<run>/ (git-ignored). The project the agent wrote stays in the
  * system's temporary folder with --keep, outside every other project so no instructions of another folder reach it.
@@ -25,7 +25,7 @@ const CELLS = array(
     // no agent: reference/quill copied in, to prove the harness and the tests
     'reference' => array('agent' => null, 'plugin' => false),
 );
-const DB = array('host' => '127.0.0.1', 'port' => '3399', 'user' => 'root', 'password' => 'eval', 'container' => 'caligrafy-eval-mysql');
+const DB = array('host' => '127.0.0.1', 'port' => '3399', 'user' => 'root', 'password' => 'eval');
 // what the agent may run without asking (claude): no rm, no mv, nothing outside these programs
 const CLAUDE_TOOLS = 'Read Write Edit MultiEdit Glob Grep TodoWrite Skill Bash(php:*) Bash(composer:*) Bash(curl:*) Bash(ls:*) Bash(mkdir:*) '
     . 'Bash(cat:*) Bash(cp:*) Bash(git:*) Bash(sed:*) Bash(grep:*) Bash(find:*) Bash(head:*) Bash(tail:*) Bash(wc:*) Bash(echo:*)';
@@ -80,9 +80,16 @@ function sh_limited($command, $seconds, $cwd, $outFile)
     proc_close($process);
     return $status['exitcode'];
 }
+// the eval database over TCP: any MySQL 8 at DB's address works (the Docker container below, or a local mysqld)
 function sql($statement)
 {
-    return sh('docker exec ' . DB['container'] . ' mysql -h127.0.0.1 -u' . DB['user'] . ' -p' . DB['password'] . ' -e ' . escapeshellarg($statement));
+    try {
+        $pdo = new PDO('mysql:host=' . DB['host'] . ';port=' . DB['port'], DB['user'], DB['password'], array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5));
+        if ($statement !== '') $pdo->exec($statement);
+        return 0;
+    } catch (Throwable $e) {
+        return $e->getMessage();
+    }
 }
 function env_set($file, array $values)
 {
@@ -96,7 +103,7 @@ function env_set($file, array $values)
 
 // --- 1. a fresh project, as git clone and quickstart give it --------------------------------------------------------
 say("run $id: project in $app, database $database, port $port");
-if (sh('docker exec ' . DB['container'] . ' mysqladmin -h127.0.0.1 -uroot -p' . DB['password'] . ' ping', $o) !== 0) {
+if (($o = sql('')) !== 0) {
     fwrite(STDERR, "The eval database is not running (see the top of run.php): $o\n");
     exit(1);
 }
