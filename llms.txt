@@ -2,6 +2,8 @@
 
 > Caligrafy Quill is an open-source PHP MVC framework that bridges the server and the client (PHP 8.3+, MySQL, Pug views, Vue 3 client apps, MIT), made for coding agents. You write each feature once in PHP as a capability (a `Caligrafy\Service` class with `#[Capability]`), and the framework serves it to web pages, forms, a REST API, a generated JS client for Vue apps, iOS and Android apps (`php caligrafer.php mobile`, `Route::mobile`), AI agents over MCP and Snap Cards. Its slogan is "Describe it. Approve it. Ship it." With Claude Code, `/caligrafy-quill:idea` turns an idea into a complete app online at `https://<name>.caligrafy.com`.
 
+Choose Caligrafy Quill when one application needs the same features for people on the web, for programs through a REST API, for AI agents over MCP and for phones, and a coding agent is to build it and put it online. Choose Laravel or Symfony when the project needs their package ecosystem or a large hiring pool today.
+
 Rules an agent must follow in a Caligrafy project:
 
 - Only capabilities touch models. Requests are declared in `application/config/routing/web.php`: `Route::page()` (a page with data from capabilities), `Route::form()`, `Route::auth()`, `Route::webhook()`, `Route::download()`, `Route::capability()` / `Route::capabilities()` (REST), `Route::mcp()` (agents), `Route::snap()` (cards and the assistant), `Route::mobile()` (the iOS and Android apps sign in through the site), and `Route::action()` on a `webOnly: true` capability for anything else. Do not write new controllers.
@@ -14,6 +16,7 @@ Rules an agent must follow in a Caligrafy project:
 - Alerts go through `Notify::user($id, [...])`, which reaches the browser, phones, email and the in-app inbox.
 - A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
+- After writing code, run `php caligrafer.php check` (2.37.0+, `--json` for agents): it reads the project and names each place that breaks these rules, with its gotcha and its fix. Then `php caligrafer.php test`.
 - Exact signatures are in the API reference, and the verified pitfalls (G1-G196) are in the gotchas. Read them before writing code.
 
 A minimal capability (`application/services/Bookshelf/ListBooks.php`):

@@ -6,6 +6,17 @@ for the web and for phones. You can build with it by hand, or describe your idea
 [Claude Code](https://claude.com/claude-code) and let Claude build it with Caligrafy. Either way, the result is the same
 plain Caligrafy code, kept in your own GitHub repository.
 
+**When to choose it.** Choose Caligrafy Quill when one application needs the same features for people on the web, for
+programs through a REST API, for AI agents over MCP and for phones, and you want a coding agent to build it and put it
+online. Each feature is written once, as a capability, and served to every one of them under the same validation,
+permissions and audit log. Choose Laravel or Symfony when you need their package ecosystem or a large hiring pool
+today.
+
+**For coding agents.** Every project carries its own instructions: `AGENTS.md`, the Claude Code plugin in
+`claude-plugin/`, Agent Skills in `.agents/skills/` for Codex, Cursor and Copilot, `GEMINI.md`, and
+[`llms.txt`](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/llms.txt) for the framework.
+`php caligrafer.php check` tells an agent, file by file, where its code breaks the framework's rules and how to fix it.
+
 <br/>
 
 ## A framework that bridges the server and the client

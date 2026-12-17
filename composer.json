@@ -1,26 +1,36 @@
 {
     "name": "caligrafy/caligrafy-quill",
-    "description": "Describe it. Approve it. Ship it. Your idea turned into a complete app: a PHP MVC framework, made for Claude Code, that serves one capability to web pages, Vue apps, REST APIs and AI agents (MCP)",
+    "description": "Describe it. Approve it. Ship it. A PHP framework made for coding agents: write each feature once as a capability and serve it to web pages, a REST API, a JS client for Vue, AI agents over MCP and iOS and Android apps",
+    "homepage": "https://caligrafy.com",
     "keywords": [
         "php",
-        "vuejs",
+        "php-framework",
         "framework",
         "mvc",
-        "laravel",
-        "light",
-        "model",
-        "view",
-        "controller",
-        "ai",
-        "bot",
-        "payment",
-        "cryptocurrency",
+        "full-stack",
+        "build-once",
+        "capabilities",
         "mcp",
+        "mcp-server",
         "ai-agents",
-        "build-once"
+        "coding-agents",
+        "claude-code",
+        "agents-md",
+        "llms-txt",
+        "rest-api",
+        "query-builder",
+        "pug",
+        "vuejs",
+        "mobile",
+        "capacitor"
     ],
     "type": "framework",
     "license": "MIT",
+    "support": {
+        "docs": "https://github.com/caligrafy/caligrafy-quill/wiki",
+        "issues": "https://github.com/caligrafy/caligrafy-quill/issues",
+        "source": "https://github.com/caligrafy/caligrafy-quill"
+    },
     "authors": [
         {
             "name": "Dory Azar",

@@ -82,6 +82,10 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
    that matters gets a line), then `php qa/build-llms-full.php ../caligrafy-quill.wiki` after the wiki is final (step 3)
    so that `llms-full.txt` is every page of it; `--check` says whether it is current. `context7.json`'s `rules` follow
    the same rules as `AGENTS.md`, and a new release-notes page of the plugin reference joins its `excludeFiles`.
+   Then `php qa/build-agent-files.php`, which writes each coding agent's own files (`.agents/skills/`,
+   `.cursor/rules/caligrafy.mdc`, `.github/copilot-instructions.md`, `GEMINI.md`) from `AGENTS.md` and the plugin's
+   skills; `--check` is part of QA. A new rule the framework enforces also gets a rule in `framework/core/Checker.php`
+   (`php caligrafer.php check`) with its gotcha and a test in `qa/unit/CheckerTest.php`, when the text alone can decide it.
 4. `QA_WIKI=../caligrafy-quill.wiki qa/run.sh` (run it in the background: it takes minutes). Before the tag exists the
    only expected failure is `caligrafer version` (it compares the version with the tag on the commit); after
    committing and tagging, `bash qa/tests/tooling_tests.sh` must pass entirely.
@@ -90,6 +94,9 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
 6. The GitHub release (`gh release create vX.Y.Z --title "Caligrafy Quill X.Y.Z" --notes-file <its CHANGELOG
    section>`, `--latest` for the newest): it is public, so ask the maintainer first. Until it exists, projects running
    `php caligrafer.php update` without a version are not offered it.
+7. After the push, what agents read about Caligrafy outside GitHub: refresh the library on Context7
+   (`https://context7.com/caligrafy/caligrafy-quill`, Refresh; the maintainer is signed in) so its snippets are the
+   release's, and check that Packagist shows the new tag. Both are public, so ask first like the release.
 
 Never print or commit `.env` values or tokens. Pushing, publishing and deploying are outward actions: do them when
 the maintainer asked for them in this conversation, otherwise ask.
