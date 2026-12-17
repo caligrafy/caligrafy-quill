@@ -1,0 +1,31 @@
+# Directory listings: prepared, not submitted
+
+Every listing below is public and tied to an account, so the maintainer signs in and submits it. Nothing here has been sent. Check each form before using it, because these directories change how they take submissions.
+
+## 1. Claude's plugin directory (Anthropic)
+
+Where: the developer portal at claude.ai/directory/manage (paid plans), or the form linked from the README of github.com/anthropics/claude-plugins-official. The Claude Code docs (code.claude.com/docs/en/discover-plugins) say which form leads to the official marketplace and which to the community one. Inclusion in the official marketplace is at Anthropic's discretion.
+
+What it asks for: the GitHub repository, the plugin's folder and a description.
+
+- Repository: github.com/caligrafy/caligrafy-quill, folder `claude-plugin` (`claude plugin validate ./claude-plugin --strict` passes).
+- Name: caligrafy-quill
+- Short description: Describe it, approve it, ship it. Build a complete PHP web app with Caligrafy Quill: each feature is written once as a capability and served to web pages, a REST API, Vue apps and AI agents over MCP, then put online.
+- What it gives: a skill with the whole framework documentation, a source-checked API reference and 197 verified gotchas; skills for an idea turned into an app, new capabilities and resources, phone apps, the assistant, design, the database, shipping and updates; a reviewer agent that starts from `php caligrafer.php check`.
+- Evidence: the agent eval in `qa/agent-eval` (round 1: with the plugin, 18% cheaper, 14% faster and a third fewer turns, both cells 21 of 21 every run).
+
+## 2. Context7
+
+The repository's `context7.json` already holds the URL and the public key. The maintainer signs in at context7.com, opens caligrafy/caligrafy-quill, claims it and starts a refresh after the next push. The button names are from memory.
+
+## 3. skills.sh
+
+It lists skills that people install with `npx skills add <owner>/<repo>`, so there is no form. The repository already has `.agents/skills/caligrafy-quill*/SKILL.md`. A line in the README, `npx skills add caligrafy/caligrafy-quill`, would make the first installs. Check that the command finds the skills before adding the line.
+
+## 4. llms.txt directories
+
+`llms.txt`, `llms-medium.txt` and `llms-full.txt` are at the root of the repository, but directories list a site's own `/llms.txt`. Serving them from caligrafy.com (the sitemap branch `claude/sitemap` of the site is ready) comes first; a directory such as llmstxt.site can then be given https://caligrafy.com/llms.txt.
+
+## Not listed
+
+MCP registries (Smithery, the official MCP registry) list servers that people connect to. Each Caligrafy app serves its own `/mcp`, so the framework has no server to list. An app online, such as a demo, could be listed on its own.
