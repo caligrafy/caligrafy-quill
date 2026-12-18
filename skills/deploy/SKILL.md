@@ -11,7 +11,7 @@ metadata:
 
 # Put a Caligrafy project online
 
-Target: `$ARGUMENTS` (an app name for Caligrafy Cloud; `--own-server` to prepare the project for Coolify or Docker
+Target: the user's request (an app name for Caligrafy Cloud; `--own-server` to prepare the project for Coolify or Docker
 instead). Read `claude-plugin/skills/caligrafy/reference/20-putting-it-online.md`, gotchas G67-G73 in
 `claude-plugin/skills/caligrafy/reference/gotchas.md`, and the `deploy` and `cloud` rows of the CLI table in
 `claude-plugin/skills/caligrafy/reference/api-reference.md`. Needs Caligrafy Quill 2.4.0+ (`php caligrafer.php version`).

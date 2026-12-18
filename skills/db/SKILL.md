@@ -11,7 +11,7 @@ metadata:
 
 # Caligrafy database tasks
 
-Arguments: `$ARGUMENTS`. Read `claude-plugin/skills/caligrafy/reference/gotchas.md` G3, G10, G11, G13, G120 first.
+Arguments: the user's request. Read `claude-plugin/skills/caligrafy/reference/gotchas.md` G3, G10, G11, G13, G120 first.
 
 **A table that already has data, or a project that is online (2.18.0+):** a change to it (a column, an index, data
 to fix) is a migration, not an edit of `create_db.sql`: `php caligrafer.php migrate make <name>` writes

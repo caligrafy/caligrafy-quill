@@ -11,7 +11,7 @@ metadata:
 
 # Caligrafy dev server
 
-Action: `$ARGUMENTS` (default `status`). Read `claude-plugin/skills/caligrafy/reference/gotchas.md` G3, G11, G12, G25, the Troubleshooting section below and the Docker section of `claude-plugin/skills/caligrafy/reference/api-reference.md`.
+Action: the user's request (default `status`). Read `claude-plugin/skills/caligrafy/reference/gotchas.md` G3, G11, G12, G25, the Troubleshooting section below and the Docker section of `claude-plugin/skills/caligrafy/reference/api-reference.md`.
 
 ## status
 ```bash

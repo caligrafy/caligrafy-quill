@@ -11,7 +11,7 @@ metadata:
 
 # Scaffold a Caligrafy resource
 
-Arguments: `$ARGUMENTS` (entity name, then optional `field:type` pairs; `name:fk` = foreign key to model `Name`).
+Arguments: the user's request (entity name, then optional `field:type` pairs; `name:fk` = foreign key to model `Name`).
 If fields are missing, infer sensible ones from the conversation or ask once.
 
 Read first: the `caligrafy` skill's `claude-plugin/skills/caligrafy/reference/api-reference.md` (Model, Route, Build once, Queries, Declarative routes)

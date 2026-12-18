@@ -12,10 +12,10 @@ Every Caligrafy project also carries the full plugin in its `claude-plugin/` fol
 source-checked API reference, the verified gotchas, the scripts the skills use, and the skills that download or send
 something as they work: `idea` (an idea turned into an app online), `new-app`, `ship`, `update` and `marketplace`.
 Inside a project, Claude Code loads it by itself, and the skills read their reference pages from there. This edition
-fetches, installs and sends nothing.
+fetches and sends nothing.
 
 To start a project, follow the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) yourself: it
-says what to install and how to create the project.
+says what the project needs and how to create it.
 
 Once the project exists, open Claude Code in its folder and describe your app: the
 [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) shows how. The

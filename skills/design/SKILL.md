@@ -11,7 +11,7 @@ metadata:
 
 # Design: one DESIGN.md, one override stylesheet, every page restyled
 
-Style: `$ARGUMENTS` (a style name; empty = the `DESIGN_STYLE` of `.env`, or ask; `off` = back to the Caligrafy look).
+Style: the user's request (a style name; empty = the `DESIGN_STYLE` of `.env`, or ask; `off` = back to the Caligrafy look).
 
 How it fits together (Quill 2.8+):
 + Every style is a `DESIGN.md` (colors, type, spacing, components, do's and don'ts), looked up in this order, the

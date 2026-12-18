@@ -11,7 +11,7 @@ metadata:
 
 # A phone and tablet app of the project
 
-Target: `$ARGUMENTS` (the app folder, `public/<name>`; `publish` jumps to step 5). Read first:
+Target: the user's request (the app folder, `public/<name>`; `publish` jumps to step 5). Read first:
 `claude-plugin/skills/caligrafy/reference/gotchas.md` G175-G182 and the API reference's Route::mobile and Notify sections.
 
 The app is the project's capabilities on a phone: never a second backend. Every screen reads and writes through

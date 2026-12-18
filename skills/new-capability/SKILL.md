@@ -11,7 +11,7 @@ metadata:
 
 # Build a capability once, serve it everywhere
 
-Arguments: `$ARGUMENTS` (snake_case capability name, optional scope `resource:action`, optional `read-only` or
+Arguments: the user's request (snake_case capability name, optional scope `resource:action`, optional `read-only` or
 `destructive`). If the inputs are not clear from the conversation, ask once.
 
 Read first: the `caligrafy` skill's `claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md`,
@@ -109,9 +109,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      every `form` has `method='POST'`, also when a script sends it (a form with no method falls back to a GET with its fields in the address when the script does not run, G104), and the page loads that script. Check it at desktop and phone width, and send each form once: the address must not get a `?`.
 4. **A token for agents** (only when MCP or a program needs it): `php caligrafer.php token create "<what it is for>" --scopes <scopes>`
    (add `--user <id>` so the user's level applies, `--expires <days>`). Show the token once and tell the user to
-   store it as a secret; never write it into a file of the project. Connect Claude Code:
-   `claude mcp add --transport http <app> <url>/mcp --header "Authorization: Bearer <token>"`, or locally
-   `claude mcp add <app> -- php caligrafer.php mcp` (Docker: `-- docker compose exec -T dev-box php caligrafer.php mcp`).
+   store it as a secret; never write it into a file of the project. The user connects their agent with the address `<url>/mcp` and that token.
 5. **Verify every channel** with the server running (`/caligrafy-quill:server status`):
    - `php caligrafer.php capabilities` lists it with the right scope and flags.
    - `php caligrafer.php call <name> key=value` (2.3.0+) returns its `{"data": ...}`; an invalid input returns the `invalid` error with field messages; `--guest` is refused unless the capability is public.
