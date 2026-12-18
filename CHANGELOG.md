@@ -6,6 +6,19 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.37.2] - 2026-12-17
+
+### Changed
+- **The Claude Code plugin 1.49.2.** Its description is two short sentences, and the front matter of every skill and of the reviewer agent reads the same in every YAML parser: the descriptions that held `: ` or ` #` are quoted (the new-capability skill's description was cut short at its `#[Capability]`). The plugin's skills carry `metadata.internal`, so `npx skills add caligrafy/caligrafy-quill` offers the 14 Agent Skills of `.agents/skills` once each, and the README names that command.
+
+### Documentation
+- `context7.json` indexes the framework's reference only (the API reference, the gotchas, the core pages and the README), under the size Context7 refreshes by itself.
+- Anthropic's Claude plugin directory reads a directory edition of the plugin on the branch `claude-plugin`: the skills and the reviewer agent, without the hook, the scripts or the reference pages, which every project keeps in its own `claude-plugin/`.
+
+### Development
+- The agent eval has a harder spec, a lending library with 36 acceptance checks (`php qa/agent-eval/run.php --spec library`). Its round 2 ran 5 runs with the plugin and 5 without on Sonnet 5.5: every run passed 36 of 36, and the plugin's runs cost 15% less and took 17% less time.
+- `qa/build-directory-plugin.py` writes the directory edition and commits it on the branch `claude-plugin`; the release process runs it at every release, and a tooling test checks that the edition stays within the directory's rules.
+
 ## [2.37.1] - 2026-12-17
 
 ### Security
