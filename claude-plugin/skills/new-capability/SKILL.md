@@ -3,6 +3,8 @@ name: new-capability
 description: Build a Caligrafy Quill capability once and serve it to every channel - a Caligrafy\Service with #[Capability] in application/services/, its REST routes (Route::capability), the generic endpoint and the JS client for Vue apps (Route::capabilities, php caligrafer.php client), web pages (Route::page, Route::form, Route::download, Route::action for what a page or a form cannot say; Route::webhook for a service's events) and AI agents over MCP (Route::mcp, personal access tokens) - with tests that prove every channel behaves the same.
 when_to_use: The user wants a feature available to several channels (web pages, a Vue app or SPA, a REST API, AI agents), asks for MCP tools or to let Claude/agents use their app, asks for "build once" or capabilities, e.g. "/caligrafy-quill:new-capability create_book books:write" or "let agents add books".
 argument-hint: "<capability_name> [scope] [read-only|destructive]"
+metadata:
+  internal: true
 ---
 
 # Build a capability once, serve it everywhere

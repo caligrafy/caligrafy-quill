@@ -16,6 +16,7 @@ today.
 `claude-plugin/`, Agent Skills in `.agents/skills/` for Codex, Cursor and Copilot, `GEMINI.md`, and
 [`llms.txt`](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/llms.txt) for the framework.
 `php caligrafer.php check` tells an agent, file by file, where its code breaks the framework's rules and how to fix it.
+To give the same skills to an agent outside a Caligrafy project, run `npx skills add caligrafy/caligrafy-quill`.
 
 <br/>
 

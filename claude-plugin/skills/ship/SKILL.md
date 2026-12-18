@@ -3,6 +3,8 @@ name: ship
 description: Put the current Caligrafy Quill project online at https://<name>.caligrafy.com without handing the work to the user - commit, create the GitHub repository and push (SSH first, then HTTPS, then a browser approval), sign in to Caligrafy Cloud with a browser approval (no token to copy), create the app, add its deploy key, deploy and check it. The user only approves in the browser and says yes before credits are spent.
 when_to_use: The last step of /caligrafy-quill:idea, or the user asks to ship, publish, push and deploy, put the project online, "create the repo and deploy it", or to redeploy after a change. For a readiness check only, or the user's own server (Coolify, Docker), use the deploy skill.
 argument-hint: "[app-name] [--public]"
+metadata:
+  internal: true
 ---
 
 # Ship: from the code on this computer to an application online

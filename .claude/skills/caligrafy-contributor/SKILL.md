@@ -2,6 +2,8 @@
 name: caligrafy-contributor
 description: For contributors to the Caligrafy Quill framework repository only (github.com/caligrafy/caligrafy-quill). After any change to the framework itself (framework/, public/, caligrafer.php, .bin/, the templates, qa/, claude-plugin/), carry it everywhere it has to go - the Claude Code plugin, the README, the wiki, the version, changelog, QA and release - then ask whether to review the course and whether to update and deploy caligrafy.com and Caligrafy Cloud. Never for an application built with Caligrafy.
 when_to_use: In the caligrafy-quill repository, whenever a change to the framework is done or about to be committed, released or pushed ("fix X in the framework", "add Y to Caligrafy", "release", "push it all"), and before saying the work is finished. Not in an application made from Caligrafy (a folder with application/ and its own git history).
+metadata:
+  internal: true
 ---
 
 # Caligrafy Quill: carry every framework change everywhere

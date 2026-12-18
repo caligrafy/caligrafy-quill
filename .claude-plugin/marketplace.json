@@ -9,7 +9,7 @@
     {
       "name": "caligrafy-quill",
       "source": "./claude-plugin",
-      "description": "Caligrafy Quill expertise for Claude Code - Describe it. Approve it. Ship it.: your idea turned into a complete app online; build a feature once as a capability and serve it to web pages, Vue apps, REST and AI agents (MCP); full documentation, verified API reference, scaffolding, server, database and review tools.",
+      "description": "Build complete PHP web apps with Caligrafy Quill, from an idea to an app online. Each feature is written once as a capability and served to web pages, a REST API, Vue and phone apps, and AI agents over MCP. Includes the full framework docs, a source-checked API reference and verified gotchas, skills that build, check and ship an app, and a code reviewer agent.",
       "category": "development",
       "tags": ["php", "mvc", "caligrafy", "vue"]
     }

@@ -34,7 +34,11 @@ function skill($file)
     }
     $fields = array();
     foreach (preg_split('/\R/', $m[1]) as $line) {
-        if (preg_match('/^([a-z_-]+):\s*(.*)$/', $line, $f)) $fields[$f[1]] = trim($f[2]);
+        if (!preg_match('/^([a-z_-]+):\s*(.*)$/', $line, $f)) continue;
+        $value = trim($f[2]);
+        // a value with ": " in it is written as a JSON string, which is valid YAML and parses everywhere
+        if (strlen($value) > 1 && $value[0] === '"' && is_string($decoded = json_decode($value))) $value = $decoded;
+        $fields[$f[1]] = $value;
     }
     return $fields;
 }

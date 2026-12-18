@@ -3,6 +3,8 @@ name: db
 description: Run Caligrafy Quill SQL scripts (application/models/**/create_db.sql or any .sql file) and migrations (application/migrations, php caligrafer.php migrate) against the project's MySQL - inside the docker-compose mysql container, or a local MySQL using the .env DB_* settings - and inspect tables.
 when_to_use: The user asks to create or update database tables, add or change a column, write or run a migration, run a create_db.sql script, import SQL, check which tables exist, or fix [ERROR 2003] / "table doesn't exist" errors in a Caligrafy Quill project.
 argument-hint: "<path/to/script.sql | tables | query \"SQL\">"
+metadata:
+  internal: true
 ---
 
 # Caligrafy database tasks

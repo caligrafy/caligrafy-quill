@@ -3,6 +3,8 @@ name: mobile
 description: Give a Caligrafy Quill project an iOS and Android app (2.27.0+) - php caligrafer.php mobile <name> creates public/<name> (Vue + Capacitor 8, the native ios/ and android/ projects), Route::mobile signs its user in through the site (PKCE, a personal access token, CORS) and the app calls the capabilities as that person, push notifications reach the phones through Notify (Apple APNs, Firebase), and the store builds go to TestFlight and Google Play with fastlane, on a Mac or on GitHub Actions. Also walks the owner through the accounts, tools and secrets the stores need.
 when_to_use: The user wants a mobile, phone, tablet, iPhone, iPad, Android, iOS, App Store or Google Play app of their Caligrafy project, push notifications on phones, to run the app on a simulator or a phone, to publish it to TestFlight or Google Play, or to set up their Apple or Google developer accounts and signing for it.
 argument-hint: "[<name>] [--id com.example.app] [publish]"
+metadata:
+  internal: true
 ---
 
 # A phone and tablet app of the project
