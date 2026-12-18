@@ -20866,7 +20866,7 @@ docker compose exec dev-box php caligrafer.php update --check
 ```
 
 ```text
- Updating Caligrafy Quill 2.24.1 to 2.25.0 (check: nothing is changed)
+ Updating Caligrafy Quill 2.37.3 to 2.37.4 (check: nothing is changed)
 
   replaced    framework/ (will be replaced)
   replaced    claude-plugin/ (will be replaced)
@@ -20878,7 +20878,7 @@ docker compose exec dev-box php caligrafer.php update --check
 ```
 
 This is an example, and the files and settings listed are those your two releases differ by. A project already on the
-latest release prints ` Caligrafy Quill 2.25.0 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
+latest release prints ` Caligrafy Quill 2.37.4 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
 
 **3. Update.**
 
@@ -37617,7 +37617,7 @@ The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), 
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.36.2
+Caligrafy Quill 2.37.4
 ```
 It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 ## Build features
@@ -37928,7 +37928,7 @@ php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.36.2
+Caligrafy doctor (read-only): Caligrafy Quill 2.37.4
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -37952,7 +37952,7 @@ php caligrafer.php check --json                           # for a script, CI or 
 php caligrafer.php check --rules                          # the rules, their level, gotcha and wiki page
 ```
 ```
-Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.0
+Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.4
 
  ERROR application/services/Books/SearchBooks.php:9  $input is written into the SQL of Database::execute() [sql-from-request, G2]
        -> bind it: a ? in the SQL and the value in the bindings (Database::execute($sql, [$value])), or the query builder (Book::where('title', $input['title'])), which binds every value
@@ -38007,7 +38007,7 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release, it prints `Caligrafy Quill 2.36.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
+On the latest release, it prints `Caligrafy Quill 2.37.4 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
 2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `docs/`, `public/uploads/` and `composer.lock` are never touched here. The files of the other coding agents are added like the release's other files: `.agents/skills`, `.cursor/rules/caligrafy.mdc` and `GEMINI.md` with an update to 2.37.0, and `.github/copilot-instructions.md` with the updates made from 2.37.0 on (from an older release, take it with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`);
@@ -38278,7 +38278,7 @@ Composer runs it at the end of `composer create-project caligrafy/caligrafy-quil
 yourself. It prints the folder, the one next command, and what it found on this computer.
 
 ```text
- Caligrafy Quill 2.25.0 is in /Users/me/www/bookshelf. One more command sets it up:
+ Caligrafy Quill 2.37.4 is in /Users/me/www/bookshelf. One more command sets it up:
 
    cd bookshelf
    .bin/caligrafer quickstart --example
@@ -38350,7 +38350,7 @@ php caligrafer.php version        # also --version and -v
 ```
 
 ```text
-Caligrafy Quill 2.25.0
+Caligrafy Quill 2.37.4
 ```
 
 It is handled before anything else is loaded, so it works before `composer install` and never creates `.env`. In code, the
@@ -39181,7 +39181,7 @@ php caligrafer.php doctor --json
 ```
 
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.25.0
+Caligrafy doctor (read-only): Caligrafy Quill 2.37.4
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -39229,7 +39229,7 @@ php caligrafer.php check --json                           # for a script, CI or 
 php caligrafer.php check --rules                          # the rules, their level, gotcha and wiki page
 ```
 ```
-Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.0
+Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.4
 
  ERROR application/services/Books/SearchBooks.php:9  $input is written into the SQL of Database::execute() [sql-from-request, G2]
        -> bind it: a ? in the SQL and the value in the bindings (Database::execute($sql, [$value])), or the query builder (Book::where('title', $input['title'])), which binds every value
@@ -39295,7 +39295,7 @@ update [<version>] [--check] [--yes] [--no-composer]: moves the project to anoth
 | `--yes` | goes on although git has uncommitted changes |
 | `--no-composer` | prints the `composer update` command instead of running it |
 
-On the latest release it prints ` Caligrafy Quill 2.25.0 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
+On the latest release it prints ` Caligrafy Quill 2.37.4 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
 What it replaces, keeps and merges, and how to finish an update, is in
 [Updating Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Updating-Caligrafy).
 ## <a name="upgrade"></a>`upgrade`
@@ -39768,7 +39768,7 @@ Caligrafer is the framework's command line tool. You run it as `php caligrafer.p
 | `check` | reads your code for the framework's rules ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check)) |
 | `update` | moves the project to a newer release ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update)) |
 
-+ <a name="version"></a>`php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.36.2` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
++ <a name="version"></a>`php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.37.4` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
 + <a name="buildoncecommands"></a>The commands `service`, `capabilities`, `call`, `client`, `platform install`, `token`, `mcp` and `audit` handle capabilities, tokens, MCP and the audit log ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#service)).
 + <a name="doctor"></a>When something does not work, `php caligrafer.php doctor` checks the project, the database and every service of `.env`, with a fix for each problem ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#doctor)).
 ## <a name="architecture"></a>How a project is built
@@ -41074,7 +41074,7 @@ docker compose exec dev-box php caligrafer.php update --check
 
 It lists what it would replace, add and keep, and the new settings and packages. When the project is up to date, it
 prints
-` Caligrafy Quill 2.36.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
+` Caligrafy Quill 2.37.4 is the latest: nothing to update. php caligrafer.php upgrade checks application/.`
 
 **3. Update.**
 
