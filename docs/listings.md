@@ -4,7 +4,7 @@ Every listing below is public and tied to an account, so the maintainer signs in
 
 ## 1. Claude's plugin directory (Anthropic)
 
-State: submitted 2026-12-17 from the branch `claude-plugin`. The first review asked for a person's review of behavior that sends data elsewhere or fetches instructions; the edition now leaves out the marketplace skill and links no file on a server, and the ship skill's uploads (to the user's GitHub and Caligrafy Cloud, after the user approves) are explained in an appeal.
+State: submitted 2026-12-17 from the branch `claude-plugin`. The first review asked for a person's review of behavior that sends data elsewhere or fetches instructions; the edition now leaves out the marketplace skill and links no file on a server, and the ship skill's uploads are explained in an appeal. The second review refused the idea, new-app, ship and update skills, which download and run code (RUNTIME_FETCH_EXEC); the edition now leaves them out (9 skills and the reviewer agent), and its README sends people to the Quickstart to start a project themselves.
 
 Where: the developer portal at claude.ai/directory/manage (paid plans), or the form linked from the README of github.com/anthropics/claude-plugins-official. The Claude Code docs (code.claude.com/docs/en/discover-plugins) say which form leads to the official marketplace and which to the community one. Inclusion in the official marketplace is at Anthropic's discretion.
 

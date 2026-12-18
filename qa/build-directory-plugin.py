@@ -4,8 +4,7 @@
 Every Caligrafy project ships and loads the full plugin (claude-plugin/: its hook, its scripts and the 2 MB of
 reference pages). Anthropic's directory accepts hooks, scripts and more than 500 KiB of text only from Verified
 organizations, so it reads the branch `claude-plugin` instead, which holds this edition: the skills and the reviewer
-agent, without the hook, the scripts, the examples, the reference pages and the marketplace skill (it sends an app's
-data and screenshots to Caligrafy Cloud). It fetches nothing: a file it leaves out is named by its path in the
+agent, without the hook, the scripts, the examples, the reference pages and the skills of LEFT_OUT. It fetches nothing: a file it leaves out is named by its path in the
 project's own copy, claude-plugin/, which Claude reads there.
 
     python3 qa/build-directory-plugin.py <out folder>          # writes the edition, then checks it
@@ -23,7 +22,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, 'claude-plugin')
-LEFT_OUT = {'marketplace'}   # skills only the project's full plugin has
+# skills only the project's full plugin has: marketplace sends an app's data and screenshots to Caligrafy Cloud; idea,
+# new-app, ship and update download and run code as they work (a release of the framework and its plugin, packages,
+# the GitHub CLI), which the directory reviews by hand, whatever the wording
+LEFT_OUT = {'marketplace', 'idea', 'new-app', 'ship', 'update'}
 LIMIT = 500 * 1024          # the directory's limit on the text files of a plugin that is not a Verified organization's
 NOTE = ('> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in '
         '`claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This '
@@ -119,12 +121,16 @@ This is the directory edition of the plugin. It gives Claude the framework's ski
 agent, which reviews Caligrafy code for the framework's rules and security.
 
 Every Caligrafy project also carries the full plugin in its `claude-plugin/` folder, with the complete documentation, a
-source-checked API reference, the verified gotchas, the scripts the skills use and the marketplace skill. Inside a
-project, Claude Code loads it by itself, and the skills read their reference pages from there. This edition fetches
-nothing from a server.
+source-checked API reference, the verified gotchas, the scripts the skills use, and the skills that download or send
+something as they work: `idea` (an idea turned into an app online), `new-app`, `ship`, `update` and `marketplace`.
+Inside a project, Claude Code loads it by itself, and the skills read their reference pages from there. This edition
+fetches, installs and sends nothing.
 
-To start, ask Claude to build an app with Caligrafy (`/caligrafy-quill:idea`), or follow the
-[Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude). The
+To start a project, follow the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) yourself: it
+says what to install and how to create the project.
+
+Once the project exists, open Claude Code in its folder and describe your app: the
+[Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) shows how. The
 [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) has the documentation, and the
 [course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches it one lesson at a time.
 
