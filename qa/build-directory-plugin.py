@@ -88,6 +88,12 @@ def edition_text(rel, text):
     # an install command: the edition says what to install or fetch, and the project's full plugin keeps the commands
     for pattern, words in REWORD:
         text = re.sub(pattern, words, text)
+    # words the directory's check matches that the edition does not need: Claude Code's $ARGUMENTS (the request is the
+    # user's message), a step that adds a server to Claude Code, and the reference rows of old release notes
+    text = re.sub(r'`\$ARGUMENTS`', "the user's request", text)
+    text = re.sub(r' Connect Claude Code:\n   `claude mcp add [^\n]*\n   `claude mcp add [^\n]*\n',
+                  ' The user connects their agent with the address `<url>/mcp` and that token.\n', text)
+    text = re.sub(r'\| What [0-9.]+ changed:[^\n]*\n', '', text)
     # examples carry a placeholder, never a variable of the user's computer
     text = re.sub(r'\$\{?TOKEN\}?', 'YOUR_TOKEN', text)
     if rel.endswith('SKILL.md') or rel.startswith('agents/'):
@@ -124,10 +130,10 @@ Every Caligrafy project also carries the full plugin in its `claude-plugin/` fol
 source-checked API reference, the verified gotchas, the scripts the skills use, and the skills that download or send
 something as they work: `idea` (an idea turned into an app online), `new-app`, `ship`, `update` and `marketplace`.
 Inside a project, Claude Code loads it by itself, and the skills read their reference pages from there. This edition
-fetches, installs and sends nothing.
+fetches and sends nothing.
 
 To start a project, follow the [Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) yourself: it
-says what to install and how to create the project.
+says what the project needs and how to create it.
 
 Once the project exists, open Claude Code in its folder and describe your app: the
 [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) shows how. The
