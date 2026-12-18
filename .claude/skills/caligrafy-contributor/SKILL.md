@@ -92,7 +92,9 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
    only expected failure is `caligrafer version` (it compares the version with the tag on the commit); after
    committing and tagging, `bash qa/tests/tooling_tests.sh` must pass entirely.
 5. Commit only the files of this change (`git status`; other sessions may share the folder), with the attribution
-   lines of the conversation; tag `git tag -a vX.Y.Z -m "Caligrafy Quill X.Y.Z"`; push `master`, the tag and the wiki.
+   lines of the conversation; tag `git tag -a vX.Y.Z -m "Caligrafy Quill X.Y.Z"`; push `master`, the tag and the wiki. When the plugin changed, refresh the branch `claude-plugin` (the plugin alone at
+   its root, which the Claude plugin directory reads: it refuses a repository with `.gitattributes` export rules):
+   `git subtree split --prefix=claude-plugin -b claude-plugin && git push origin claude-plugin`.
 6. The GitHub release (`gh release create vX.Y.Z --title "Caligrafy Quill X.Y.Z" --notes-file <its CHANGELOG
    section>`, `--latest` for the newest): it is public, so ask the maintainer first. Until it exists, projects running
    `php caligrafer.php update` without a version are not offered it.
