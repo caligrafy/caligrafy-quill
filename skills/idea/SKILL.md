@@ -7,7 +7,7 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Describe it. Approve it. Ship it.
 
@@ -22,7 +22,7 @@ build once and check every experience) and **ship it** (GitHub and Caligrafy Clo
 check it here, end with the report of step 5 and what changed since the plan, and wait: ship only when they say so
 (then the ship skill). Their later changes follow the same three steps: a plan first, their OK, then build and check. Keep it **small and finished**: 1 to 3 tables, 4 to 12
 capabilities, one page per main table. A working first version online beats a big plan. Read
-[ui-guidelines.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/ui-guidelines.md) and the Tasks example
+`claude-plugin/skills/caligrafy/reference/ui-guidelines.md` and the Tasks example
 (`framework/settings/examples/tasks/`: its services, model, `views/Tasks/index.pug` and `public/js/tasks.js`):
 **copy its patterns**, they are verified.
 
@@ -117,7 +117,7 @@ its `#[Capability]`, `=human()` next to `=csrf()` in its form, and sends one ema
 `if (Caligrafy\Human::once('<capability>', $email, 3600)) { ... }`, answering the same either way. Otherwise bots post
 it with strangers' addresses and the app mails them. A `human: true` capability refuses REST and MCP visitors (no page). By default the sign-up page accepts usernames of letters and digits only (no email
 address, G75): say so next to the *Sign up* link. When the plan signs in with an email, follow
-[09.1-authentication.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/09.1-authentication.md#emailsignin) before the first run of the Auth script: `username varchar(254)` in
+`claude-plugin/skills/caligrafy/reference/09.1-authentication.md` before the first run of the Auth script: `username varchar(254)` in
 `application/models/Auth/create_db.sql`, `'required|valid_email|max_len,254'` and `$filters` `'trim|lower_case'` in
 `application/services/Users/CaligrafyRegisterUser.php` (and the rule of `CaligrafyUpdateUser.php`), the field labeled Email with `type='email'` but still
 `name='username'` in `login.pug` and `register.pug`, and the `messages` of `Route::auth`. A capability that is not `public` is refused (401) to visitors: the page

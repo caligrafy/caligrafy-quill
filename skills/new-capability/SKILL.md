@@ -7,16 +7,16 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Build a capability once, serve it everywhere
 
 Arguments: `$ARGUMENTS` (snake_case capability name, optional scope `resource:action`, optional `read-only` or
 `destructive`). If the inputs are not clear from the conversation, ask once.
 
-Read first: the `caligrafy` skill's [13-build-once-services-capabilities-mcp.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md),
-the Build once, Queries and Declarative routes sections of [api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md) and
-[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G50-G57 (and G2, G8 for any SQL; G122-G128 for queries, G129-G133 for
+Read first: the `caligrafy` skill's `claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md`,
+the Build once, Queries and Declarative routes sections of `claude-plugin/skills/caligrafy/reference/api-reference.md` and
+`claude-plugin/skills/caligrafy/reference/gotchas.md` G50-G57 (and G2, G8 for any SQL; G122-G128 for queries, G129-G133 for
 the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_year`; 2.19.0+).
 
 ## Preconditions
@@ -37,7 +37,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - `$rules` for EVERY input `handle()` reads (`''` when there is no rule, G52), `$filters` (trim), `$descriptions`.
      Several parameters of a GUMP rule are separated with `;` (`word_count,min;10;max;500`; with `,` it never fails,
      G139); a custom `GUMP::add_validator()` rule goes in `application/rules/<name>.php`, not `config.php` (G141).
-   - `handle()`: the query builder for reads (2.19.0+, [53-queries.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/53-queries.md)): lists,
+   - `handle()`: the query builder for reads (2.19.0+, `claude-plugin/skills/caligrafy/reference/53-queries.md`): lists,
      filters, sorting, paging and related rows are `Book::where(...)->orderBy(...)->with('author')->paginate(20, $input['page'] ?? 1)`
      (`'page' => 'integer'` in `$rules`; `paginate()` alone reads `$_GET`, which REST, MCP and the CLI do not have),
      never a `where` string built from input and never a loop that queries per row (`with()` instead, G124);
@@ -104,7 +104,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      Test it with `$this->action()`.
      **Never write a controller.** Never data work in a closure route (G130). Never `new <Model>()`, `associate()` or `save()` outside `application/services/`: only capabilities touch models.
    - Any page you build for it (Pug, or a page calling the JS client) uses the page components and the worked example of
-     [ui-guidelines.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/ui-guidelines.md): `extends ../default/master/site`, a title band, labeled
+     `claude-plugin/skills/caligrafy/reference/ui-guidelines.md`: `extends ../default/master/site`, a title band, labeled
      `.cq-field`s, field errors in `.cq-field-error` under their own field, `.cq-rows` with `.cq-row-actions`, an empty state;
      every `form` has `method='POST'`, also when a script sends it (a form with no method falls back to a GET with its fields in the address when the script does not run, G104), and the page loads that script. Check it at desktop and phone width, and send each form once: the address must not get a `?`.
 4. **A token for agents** (only when MCP or a program needs it): `php caligrafer.php token create "<what it is for>" --scopes <scopes>`

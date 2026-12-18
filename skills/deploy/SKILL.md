@@ -7,14 +7,14 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Put a Caligrafy project online
 
 Target: `$ARGUMENTS` (an app name for Caligrafy Cloud; `--own-server` to prepare the project for Coolify or Docker
-instead). Read [20-putting-it-online.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/20-putting-it-online.md), gotchas G67-G73 in
-[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md), and the `deploy` and `cloud` rows of the CLI table in
-[api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md). Needs Caligrafy Quill 2.4.0+ (`php caligrafer.php version`).
+instead). Read `claude-plugin/skills/caligrafy/reference/20-putting-it-online.md`, gotchas G67-G73 in
+`claude-plugin/skills/caligrafy/reference/gotchas.md`, and the `deploy` and `cloud` rows of the CLI table in
+`claude-plugin/skills/caligrafy/reference/api-reference.md`. Needs Caligrafy Quill 2.4.0+ (`php caligrafer.php version`).
 
 ## 1. Is the project ready? (read-only, report every point)
 

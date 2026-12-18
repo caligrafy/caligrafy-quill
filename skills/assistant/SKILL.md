@@ -7,14 +7,14 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Snap Cards and the assistant
 
 What the app is about: `$ARGUMENTS` (else read it from the README, `APP_NAME` and the capabilities). Read the wiki page
 [Snap Cards and the Assistant](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant), the
-Snap section of [api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md#snap) and G153-G163 of
-[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md). Snap needs Caligrafy Quill 2.23.0 or later
+Snap section of `claude-plugin/skills/caligrafy/reference/api-reference.md` and G153-G163 of
+`claude-plugin/skills/caligrafy/reference/gotchas.md`. Snap needs Caligrafy Quill 2.23.0 or later
 (`php caligrafer.php version`): older, run the `update` skill first.
 
 In Docker, prefix every command with `docker compose exec dev-box` (from the project root). Say which step you are in.

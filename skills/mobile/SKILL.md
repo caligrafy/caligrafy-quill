@@ -7,12 +7,12 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # A phone and tablet app of the project
 
 Target: `$ARGUMENTS` (the app folder, `public/<name>`; `publish` jumps to step 5). Read first:
-[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G175-G182 and the API reference's Route::mobile and Notify sections.
+`claude-plugin/skills/caligrafy/reference/gotchas.md` G175-G182 and the API reference's Route::mobile and Notify sections.
 
 The app is the project's capabilities on a phone: never a second backend. Every screen reads and writes through
 `call('<capability>', input)` (`src/mobile/session.js`), as the signed-in person, under the same rules as the web pages,

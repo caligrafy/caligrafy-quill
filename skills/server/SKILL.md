@@ -7,11 +7,11 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Caligrafy dev server
 
-Action: `$ARGUMENTS` (default `status`). Read [gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G3, G11, G12, G25, the Troubleshooting section below and the Docker section of [api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md).
+Action: `$ARGUMENTS` (default `status`). Read `claude-plugin/skills/caligrafy/reference/gotchas.md` G3, G11, G12, G25, the Troubleshooting section below and the Docker section of `claude-plugin/skills/caligrafy/reference/api-reference.md`.
 
 ## status
 ```bash

@@ -7,7 +7,7 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Design: one DESIGN.md, one override stylesheet, every page restyled
 
@@ -42,9 +42,7 @@ Commands: `php caligrafer.php ...` when PHP 8.3+ is on this computer (`php -v`),
 - A name: `caligrafer design show <name>`. Unknown: `caligrafer design list` and offer the closest names.
 - Empty: `caligrafer design status`. Nothing selected: ask which style, with three or four fitting suggestions from
   `caligrafer design list` (light editorial, dark developer, colorful consumer...) and "Other". A project without
-  `framework/design/` (before 2.8): fetch the one file the user picked,
-  `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<name>/DESIGN.md`, into
-  `application/design/<name>/DESIGN.md` with a line crediting VoltAgent/awesome-design-md (MIT).
+  `framework/design/` (before 2.8) has no styles: update it first (`/caligrafy-quill:update`).
 - The user's own design ("our brand", a Figma, a site they own): write `application/design/<name>/DESIGN.md` in the
   same sections first, then continue with it.
 
@@ -63,7 +61,7 @@ are prose only: take the hex values and sizes from their tables. Note before wri
 
 ## 3. See what the project shows
 
-Pages share a few surfaces, so one stylesheet covers them all ([surfaces.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/reference/surfaces.md) maps every
+Pages share a few surfaces, so one stylesheet covers them all (`claude-plugin/skills/design/reference/surfaces.md` maps every
 selector to its design role and the Caligrafy rule it has to beat):
 - Caligrafy's look (2.11.0+, `look.css`): its `--design-*` tokens (canvas, surface, ink, body, muted, hairline,
   primary and its hover and text, error, success, font, radii) feed the `--cq-*` tokens: overriding the `--design-*`
@@ -87,8 +85,8 @@ selector to its design role and the Caligrafy rule it has to beat):
 ## 4. Write `public/css/designs/<name>.css`
 
 Follow the six sections of the two worked examples, written by this skill and checked at desktop and phone width:
-[examples/claude.css](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/examples/claude.css) (a light style: cream canvas, serif headings, hairline cards) and
-[examples/linear.app.css](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/examples/linear.app.css) (a dark one: layered surfaces, one accent). Fill every section
+examples/claude.css (`claude-plugin/skills/design/examples/claude.css`) (a light style: cream canvas, serif headings, hairline cards) and
+examples/linear.app.css (`claude-plugin/skills/design/examples/linear.app.css`) (a dark one: layered surfaces, one accent). Fill every section
 from your notes, never from the example's values:
 1. A header comment: the style, its source (the `DESIGN.md` path that `design show <name>` prints, and its license or origin),
    "loaded after the Caligrafy stylesheets when DESIGN_STYLE=<name>; empty it to get the Caligrafy look back".

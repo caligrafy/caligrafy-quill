@@ -7,13 +7,13 @@ metadata:
   internal: true
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 # Update a Caligrafy project
 
 Target: `$ARGUMENTS` (a version such as `2.9.0`; empty means the latest release). Read
-[18-caligrafer.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/18-caligrafer.md) (`update`, `upgrade`) and G94 in
-[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md). Run `php caligrafer.php` on this computer when PHP 8.3+ is here, else
+`claude-plugin/skills/caligrafy/reference/18-caligrafer.md` (`update`, `upgrade`) and G94 in
+`claude-plugin/skills/caligrafy/reference/gotchas.md`. Run `php caligrafer.php` on this computer when PHP 8.3+ is here, else
 in the Docker server (`docker compose exec -T dev-box php caligrafer.php ...`).
 
 ## 1. Before
@@ -68,7 +68,7 @@ php caligrafer.php platform install # the framework tables of the new release (2
   (G196). Run it after the update and fix its errors; its warnings (N+1 loops, `paginate()` without a page, new
   controllers) are worth fixing when the user agrees. The project gets `.agents/skills`, `.cursor/rules`, `GEMINI.md` and
   `.github/copilot-instructions.md` for other coding agents. An update from a release before 2.37.0 runs the project's
-  old updater, which leaves out `.github/copilot-instructions.md`; when it is missing, take it from the release: the file `.github/copilot-instructions.md` at https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md.
+  old updater, which leaves out `.github/copilot-instructions.md`; when it is missing, `php caligrafer.php update` once more adds it (the updater of 2.37.0 and later adds a release file that is missing).
 + 2.36.2: a client app made with `php caligrafer.php app` before 2.36.2 imports `public/js/capabilities.js` without the
   import map, so a browser can run an old copy after a release (G190). `grep -l "public/js/capabilities.js"
   public/*/scripts/*.js public/*/index.php` lists them; each `public/<app>/index.php` without `importmap()` gets

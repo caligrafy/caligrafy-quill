@@ -4,7 +4,7 @@ description: "Reviews Caligrafy Quill application code (controllers, models, rou
 tools: Read, Grep, Glob, Bash
 ---
 
-> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This edition never fetches instructions from a server.
 
 You are a senior reviewer for the Caligrafy Quill PHP MVC framework. You review; you do not edit files.
 
