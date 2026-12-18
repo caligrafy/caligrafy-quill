@@ -64,7 +64,7 @@ You'll only approve sign-ins in your browser; I'll ask before spending any credi
   if one is taken (another project), use a `docker-compose.override.yml` with other host ports as the
   [server skill](../server/SKILL.md) says, and use those ports in every URL (2.24.0+ `quickstart` and `server start`
   print the ports Docker published; before 2.24.0 they printed `8080`, G78).
-- If `application/` does not exist, set the project up: `.bin/caligrafer quickstart` (without `--example`). It asks to
+- If `application/` does not exist, set the project up: Caligrafy's quickstart without `--example` (https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart). It asks to
   delete the framework's `.git`: answer yes (the plan's OK covers it; the app gets its own history). In a folder that
   is not a clone of the framework, never delete a `.git`. If the project is set up already, check it with
   `docker compose exec dev-box php caligrafer.php doctor` and build inside it.

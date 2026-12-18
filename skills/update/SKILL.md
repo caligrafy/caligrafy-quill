@@ -24,12 +24,7 @@ git status --short
 ```
 + Uncommitted changes: commit them first with the user's OK (a clear message), so the update is one reviewable change.
   Never pass `--yes` to skip that check without the user's OK.
-+ **Before 2.9.0** the project has no `update` command. Get it once (G94):
-  ```bash
-  curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/framework/core/Updater.php -o framework/core/Updater.php
-  ```
-  and in the steps below replace `php caligrafer.php update [--check]` with
-  `php -r "require 'framework/core/Updater.php'; exit((new Caligrafy\Updater('.'))->run(<'version' or null>, <true for --check>));"`.
++ **Before 2.9.0** the project has no `update` command: it needs `framework/core/Updater.php` of the latest release (G94). The full plugin in the project, `claude-plugin/skills/update/SKILL.md`, has the steps.
 
 ## 2. See, then apply
 
@@ -42,7 +37,7 @@ php caligrafer.php update [version]
 ```
 Show the user the check in a few lines (what is replaced, added, kept, the `.caligrafy-new` files, the new settings and
 packages), then apply it: the user asked for the update. Run it whole, never through `| tail` (G89): it exits 1 when
-something did not finish, and its last lines run `upgrade --apply` for `application/`. `composer update` runs for
+something did not finish, and its last lines run `upgrade --apply` for `application/`. Composer's update runs for
 new or changed packages; in Docker without Composer in the container, run it as the output says.
 
 ## 3. Merge every `.caligrafy-new`
@@ -72,8 +67,7 @@ php caligrafer.php platform install # the framework tables of the new release (2
   (G196). Run it after the update and fix its errors; its warnings (N+1 loops, `paginate()` without a page, new
   controllers) are worth fixing when the user agrees. The project gets `.agents/skills`, `.cursor/rules`, `GEMINI.md` and
   `.github/copilot-instructions.md` for other coding agents. An update from a release before 2.37.0 runs the project's
-  old updater, which leaves out `.github/copilot-instructions.md`; when it is missing, take it from the release:
-  `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`.
+  old updater, which leaves out `.github/copilot-instructions.md`; when it is missing, take it from the release: the file `.github/copilot-instructions.md` at https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md.
 + 2.36.2: a client app made with `php caligrafer.php app` before 2.36.2 imports `public/js/capabilities.js` without the
   import map, so a browser can run an old copy after a release (G190). `grep -l "public/js/capabilities.js"
   public/*/scripts/*.js public/*/index.php` lists them; each `public/<app>/index.php` without `importmap()` gets
@@ -93,9 +87,9 @@ php caligrafer.php platform install # the framework tables of the new release (2
   dev server gets it only once rebuilt: `docker compose up -d --build dev-box` (the data stays in the MySQL volume).
   Until then the Packages line is a SKIP inside Docker (`composer is not installed here`).
 + 2.35.0+: `doctor`'s Packages line must be OK. A WARN names the libraries with advisories, which `update` leaves as
-  they are when the release does not change them (G193): run the `composer update ... --with-dependencies` it gives,
+  they are when the release does not change them (G193): run the Composer update it gives, with its dependencies,
   check the pages that use them, commit `composer.lock`. Without 2.35.0, run `composer audit` instead.
-+ 2.34.3: `update` raises `phpmailer/phpmailer` to `^7.4` and runs `composer update phpmailer/phpmailer` itself.
++ 2.34.3: `update` raises `phpmailer/phpmailer` to `^7.4` and updates `phpmailer/phpmailer` with Composer itself.
   Commit `composer.json` and `composer.lock`. `Caligrafy\Mail` works as before.
 + 2.34.0-2.34.1: saved cards in `Caligrafy\Payment` (G191). A `createCheckout()` with `$paymentType` failed on 2.34.0
   and works from 2.34.1. Code that charges a saved card handles `requires_action` and sends an idempotency key.

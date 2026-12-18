@@ -62,7 +62,7 @@ Run it in the background and read its output. It tries, in order, and never stop
 1. **SSH**: the key already on GitHub (`ssh -T git@github.com` says who). Pushing needs nothing more.
 2. **HTTPS** with the GitHub CLI's sign-in (`gh auth status`), for this push only (no change to git's settings).
 3. **Browser approval**: creating a repository needs GitHub's API, which SSH cannot reach. When the GitHub CLI is not
-   signed in, the script installs it if needed (Homebrew), starts `gh auth login --web`, opens
+   signed in, the script asks for the GitHub CLI (https://cli.github.com) when it is missing, starts `gh auth login --web`, opens
    https://github.com/login/device and prints `APPROVE https://github.com/login/device CODE XXXX-XXXX`. Tell the user:
    "GitHub opened in your browser: enter the code XXXX-XXXX and approve." The script goes on by itself once approved.
 

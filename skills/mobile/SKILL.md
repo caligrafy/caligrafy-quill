@@ -46,7 +46,7 @@ php caligrafer.php mobile <name> --id <app id> --display "<Name>" --url https://
   change once the app is in a store: ask the owner which domain or name to use (default `com.<project>.<name>`).
 + **--url**: the site the store builds call (`.env.production`). Online at Caligrafy Cloud it is
   `https://<app>.caligrafy.com` (`cloud apps`).
-+ It runs `npm install`, `npx cap add ios`, `npx cap add android`, `npm run native` and `npm run icons`, and writes
++ It installs its npm packages, adds the iOS and Android platforms of Capacitor, runs `npm run native` and `npm run icons`, and writes
   `.github/workflows/mobile-<name>.yml`. Without Node.js 22 it creates the folder and prints what to run.
 + `npm audit` reports four moderate advisories in css-what (2.36.1). Only `@capacitor/assets` uses it, to draw the icons
   (`npm run icons`), and it has no fixed version yet: nothing in the app carries it. Never `npm audit fix --force`. An app

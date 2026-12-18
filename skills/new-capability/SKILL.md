@@ -21,8 +21,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
 
 ## Preconditions
 1. An initialized Quill 2.1+ project: `application/config/routing/web.php` exists and `framework/core/Capabilities.php`
-   exists. On an older framework, say so and suggest updating the framework first (`git pull` + `composer update` +
-   `php caligrafer.php upgrade`).
+   exists. On an older framework, say so and suggest updating the framework first (the update skill, `/caligrafy-quill:update`).
 2. The framework tables: `php caligrafer.php doctor --only database` shows `Framework tables: ... installed`; if not,
    run `php caligrafer.php platform install` (in Docker: `docker compose exec dev-box php caligrafer.php platform install`),
    or `.bin/caligrafer quickstart` for a project that was never set up (database, tables, `/capabilities` and `/mcp` routes).

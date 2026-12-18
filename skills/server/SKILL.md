@@ -28,7 +28,7 @@ server like `server` does: a running local Apache (MAMP, XAMPP: `httpd`; LAMP: `
 as it is (the project must be in its web folder; quickstart reads MAMP's settings and asks for the MySQL settings with
 the stack's defaults; run without a terminal, as Claude does, it skips the database unless `--db-defaults`: check
 which MySQL answers on the port first), else Docker; `--local` / `--docker` chooses (G86). A Composer user starts with
-`composer create-project caligrafy/caligrafy-quill <folder>`, which prints the next command. It asks before `initialize` deletes `.git` (G25); never pass `--yes` without the user's OK.
+Composer's `create-project` of `caligrafy/caligrafy-quill` into a new folder (https://getcomposer.org/doc/03-cli.md#create-project), which prints the next command. It asks before `initialize` deletes `.git` (G25); never pass `--yes` without the user's OK.
 
 1. **Docker running?** `docker info >/dev/null 2>&1` - if not, ask the user to start Docker Desktop.
 2. **Compose command.** Prefer `docker compose` (the Compose v2 plugin: what `.bin/caligrafer` and `caligrafer.php` use when `docker compose version` answers); fall back to the legacy `docker-compose` only when it does not. The commands below use `docker compose`.
@@ -43,7 +43,7 @@ which MySQL answers on the port first), else Docker; `--local` / `--docker` choo
    - `APP_ROOT=` empty (the dev-box serves the project at the web root);
    - `APP_KEY` / `API_KEY` present.
    Propose fixes; edit only with the user's OK.
-5. **Initialization.** If `application/` or `vendor/` is missing, `.bin/caligrafer server start` will run `composer install` and `caligrafer initialize`, which can delete `.git` (G25; since 2.9.2 only with `--yes` or a yes in the terminal, and other `.bin/caligrafer` commands never initialize, G95). If the folder is a git repo, warn and ask first; alternatively run `composer install` and `cp -r framework/settings/application ./application` manually and create `.env` from `framework/settings/.env.docker`, then set `APP_ROOT=` (empty: that template has `APP_ROOT=caligrafy-quill`, which is right for `prod-box` only).
+5. **Initialization.** If `application/` or `vendor/` is missing, `.bin/caligrafer server start` will run Composer's install of its packages (https://getcomposer.org/doc/03-cli.md#install-i) and `caligrafer initialize`, which can delete `.git` (G25; since 2.9.2 only with `--yes` or a yes in the terminal, and other `.bin/caligrafer` commands never initialize, G95). If the folder is a git repo, warn and ask first; alternatively run Composer's install of its packages (https://getcomposer.org/doc/03-cli.md#install-i) and `cp -r framework/settings/application ./application` manually and create `.env` from `framework/settings/.env.docker`, then set `APP_ROOT=` (empty: that template has `APP_ROOT=caligrafy-quill`, which is right for `prod-box` only).
 6. **Start** from the project root:
    ```bash
    .bin/caligrafer server start

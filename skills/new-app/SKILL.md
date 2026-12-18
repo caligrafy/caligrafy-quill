@@ -21,12 +21,12 @@ Read first: [09.7.2-vue-routes.md](https://raw.githubusercontent.com/caligrafy/c
 
 ## Steps
 1. **Check the name.** Lowercase, letters/digits/`-`/`_`. Not reserved: `app, bot, __bots__, css, facedetect, fonts, images, js, ml, resources, uploads`. `public/<name>` must not exist.
-2. **Check the project.** `vendor/` and `application/` exist (else the project needs `composer install` + `php caligrafer.php initialize` - initialize deletes `.git`, ask first). `Route::capabilities('/capabilities');` is in web.php (quickstart adds it): apps call capabilities through the generated JS client. `.env` `API_KEY` only matters for the legacy axios + key pattern (G27).
+2. **Check the project.** `vendor/` and `application/` exist (else the project needs Composer's install of its packages (https://getcomposer.org/doc/03-cli.md#install-i) + `php caligrafer.php initialize` - initialize deletes `.git`, ask first). `Route::capabilities('/capabilities');` is in web.php (quickstart adds it): apps call capabilities through the generated JS client. `.env` `API_KEY` only matters for the legacy axios + key pattern (G27).
 3. **Scaffold** from the project root:
    ```bash
    php caligrafer.php <type> <name>        # or: .bin/caligrafer <type> <name>
    ```
-   Without local PHP use `cp -r framework/plugins/<type> public/<name>` (`framework/librairies/app` for `create`, then `cd public/<name> && npm install`) - this is exactly what caligrafer does.
+   Without local PHP use `cp -r framework/plugins/<type> public/<name>` (`framework/librairies/app` for `create`, then its npm packages in `public/<name>`) - this is exactly what caligrafer does.
 4. **Page route** in `application/config/routing/web.php` (before `Route::run();`). The path must end with the app folder name:
    - generic routes already exist in the template: `/apps/{appName}` (app, facedetect), `/bot/{appName}` (bot, needs `?botSkillId=`), `/ml/{appName}` (ml, `?app=featureextractor|posedetector|neuralnetwork`). The app is reachable at `<base>/apps/<name>` with no route change. They name example controllers; the same lines declared (2.21.0+) are `Route::page('/apps/{appName}', 'Client/app', ['query' => ['app' => 'index']]);`, `Route::page('/bot/{appName}', 'Client/app', ['query' => ['app' => 'index', 'botSkillId']]);`, `Route::page('/ml/{appName}', 'Client/app', ['query' => ['app' => 'index']]);` and `Route::bots();` for the bot's data routes.
    - for a dedicated URL add
