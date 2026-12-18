@@ -73,32 +73,34 @@ Symfony). The eighth, webhook signatures, is one line, because `Route::webhook` 
 
 2.26.0 is about twice as fast as 2.25 with no change to your code. The production image sizes its PHP processes to
 its container, keeps database connections, preloads the framework and compiles every view before the first visitor.
-Here are the requests per second on our benchmark machine (Docker, 2 CPUs and 1 GB per app, 32 connections):
+Here are the requests per second on our benchmark machine (Docker, 2 CPUs and 1 GB per app, 32 connections),
+measured on 18 December 2026:
 
 | | Plain text | JSON | Database | HTML page |
 |---|---|---|---|---|
-| **Caligrafy 2.26.0** | **9,995** | **10,013** | **5,621** | **7,998** |
-| Next.js 16.4 | 6,101 | 5,948 | 4,077 | 1,135 |
-| Nuxt 4.6 | 53,842 | 39,975 | 12,477 | 4,182 |
-| Symfony 8.1 | 2,139 | 2,141 | 1,036 | 1,830 |
-| Laravel 13.42 | 267 | 850 | 457 | 266 |
+| **Caligrafy 2.37.4** | **10,142** | **9,925** | **5,109** | **7,558** |
+| Next.js 16.5 | 5,074 | 4,507 | 3,122 | 864 |
+| Nuxt 4.7 | 44,870 | 36,580 | 11,578 | 4,458 |
+| Symfony 8.2 | 2,203 | 2,095 | 1,130 | 1,929 |
+| Laravel 13.48 | 246 | 834 | 438 | 268 |
+| Tempest 3.21 | 156 | 157 | 145 | 172 |
 
-Nuxt is faster on plain text, JSON and database. Caligrafy is faster on HTML pages, and faster than Next.js, Symfony
-and Laravel on every test. The experimental async server (`ASYNC=on`) answers a capability call at **113,700 a
-second** (JSON) and **22,100** (20 database rows, 4 processes). These numbers come from one machine and our setup, so run the
+Nuxt is faster on plain text, JSON and database. Caligrafy is faster on HTML pages, and faster than Next.js, Symfony,
+Laravel and Tempest on every test. The experimental async server (`ASYNC=on`) answers a capability call at **100,900 a
+second** (JSON) and **21,900** (20 database rows, 4 processes). These numbers come from one machine and our setup, so run the
 benchmark on yours before you quote it.
 
 ### 5. Small enough to forget about
 
-A new project installs **13 packages and 16.6 MB** (2.25 installed 44 packages, 72 MB). Stripe, AI SDKs, web push,
+A new project installs **13 packages and 16.9 MB** (2.25 installed 44 packages, 72 MB). Stripe, AI SDKs, web push,
 passkeys and the face-detection models come in only when you use them, with commands such as
 `php caligrafer.php add payments`.
 
 | New project | Caligrafy | Symfony | Laravel | Nuxt | Next.js |
 |---|---|---|---|---|---|
-| Install | **16.6 MB** | 24.8 MB | 45 MB | 245 MB | 546 MB |
+| Install | **16.9 MB** | 25.9 MB | 46.3 MB | 285 MB | 559 MB |
 
-A running container uses about **35 MB**, and the first request of a new container answers in **37 to 42 ms**.
+A running container uses about **33 MB**, and the first request of a new container answers in **40 to 45 ms**.
 
 ### 6. Built for AI coding agents
 

@@ -76,7 +76,7 @@ repetitive work or write it all by hand.
 
 **Why developers choose it.** A feature is written once, as a capability, and served to pages, Vue apps, REST, AI
 agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 471 lines in Caligrafy,
-708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.6 MB.
+708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.9 MB.
 [Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
 measurements, and it also says what Caligrafy is not yet.
 
@@ -222,8 +222,8 @@ feature step by step, with the table, the model, the page, a form and sign-in.
 + **What large apps need.** You get [queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) with filters,
   paging, related rows in one query and transactions, [migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations), [background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs), [a cache](https://github.com/caligrafy/caligrafy-quill/wiki/Caching),
   [tests for your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App), [dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection), scheduled jobs and notifications.
-+ **Fast.** On the same benchmark machine, Caligrafy 2.26 serves an HTML page at 7,998 requests per second, against
-  4,182 for Nuxt, 1,830 for Symfony, 1,135 for Next.js and 266 for Laravel
++ **Fast.** On the same benchmark machine, Caligrafy 2.37 serves an HTML page at 7,558 requests per second, against
+  4,458 for Nuxt, 1,929 for Symfony, 864 for Next.js and 268 for Laravel
   ([why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) has every measure).
 + **Batteries included.** Caligrafy comes with card, ACH and crypto payments, OpenAI and open-model AI (Llama on Groq,
   OpenRouter, Ollama...), chatbots, face detection and machine learning in the browser, search and social metadata.
