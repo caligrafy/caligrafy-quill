@@ -1,8 +1,10 @@
 # Directory listings
 
-Every listing below is public and tied to an account, so the maintainer signs in and submits it. Nothing here has been sent. Check each form before using it, because these directories change how they take submissions.
+Every listing below is public and tied to an account, so the maintainer signs in and submits it. Check each form before using it, because these directories change how they take submissions.
 
 ## 1. Claude's plugin directory (Anthropic)
+
+State: submitted 2026-12-17 from the branch `claude-plugin`. The first review asked for a person's review of behavior that sends data elsewhere or fetches instructions; the edition now leaves out the marketplace skill and links no file on a server, and the ship skill's uploads (to the user's GitHub and Caligrafy Cloud, after the user approves) are explained in an appeal.
 
 Where: the developer portal at claude.ai/directory/manage (paid plans), or the form linked from the README of github.com/anthropics/claude-plugins-official. The Claude Code docs (code.claude.com/docs/en/discover-plugins) say which form leads to the official marketplace and which to the community one. Inclusion in the official marketplace is at Anthropic's discretion.
 

@@ -4,8 +4,9 @@
 Every Caligrafy project ships and loads the full plugin (claude-plugin/: its hook, its scripts and the 2 MB of
 reference pages). Anthropic's directory accepts hooks, scripts and more than 500 KiB of text only from Verified
 organizations, so it reads the branch `claude-plugin` instead, which holds this edition: the skills and the reviewer
-agent, without the hook, the scripts, the examples or the reference pages. Their links point to the same files on
-GitHub, and in a project Claude reads the project's own copy in claude-plugin/.
+agent, without the hook, the scripts, the examples, the reference pages and the marketplace skill (it sends an app's
+data and screenshots to Caligrafy Cloud). It fetches nothing: a file it leaves out is named by its path in the
+project's own copy, claude-plugin/, which Claude reads there.
 
     python3 qa/build-directory-plugin.py <out folder>          # writes the edition, then checks it
     python3 qa/build-directory-plugin.py <out folder> --check  # checks an edition already written
@@ -22,10 +23,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, 'claude-plugin')
-RAW = 'https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/'
+LEFT_OUT = {'marketplace'}   # skills only the project's full plugin has
 LIMIT = 500 * 1024          # the directory's limit on the text files of a plugin that is not a Verified organization's
 NOTE = ('> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in '
-        '`claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.\n\n')
+        '`claude-plugin/`: the files named below by a `claude-plugin/` path are read there, in the project. This '
+        'edition never fetches instructions from a server.\n\n')
 
 
 COMPOSER = 'https://getcomposer.org/doc/03-cli.md'
@@ -50,6 +52,11 @@ REWORD = (
     (r'then `cd public/<name> && npm install`\)', 'then its npm packages in `public/<name>`)'),
     (r'It runs `npm install`, `npx cap add ios`, `npx cap add android`, ',
      'It installs its npm packages, adds the iOS and Android platforms of Capacitor, runs '),
+    # files the full plugin downloads from GitHub: the edition names them and leaves the download to the user
+    (r'A project without\n  `framework/design/` \(before 2\.8\): fetch the one file the user picked,\n  `https://raw\.githubusercontent\.com/\S+`, into\n  `application/design/<name>/DESIGN\.md` with a line crediting VoltAgent/awesome-design-md \(MIT\)\.',
+     'A project without\n  `framework/design/` (before 2.8) has no styles: update it first (`/caligrafy-quill:update`).'),
+    (r'when it is missing, take it from the release: the file `\.github/copilot-instructions\.md` at https://raw\.githubusercontent\.com/\S+\.',
+     'when it is missing, `php caligrafer.php update` once more adds it (the updater of 2.37.0 and later adds a release file that is missing).'),
     (r'the script installs it if needed \(Homebrew\), starts',
      'the script asks for the GitHub CLI (https://cli.github.com) when it is missing, starts'),
 )
@@ -60,18 +67,19 @@ def edition_text(rel, text):
     folder = posixpath.dirname(rel)
 
     def link(m):
-        target = m.group(2)
+        target = m.group(3)
         if re.match(r'^[a-z]+:', target) or target.startswith('#'):
             return m.group(0)
-        path, _, anchor = target.partition('#')
+        path = target.partition('#')[0]
         resolved = posixpath.normpath(posixpath.join(folder, path))
         if resolved in KEPT:
             return m.group(0)
-        return '%s(%s%s%s)' % (m.group(1), RAW, resolved, '#' + anchor if anchor else '')
+        # a file of the project's full plugin: its path there, not a link (the edition fetches nothing)
+        local = '`claude-plugin/%s`' % resolved
+        return local if m.group(1).strip('`') in (posixpath.basename(resolved), resolved) else '%s (%s)' % (m.group(1), local)
 
-    text = re.sub(r'(\]\s?)\(([^)\s]+)\)', link, text)
+    text = re.sub(r'\[([^\]]+)\](\s?)\(([^)\s]+)\)', lambda m: link(m), text)
     # the scripts stay in the project's copy of the plugin
-    text = text.replace("<this skill's folder>/scripts/journey.sh", 'claude-plugin/skills/marketplace/scripts/journey.sh')
     text = text.replace(' (the plugin in the project; for a plugin installed from the\n  marketplace, the `scripts/github.sh` next to this file)',
                         ' (the copy of the plugin in every Caligrafy project)')
     # the directory refuses text that downloads code and runs it, and asks for the tool's own instructions instead of
@@ -89,7 +97,7 @@ def edition_text(rel, text):
 def kept_files():
     files = ['.claude-plugin/plugin.json', '.claude-plugin/icon.png']
     for name in sorted(os.listdir(os.path.join(SOURCE, 'skills'))):
-        if os.path.isfile(os.path.join(SOURCE, 'skills', name, 'SKILL.md')):
+        if name not in LEFT_OUT and os.path.isfile(os.path.join(SOURCE, 'skills', name, 'SKILL.md')):
             files.append('skills/%s/SKILL.md' % name)
     files += ['agents/' + f for f in sorted(os.listdir(os.path.join(SOURCE, 'agents'))) if f.endswith('.md')]
     return files
@@ -111,9 +119,9 @@ This is the directory edition of the plugin. It gives Claude the framework's ski
 agent, which reviews Caligrafy code for the framework's rules and security.
 
 Every Caligrafy project also carries the full plugin in its `claude-plugin/` folder, with the complete documentation, a
-source-checked API reference, the verified gotchas and the scripts the skills use. Inside a project, Claude Code loads
-it by itself, and the skills read their reference pages from there. Outside a project, the skills link to the same
-pages on GitHub.
+source-checked API reference, the verified gotchas, the scripts the skills use and the marketplace skill. Inside a
+project, Claude Code loads it by itself, and the skills read their reference pages from there. This edition fetches
+nothing from a server.
 
 To start, ask Claude to build an app with Caligrafy (`/caligrafy-quill:idea`), or follow the
 [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude). The
@@ -166,7 +174,8 @@ def check(out):
                 problems.append(rel + ': starts with #!')
             text = data.decode('utf-8')
             for pattern, why in ((r'\$\{?[A-Z][A-Z0-9_]*(TOKEN|KEY|SECRET|PASSWORD)\b', 'reads a credential from the computer'),
-                                 (r'\]\((?!https?:|mailto:|#)[^)]*\.(sh|py|cjs|js|css)\b', 'links a script')):
+                                 (r'\]\((?!https?:|mailto:|#)[^)]*\.(sh|py|cjs|js|css)\b', 'links a script'),
+                                 (r'https://raw\.githubusercontent\.com/\S*', 'points at instructions on a server')):
                 for m in re.finditer(pattern, text):
                     problems.append('%s: %s (%s)' % (rel, why, m.group(0)))
             for m in re.finditer(r'\]\((?![a-z]+:|#)([^)#\s]+)', text):

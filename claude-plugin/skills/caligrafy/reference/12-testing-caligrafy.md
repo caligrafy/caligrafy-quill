@@ -255,7 +255,7 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     git push origin master v2.19.0
     git -C ../caligrafy-quill.wiki push
     ```
-    Then rebuild the directory edition of the plugin on the branch `claude-plugin`, at every release. Anthropic's Claude plugin directory reads that branch. It accepts hooks, scripts and more than 500 KiB of text only from Verified organizations, so the edition keeps the skills and the reviewer agent and points their links to the reference pages on GitHub. Every project still ships and loads the full plugin, and the skills read its pages there. The directory's webhook picks the new version up by itself:
+    Then rebuild the directory edition of the plugin on the branch `claude-plugin`, at every release. Anthropic's Claude plugin directory reads that branch. It accepts hooks, scripts and more than 500 KiB of text only from Verified organizations, and it reviews by hand a plugin that fetches instructions from a server or sends data elsewhere. So the edition keeps the skills and the reviewer agent, leaves out the marketplace skill, and names each reference page by its path in the project's `claude-plugin/` folder instead of linking to GitHub. Every project still ships and loads the full plugin, and the skills read its pages there. The directory's webhook picks the new version up by itself:
     ```bash
     python3 qa/build-directory-plugin.py --branch
     git push origin claude-plugin
