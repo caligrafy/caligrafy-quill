@@ -64,6 +64,7 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.37.4: nothing to change in the project's code; the plugin is 1.49.4 (restart `claude` in the folder to load it).
 + 2.37.3: nothing to change in the project's code; the plugin is 1.49.3 (restart `claude` in the folder to load it).
 + 2.37.2: nothing to change in the project's code; the plugin is 1.49.2 (restart `claude` in the folder to load it).
 + 2.37.1: nothing to change. In production an error now shows its message only when it is the framework's or a

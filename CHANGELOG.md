@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.37.4] - 2026-12-18
+
+### Changed
+- **The idea skill no longer requires Docker.** Before it sets a project up, Claude looks at what the computer already has. It uses Docker when it runs, or a local server (MAMP, XAMPP or LAMP) with PHP 8.3 or later, and it moves the project into that server's web folder when the person agrees. When Docker Desktop or MAMP is installed but not started, it asks the person to start it. When there is neither, it explains in plain words that the app needs a place to run, offers Docker Desktop or MAMP, and opens the page of the one the person picks for them to install. Every Caligrafy command of the skill runs wherever the project's server is. The Claude Code plugin is 1.49.4.
+
+### Documentation
+- The README, the wiki's Home and the course open with two short paragraphs, what Caligrafy is and why to pick it, and go straight to getting started. What Caligrafy is, why and how it works follow further down.
+
 ## [2.37.3] - 2026-12-18
 
 ### Changed

@@ -31,8 +31,9 @@ do happens in their browser, which you open for them (approving GitHub's and Cal
 confirming their email the first time). The only other question: before spending credits. Never ask for, print or
 write a password, token or key.
 
-Run every `php caligrafer.php` command in the Docker server: `docker compose exec dev-box php caligrafer.php ...`
-(`-T` when the command reads no keyboard).
+Run every `php caligrafer.php` command where the project's server runs (step 2 finds out): in the Docker server,
+`docker compose exec dev-box php caligrafer.php ...` (`-T` when the command reads no keyboard); on a local server
+(MAMP, XAMPP, LAMP), `php caligrafer.php ...` in the project folder. Below, `caligrafer` means whichever applies.
 
 ## 1. The plan (the one confirmation)
 
@@ -58,14 +59,29 @@ You'll only approve sign-ins in your browser; I'll ask before spending any credi
 
 ## 2. Start
 
-- Check Docker is running (`docker info`) and that ports 8080, 8077 and 3306 are free (`lsof -nP -iTCP:<port> -sTCP:LISTEN`);
+- **First, see what this computer has**, without installing anything: `docker info` (Docker running), `php -v` (PHP
+  8.3+), `pgrep -x httpd || pgrep -x apache2` (a local Apache: MAMP, XAMPP or LAMP), and `ls /Applications | grep -iE
+  'docker|mamp|xampp'` on a Mac (installed but not started). Then:
+  + **Docker runs**: use it (below). It needs nothing else on the computer.
+  + **No Docker, but a local server runs with PHP 8.3+**: use it. The project must sit in that server's web folder
+    (MAMP: `/Applications/MAMP/htdocs`, XAMPP: `htdocs`, LAMP: `/var/www/html`); if it does not, say so and offer
+    to move the folder there before `.bin/caligrafer quickstart --local`. Its MySQL must run too.
+    `quickstart` prints the app's address there (MAMP: `http://localhost:8888/<folder>/`): use it wherever this
+    skill says `http://localhost:8080`.
+  + **Installed but not started** (Docker Desktop or MAMP in Applications): ask the user to start it, in one line, and
+    go on once `docker info` or the Apache check answers.
+  + **Nothing**: say in plain words that Caligrafy needs a place to run the app on this computer, and offer the two
+    ways: Docker Desktop (https://www.docker.com/products/docker-desktop/), which runs everything with no other
+    setup, or MAMP (https://www.mamp.info), free and familiar to beginners. Open the page they choose; they install it
+    themselves. Never install either one for them, and never go on without one.
+- With Docker, check that ports 8080, 8077 and 3306 are free (`lsof -nP -iTCP:<port> -sTCP:LISTEN`);
   if one is taken (another project), use a `docker-compose.override.yml` with other host ports as the
   [server skill](../server/SKILL.md) says, and use those ports in every URL (2.24.0+ `quickstart` and `server start`
   print the ports Docker published; before 2.24.0 they printed `8080`, G78).
 - If `application/` does not exist, set the project up: `.bin/caligrafer quickstart` (without `--example`). It asks to
   delete the framework's `.git`: answer yes (the plan's OK covers it; the app gets its own history). In a folder that
   is not a clone of the framework, never delete a `.git`. If the project is set up already, check it with
-  `docker compose exec dev-box php caligrafer.php doctor` and build inside it.
+  `caligrafer doctor` and build inside it.
 - Needs Caligrafy Quill 2.7.0+ (`php caligrafer.php version`) for step 7 without hand-offs (2.4.0+ deploys, with a
   pasted token).
 
@@ -77,14 +93,14 @@ For each table (parents first):
    `DROP`, `DELETE` or `TRUNCATE` (G68). Folders run in alphabetical order online: name them so that a parent's
    folder sorts before its children's, or put every table in one folder's script, parents first.
 2. The model `application/models/<Folder>/<Thing>.php` (see the Tasks model).
-3. Run it: `docker compose exec dev-box php caligrafer.php sql application/models/<Folder>/create_db.sql`.
+3. Run it: `caligrafer sql application/models/<Folder>/create_db.sql`.
 
 **Sample data**: `INSERT IGNORE` rows with explicit ids at the end of the `create_db.sql` that runs last (its folder
 sorts last), so they exist online too and running it again changes nothing. Never put a password or a person's real
 data in it.
 
 **Capabilities**: one command per capability,
-`docker compose exec dev-box php caligrafer.php service <Folder>/<PascalName> --scope <scope> [--read-only]` (the scope
+`caligrafer service <Folder>/<PascalName> --scope <scope> [--read-only]` (the scope
 is required: without it the attribute gets `scope: ''`, G76), then fill it as `/caligrafy-quill:new-capability` says (a description written for an AI agent, `$rules` for every
 input, bound queries, `ServiceError` refusals, `readOnly`, `destructive`, `public: true` only for reads anyone may do).
 Reads use the query builder (2.19.0+, reference/53-queries.md): lists, filters, sorting and paging are
@@ -172,7 +188,7 @@ calls it, then shows the token once and the line to paste:
 - REST for every capability: `Route::capability('GET', '/api/<things>', 'list_<things>');`,
   `Route::capability('GET', '/api/<things>/{id}', 'get_<thing>');`, `POST`, `PUT /{id}`, `DELETE /{id}`...;
 - `Route::capabilities('/capabilities');` and `Route::mcp('/mcp');` (quickstart adds them: keep one of each);
-- the JS client: `docker compose exec dev-box php caligrafer.php client` (run it again after any capability change).
+- the JS client: `caligrafer client` (run it again after any capability change).
 
 **Jobs and alerts** (only when the plan has them): each job is a capability that finds its own rows and people (nobody
 is signed in, G108), named in `application/config/schedule.php` (reference/39-scheduled-jobs.md); each alert is a
@@ -207,7 +223,7 @@ clear them on the next submit.
 
 ## 4. Check every experience (before saying it works)
 
-- `docker compose exec dev-box php caligrafer.php capabilities`: every capability, with the right flags.
+- `caligrafer capabilities`: every capability, with the right flags.
 - `php caligrafer.php call <name> key=value` for each one; an invalid input gives the field messages; `--guest` is
   refused for the writes (unless public).
 - REST: `curl -s -H "Accept: application/json" http://localhost:8080/api/<things>`; a write without sign-in gets 401.
@@ -216,14 +232,14 @@ clear them on the next submit.
   at phone width (375px).
 - MCP: with a local token (`php caligrafer.php token create "check" --scopes "*"`, revoke it afterwards with
   `token revoke <id>`, the number after `#` in `token list`, G77), `tools/list` shows the capabilities and `tools/call` works.
-- `docker compose exec dev-box php caligrafer.php test`: the tests of `tests/` pass (2.18.0+).
+- `caligrafer test`: the tests of `tests/` pass (2.18.0+).
 - Public forms that send email (2.36.0+): posting one with `curl` and no page fields is refused, the same form sent
   from the page after a few seconds passes.
-- Background jobs, when the plan has them: `docker compose exec dev-box php caligrafer.php queue work --once` prints `done`.
+- Background jobs, when the plan has them: `caligrafer queue work --once` prints `done`.
 - A change to a table after the first deploy: `php caligrafer.php migrate status` shows it `ran`.
-- `docker compose exec dev-box php caligrafer.php check` (2.37.0+) reports no error: it reads the code for the framework's rules (SQL from the
+- `caligrafer check` (2.37.0+) reports no error: it reads the code for the framework's rules (SQL from the
   request, models outside capabilities, a missing `human: true` or import map, N+1 loops). Fix each finding.
-- `docker compose exec dev-box php caligrafer.php doctor`, and ask the `caligrafy-reviewer` agent to review the new files.
+- `caligrafer doctor`, and ask the `caligrafy-reviewer` agent to review the new files.
 Fix what fails before going on.
 
 ## 5. Experience everywhere (show the user, locally)
