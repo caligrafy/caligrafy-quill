@@ -6,6 +6,15 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.37.3] - 2026-12-18
+
+### Changed
+- **Caligrafy says what it is in plain words.** The README, the wiki's Home and Why Caligrafy pages, `llms.txt`, `composer.json` and the Claude Code plugin 1.49.3 open with the same message as caligrafy.com and the course: Caligrafy is an AI-native framework that turns your idea into a real app for the web, phones and tablets, with code that is easy to learn, change and write yourself. They say who it is for (people new to coding, entrepreneurs and developers) and why, before how it works.
+
+### Development
+- The agent eval's round 3 ran the lending library on Haiku 5.5, 5 runs with the plugin and 5 without: all 5 with the plugin passed 36 of 36 against 4 of 5 without, and the plugin's runs cost 14% less.
+- The directory edition of the plugin, for Anthropic's Claude plugin directory, fetches, installs and sends nothing. It names the project's own reference pages by their path, and it leaves out the idea, new-app, ship, update and marketplace skills, which every project keeps.
+
 ## [2.37.2] - 2026-12-17
 
 ### Changed

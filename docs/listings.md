@@ -14,7 +14,7 @@ What it asks for: the GitHub repository, the plugin's folder and a description.
 - Name: caligrafy-quill
 - Short description: Describe it, approve it, ship it. Build a complete PHP web app with Caligrafy Quill: each feature is written once as a capability and served to web pages, a REST API, Vue apps and AI agents over MCP, then put online.
 - What it gives: a skill with the whole framework documentation, a source-checked API reference and 197 verified gotchas; skills for an idea turned into an app, new capabilities and resources, phone apps, the assistant, design, the database, shipping and updates; a reviewer agent that starts from `php caligrafer.php check`.
-- Evidence: the agent eval in `qa/agent-eval` (round 1: with the plugin, 18% cheaper, 14% faster and a third fewer turns, both cells 21 of 21 every run).
+- Evidence: the agent eval in `qa/agent-eval`, three rounds of an agent building an app alone from a spec. On Sonnet 5.5, every run with and without the plugin passed every acceptance check (the Bookshelf, 21 of 21, and the harder lending library, 36 of 36), and with the plugin the runs cost 15 to 18% less and took 14 to 17% less time. On the smaller Haiku 5.5, all 5 runs with the plugin passed 36 of 36 against 4 of 5 without, and cost 14% less.
 
 ## 2. Context7
 
