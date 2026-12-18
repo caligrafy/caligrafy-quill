@@ -7,6 +7,8 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Ship: from the code on this computer to an application online
 
 Target: `$ARGUMENTS` (the app name, which is also the GitHub repository name and `https://<name>.caligrafy.com`; the
@@ -24,8 +26,7 @@ it is long, and read its output file.
 
 Two places run commands:
 + **this computer** for git and GitHub (the SSH keys, the GitHub CLI and the browser are here):
-  `bash claude-plugin/skills/ship/scripts/github.sh ...` (the plugin in the project; for a plugin installed from the
-  marketplace, the `scripts/github.sh` next to this file)
+  `bash claude-plugin/skills/ship/scripts/github.sh ...` (the copy of the plugin in every Caligrafy project)
 + **Caligrafy's commands**: `php caligrafer.php ...` when PHP 8.3+ is on this computer (`php -v`), otherwise in the
   Docker server: `docker compose exec -T dev-box php caligrafer.php ...`. Below, `caligrafer` means whichever works.
 

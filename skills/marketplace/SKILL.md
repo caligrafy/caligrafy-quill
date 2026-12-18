@@ -7,6 +7,8 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Marketplace: one file that lets Caligrafy sell a recipe of this app
 
 App: `$ARGUMENTS` (its name on Caligrafy Cloud; empty: the one `cloud apps` lists for this repository, or the project
@@ -78,7 +80,7 @@ screen, no empty states, no error, no sign-in form unless signing in is the feat
    + otherwise with the runner of this skill (Node 18+; it installs Playwright's Chromium once, outside the project,
      with a fake camera and microphone for camera apps): write the journey as steps, then run it
      ```bash
-     bash <this skill's folder>/scripts/journey.sh .caligrafy/marketplace/journey.json .caligrafy/marketplace
+     bash claude-plugin/skills/marketplace/scripts/journey.sh .caligrafy/marketplace/journey.json .caligrafy/marketplace
      ```
      `journey.json`: `{"base": "http://localhost:18080", "steps": [{"goto": "/register"}, {"fill": "#email", "value":
      "maya@example.test"}, {"click": "text=Create account"}, {"wait": "#catalog"}, {"shot": "catalog", "caption": "The

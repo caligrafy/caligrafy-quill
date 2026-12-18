@@ -7,9 +7,11 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Caligrafy database tasks
 
-Arguments: `$ARGUMENTS`. Read [gotchas.md](../caligrafy/reference/gotchas.md) G3, G10, G11, G13, G120 first.
+Arguments: `$ARGUMENTS`. Read [gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G3, G10, G11, G13, G120 first.
 
 **A table that already has data, or a project that is online (2.18.0+):** a change to it (a column, an index, data
 to fix) is a migration, not an edit of `create_db.sql`: `php caligrafer.php migrate make <name>` writes

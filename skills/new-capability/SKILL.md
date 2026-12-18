@@ -1,20 +1,22 @@
 ---
 name: new-capability
-description: Build a Caligrafy Quill capability once and serve it to every channel - a Caligrafy\Service with #[Capability] in application/services/, its REST routes (Route::capability), the generic endpoint and the JS client for Vue apps (Route::capabilities, php caligrafer.php client), web pages (Route::page, Route::form, Route::download, Route::action for what a page or a form cannot say; Route::webhook for a service's events) and AI agents over MCP (Route::mcp, personal access tokens) - with tests that prove every channel behaves the same.
+description: "Build a Caligrafy Quill capability once and serve it to every channel - a Caligrafy\\Service with #[Capability] in application/services/, its REST routes (Route::capability), the generic endpoint and the JS client for Vue apps (Route::capabilities, php caligrafer.php client), web pages (Route::page, Route::form, Route::download, Route::action for what a page or a form cannot say; Route::webhook for a service's events) and AI agents over MCP (Route::mcp, personal access tokens) - with tests that prove every channel behaves the same."
 when_to_use: The user wants a feature available to several channels (web pages, a Vue app or SPA, a REST API, AI agents), asks for MCP tools or to let Claude/agents use their app, asks for "build once" or capabilities, e.g. "/caligrafy-quill:new-capability create_book books:write" or "let agents add books".
 argument-hint: "<capability_name> [scope] [read-only|destructive]"
 metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Build a capability once, serve it everywhere
 
 Arguments: `$ARGUMENTS` (snake_case capability name, optional scope `resource:action`, optional `read-only` or
 `destructive`). If the inputs are not clear from the conversation, ask once.
 
-Read first: the `caligrafy` skill's [13-build-once-services-capabilities-mcp.md](../caligrafy/reference/13-build-once-services-capabilities-mcp.md),
-the Build once, Queries and Declarative routes sections of [api-reference.md](../caligrafy/reference/api-reference.md) and
-[gotchas.md](../caligrafy/reference/gotchas.md) G50-G57 (and G2, G8 for any SQL; G122-G128 for queries, G129-G133 for
+Read first: the `caligrafy` skill's [13-build-once-services-capabilities-mcp.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/13-build-once-services-capabilities-mcp.md),
+the Build once, Queries and Declarative routes sections of [api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md) and
+[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G50-G57 (and G2, G8 for any SQL; G122-G128 for queries, G129-G133 for
 the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_year`; 2.19.0+).
 
 ## Preconditions
@@ -36,7 +38,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - `$rules` for EVERY input `handle()` reads (`''` when there is no rule, G52), `$filters` (trim), `$descriptions`.
      Several parameters of a GUMP rule are separated with `;` (`word_count,min;10;max;500`; with `,` it never fails,
      G139); a custom `GUMP::add_validator()` rule goes in `application/rules/<name>.php`, not `config.php` (G141).
-   - `handle()`: the query builder for reads (2.19.0+, [53-queries.md](../caligrafy/reference/53-queries.md)): lists,
+   - `handle()`: the query builder for reads (2.19.0+, [53-queries.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/53-queries.md)): lists,
      filters, sorting, paging and related rows are `Book::where(...)->orderBy(...)->with('author')->paginate(20, $input['page'] ?? 1)`
      (`'page' => 'integer'` in `$rules`; `paginate()` alone reads `$_GET`, which REST, MCP and the CLI do not have),
      never a `where` string built from input and never a loop that queries per row (`with()` instead, G124);
@@ -103,7 +105,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
      Test it with `$this->action()`.
      **Never write a controller.** Never data work in a closure route (G130). Never `new <Model>()`, `associate()` or `save()` outside `application/services/`: only capabilities touch models.
    - Any page you build for it (Pug, or a page calling the JS client) uses the page components and the worked example of
-     [ui-guidelines.md](../caligrafy/reference/ui-guidelines.md): `extends ../default/master/site`, a title band, labeled
+     [ui-guidelines.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/ui-guidelines.md): `extends ../default/master/site`, a title band, labeled
      `.cq-field`s, field errors in `.cq-field-error` under their own field, `.cq-rows` with `.cq-row-actions`, an empty state;
      every `form` has `method='POST'`, also when a script sends it (a form with no method falls back to a GET with its fields in the address when the script does not run, G104), and the page loads that script. Check it at desktop and phone width, and send each form once: the address must not get a `?`.
 4. **A token for agents** (only when MCP or a program needs it): `php caligrafer.php token create "<what it is for>" --scopes <scopes>`
@@ -114,7 +116,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
 5. **Verify every channel** with the server running (`/caligrafy-quill:server status`):
    - `php caligrafer.php capabilities` lists it with the right scope and flags.
    - `php caligrafer.php call <name> key=value` (2.3.0+) returns its `{"data": ...}`; an invalid input returns the `invalid` error with field messages; `--guest` is refused unless the capability is public.
-   - REST: `curl -s -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" ...` -> 200/201 `{"data": ...}`;
+   - REST: `curl -s -H "Accept: application/json" -H "Authorization: Bearer YOUR_TOKEN" ...` -> 200/201 `{"data": ...}`;
      the same call with a missing input -> 422 with `fields`; with a token without the scope -> 403.
    - MCP: `tools/list` shows it for a token with the scope only; `tools/call` returns `isError: false`, and invalid
      input returns `isError: true` with the same `fields` as REST.

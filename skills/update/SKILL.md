@@ -7,11 +7,13 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Update a Caligrafy project
 
 Target: `$ARGUMENTS` (a version such as `2.9.0`; empty means the latest release). Read
-[18-caligrafer.md](../caligrafy/reference/18-caligrafer.md) (`update`, `upgrade`) and G94 in
-[gotchas.md](../caligrafy/reference/gotchas.md). Run `php caligrafer.php` on this computer when PHP 8.3+ is here, else
+[18-caligrafer.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/18-caligrafer.md) (`update`, `upgrade`) and G94 in
+[gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md). Run `php caligrafer.php` on this computer when PHP 8.3+ is here, else
 in the Docker server (`docker compose exec -T dev-box php caligrafer.php ...`).
 
 ## 1. Before

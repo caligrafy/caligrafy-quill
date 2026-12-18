@@ -7,6 +7,8 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Design: one DESIGN.md, one override stylesheet, every page restyled
 
 Style: `$ARGUMENTS` (a style name; empty = the `DESIGN_STYLE` of `.env`, or ask; `off` = back to the Caligrafy look).
@@ -61,7 +63,7 @@ are prose only: take the hex values and sizes from their tables. Note before wri
 
 ## 3. See what the project shows
 
-Pages share a few surfaces, so one stylesheet covers them all ([surfaces.md](reference/surfaces.md) maps every
+Pages share a few surfaces, so one stylesheet covers them all ([surfaces.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/reference/surfaces.md) maps every
 selector to its design role and the Caligrafy rule it has to beat):
 - Caligrafy's look (2.11.0+, `look.css`): its `--design-*` tokens (canvas, surface, ink, body, muted, hairline,
   primary and its hover and text, error, success, font, radii) feed the `--cq-*` tokens: overriding the `--design-*`
@@ -85,8 +87,8 @@ selector to its design role and the Caligrafy rule it has to beat):
 ## 4. Write `public/css/designs/<name>.css`
 
 Follow the six sections of the two worked examples, written by this skill and checked at desktop and phone width:
-[examples/claude.css](examples/claude.css) (a light style: cream canvas, serif headings, hairline cards) and
-[examples/linear.app.css](examples/linear.app.css) (a dark one: layered surfaces, one accent). Fill every section
+[examples/claude.css](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/examples/claude.css) (a light style: cream canvas, serif headings, hairline cards) and
+[examples/linear.app.css](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/design/examples/linear.app.css) (a dark one: layered surfaces, one accent). Fill every section
 from your notes, never from the example's values:
 1. A header comment: the style, its source (the `DESIGN.md` path that `design show <name>` prints, and its license or origin),
    "loaded after the Caligrafy stylesheets when DESIGN_STYLE=<name>; empty it to get the Caligrafy look back".

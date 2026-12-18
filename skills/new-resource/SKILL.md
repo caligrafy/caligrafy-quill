@@ -7,13 +7,15 @@ metadata:
   internal: true
 ---
 
+> Directory edition of the Caligrafy Quill plugin. Every Caligrafy project carries the full plugin in `claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.
+
 # Scaffold a Caligrafy resource
 
 Arguments: `$ARGUMENTS` (entity name, then optional `field:type` pairs; `name:fk` = foreign key to model `Name`).
 If fields are missing, infer sensible ones from the conversation or ask once.
 
-Read first: the `caligrafy` skill's [api-reference.md](../caligrafy/reference/api-reference.md) (Model, Route, Build once, Queries, Declarative routes)
-and [gotchas.md](../caligrafy/reference/gotchas.md) G2, G4, G6, G7, G10, G19, G23, G52, G76, G83, G122-G131, G138, G139.
+Read first: the `caligrafy` skill's [api-reference.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/api-reference.md) (Model, Route, Build once, Queries, Declarative routes)
+and [gotchas.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/gotchas.md) G2, G4, G6, G7, G10, G19, G23, G52, G76, G83, G122-G131, G138, G139.
 
 **Only capabilities touch models**: the model is read and written by the capabilities of this resource, never by a
 controller or a page. Pages get their data with `Route::page`, forms post with `Route::form` (2.19.0+), exports use `Route::download`,
@@ -21,7 +23,7 @@ anything else is `Route::action` on a `webOnly: true` capability (2.21.0+, G143)
 
 **The people who sign in are not a new resource**: the `users` table, the `User` model and the user capabilities ship with the
 authentication module. When the entity is an account, or the user wants people to sign in with an email, do not add a table or an
-`email` column: the `username` column holds the lower-cased address ([09.1-authentication.md](../caligrafy/reference/09.1-authentication.md#emailsignin)).
+`email` column: the `username` column holds the lower-cased address ([09.1-authentication.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/09.1-authentication.md#emailsignin)).
 
 ## Preconditions
 1. Confirm this is an initialized Quill project: `application/config/routing/web.php` exists. If only `framework/settings/application` exists, tell the user to run `php caligrafer.php initialize` (it deletes `.git` - ask first).
@@ -144,7 +146,7 @@ answers 404/403 (G83); add `'notFound' => 'Books/missing'` to show your own 404 
 be page data; of the query string the view gets only the names of the `query` option (2.20.0+).
 
 ### 5. Views (only if the user wants HTML pages)
-`application/views/Books/index.pug` and `show.pug`, built with Caligrafy's look of [ui-guidelines.md](../caligrafy/reference/ui-guidelines.md) (a title band `section.cq-hero.cq-hero--page`, then `section.cq-band > .cq-inner`: a `.cq-form-grid` of labeled `.cq-field`s and `btn btn-primary`, `ul.cq-rows > li.cq-row` with `.cq-row-actions`, `.cq-empty-state`; follow its checklist), `extends ../default/master/site`, `block title`, `block content`. They receive the `data` of their route as plain arrays (`each $book in $books`, `$book['title']`), `$authorized` and `$user`. Changes go through the capabilities: from the page's script with the JS client (`createBook({...})`, like the Tasks example of `quickstart --example`), or, for a classic form, `Route::form` (2.19.0+, routes above): the form has `method='POST'`, `action="{$home}books"`, `=csrf()` (and `=methodField('PUT')` / `'DELETE'`), each input `value=old('title')` with `p.cq-field-error= errors('title')` under it, and the page shows `flash('success')` / `flash('error')` in a `.cq-alert` (G129). A `file` input: the `file` rule in `$rules` (`required|file|extension,png;jpg|max_size,2mb` when it must be sent: `required_file` is only enforced since 2.19.1) and `enctype='multipart/form-data'` (G131).
+`application/views/Books/index.pug` and `show.pug`, built with Caligrafy's look of [ui-guidelines.md](https://raw.githubusercontent.com/caligrafy/caligrafy-quill/master/claude-plugin/skills/caligrafy/reference/ui-guidelines.md) (a title band `section.cq-hero.cq-hero--page`, then `section.cq-band > .cq-inner`: a `.cq-form-grid` of labeled `.cq-field`s and `btn btn-primary`, `ul.cq-rows > li.cq-row` with `.cq-row-actions`, `.cq-empty-state`; follow its checklist), `extends ../default/master/site`, `block title`, `block content`. They receive the `data` of their route as plain arrays (`each $book in $books`, `$book['title']`), `$authorized` and `$user`. Changes go through the capabilities: from the page's script with the JS client (`createBook({...})`, like the Tasks example of `quickstart --example`), or, for a classic form, `Route::form` (2.19.0+, routes above): the form has `method='POST'`, `action="{$home}books"`, `=csrf()` (and `=methodField('PUT')` / `'DELETE'`), each input `value=old('title')` with `p.cq-field-error= errors('title')` under it, and the page shows `flash('success')` / `flash('error')` in a `.cq-alert` (G129). A `file` input: the `file` rule in `$rules` (`required|file|extension,png;jpg|max_size,2mb` when it must be sent: `required_file` is only enforced since 2.19.1) and `enctype='multipart/form-data'` (G131).
 
 ## Finish
 1. `php -l` every new PHP file (the plugin hook also does it on save).
