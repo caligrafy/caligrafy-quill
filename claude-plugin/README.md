@@ -3,7 +3,9 @@
 ![Caligrafy: Describe it. Approve it. Ship it.](https://github.com/caligrafy/caligrafy-quill/blob/master/public/images/resources/describe-approve-ship-banner.png)
 
 This plugin gives Claude Code full knowledge of [Caligrafy Quill](https://github.com/caligrafy/caligrafy-quill), an
-open-source PHP framework that bridges the server and the client. The plugin is a way to build with the framework, and
+AI-native, open-source framework that turns your idea into a real app for the web, phones and tablets, with code that
+is easy to learn, change and write yourself. Under the hood it is a PHP framework that bridges the server and the
+client. The plugin is a way to build with the framework, and
 it follows the framework's three steps, **Describe it. Approve it. Ship it.** The user describes an idea and approves
 the plan, and Claude turns it into a complete app online (`/caligrafy-quill:idea`). Claude writes every feature once as
 a capability, which the framework serves to web pages, Vue apps, phone apps, Snap Cards and the assistant, REST and AI

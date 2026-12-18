@@ -5,7 +5,8 @@
 
 ## Describe it. Approve it. Ship it.
 
-**Caligrafy Quill is an open-source framework that bridges the server and the client. Every feature is written once
+**Caligrafy Quill is an AI-native, open-source framework that turns your idea into a real app for the web, phones and
+tablets. AI builds with it, and its code stays easy to learn, change and write yourself. Every feature is written once
 in PHP and served to pages, Vue apps, phone apps, REST and AI agents.**
 
 Caligrafy Quill is an MIT-licensed PHP MVC framework built around one idea. A feature is a **capability**, a small PHP

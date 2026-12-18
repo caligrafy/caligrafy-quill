@@ -6,9 +6,38 @@
 # Caligrafy Quill
 ![Caligrafy: Describe it. Approve it. Ship it.](https://github.com/caligrafy/caligrafy-quill/blob/master/public/images/resources/describe-approve-ship-banner.png)
 
-**Describe it. Approve it. Ship it.** Caligrafy Quill is an open-source framework for building complete applications
-for the web and for phones. It bridges the server and the client, so that you write each feature of your application
-once.
+**Describe it. Approve it. Ship it.** Caligrafy is an AI-native framework that turns your idea into a real app for the
+web, phones and tablets, with code that is easy to learn, change and write yourself.
+
+You describe the app you have in mind in your own words. AI, working with Caligrafy, turns your description into a
+plan. Once you approve the plan, it builds the complete app: a website, an app for iPhone and iPad, an app for Android,
+and everything behind them, such as accounts, data, payments and notifications. Then it puts your app online at its own
+address.
+
+The code AI writes is never a black box. It is plain, readable Caligrafy code, organized the same way in every
+project. You can open it, change a line, add a feature yourself, or write a whole app from scratch without AI. The
+[Caligrafy course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches you how, one lesson at a time.
+
+**Made for people with ideas.** If you are new to coding, start by describing and learn as you go: Caligrafy shows you
+what to check before you approve each step, and its code is simple enough that you will soon read it and change it
+yourself. If you are an entrepreneur, put your idea in front of real users quickly and keep growing the same app as
+your business grows. If you are a developer, write each feature once and use it everywhere, and let AI do the
+repetitive work or write it all by hand.
+
+**Why Caligrafy.**
+- **AI-native.** Caligrafy was designed for AI to build with. Every project carries its own instructions for AI, and
+  Caligrafy checks the work against its rules, so what AI builds works and stays safe.
+- **Easy to learn, yours to change.** Caligrafy code is short and readable. Edit what AI wrote, or write your own from
+  the first line. The framework, the docs and the course work the same way with or without AI.
+- **AI-powered.** Your apps can use AI too, with an assistant that answers your users, smart cards, and image and face
+  recognition.
+- **One app, every screen.** The same app runs on the web, on phones and on tablets, and other AI tools can use it as
+  well.
+- **Yours to keep.** Caligrafy is free and open source (MIT). Your code lives in your own GitHub account, and you can
+  host it on [Caligrafy Cloud](https://deploy.caligrafy.com) or anywhere you like.
+
+**How it works.** Caligrafy Quill bridges the server and the client, so that you write each feature of your
+application once.
 
 You write the server side in PHP. It holds your tables, your models and your **capabilities**, the small classes that
 are the features of your application. Caligrafy then carries each capability to the client side. A Pug page rendered

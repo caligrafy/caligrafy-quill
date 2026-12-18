@@ -1,6 +1,6 @@
 {
     "name": "caligrafy/caligrafy-quill",
-    "description": "Describe it. Approve it. Ship it. A PHP framework made for coding agents: write each feature once as a capability and serve it to web pages, a REST API, a JS client for Vue, AI agents over MCP and iOS and Android apps",
+    "description": "Describe it. Approve it. Ship it. An AI-native PHP framework that turns an idea into a real app for the web, phones and tablets, with code that is easy to learn, change and write by hand. Each feature is written once and served to pages, a REST API, Vue, iOS and Android apps and AI agents over MCP",
     "homepage": "https://caligrafy.com",
     "keywords": [
         "php",
