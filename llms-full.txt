@@ -12,55 +12,11 @@
 # Caligrafy Quill
 
 **Describe it. Approve it. Ship it.** Caligrafy is an AI-native framework that turns your idea into a real app for the
-web, phones and tablets, with code that is easy to learn, change and write yourself.
+web, phones and tablets. You describe the app, you approve the plan, and AI working with Caligrafy builds it and puts
+it online. The code stays plain and readable, so you can change it or write your own.
 
-You describe the app you have in mind in your own words. AI, working with Caligrafy, turns your description into a
-plan. Once you approve the plan, it builds the complete app: a website, an app for iPhone and iPad, an app for Android,
-and everything behind them, such as accounts, data, payments and notifications. Then it puts your app online at its own
-address.
-
-The code AI writes is never a black box. It is plain, readable Caligrafy code, organized the same way in every
-project. You can open it, change a line, add a feature yourself, or write a whole app from scratch without AI. The
-[Caligrafy course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches you how, one lesson at a time.
-
-**Made for people with ideas.** If you are new to coding, start by describing and learn as you go: Caligrafy shows you
-what to check before you approve each step, and its code is simple enough that you will soon read it and change it
-yourself. If you are an entrepreneur, put your idea in front of real users quickly and keep growing the same app as
-your business grows. If you are a developer, write each feature once and use it everywhere, and let AI do the
-repetitive work or write it all by hand.
-
-**Why Caligrafy.**
-- **AI-native.** Caligrafy was designed for AI to build with. Every project carries its own instructions for AI, and
-  Caligrafy checks the work against its rules, so what AI builds works and stays safe.
-- **Easy to learn, yours to change.** Caligrafy code is short and readable. Edit what AI wrote, or write your own from
-  the first line. The framework, the docs and the course work the same way with or without AI.
-- **AI-powered.** Your apps can use AI too, with an assistant that answers your users, smart cards, and image and face
-  recognition.
-- **One app, every screen.** The same app runs on the web, on phones and on tablets, and other AI tools can use it as
-  well.
-- **Yours to keep.** Caligrafy is free and open source (MIT). Your code lives in your own GitHub account, and you can
-  host it on [Caligrafy Cloud](https://deploy.caligrafy.com) or anywhere you like.
-
-**How it works.** Caligrafy Quill bridges the server and the client, so that you write each feature of your
-application once.
-
-You write the server side in PHP. It holds your tables, your models and your **capabilities**, the small classes that
-are the features of your application. Caligrafy then carries each capability to the client side. A Pug page rendered
-on the server receives its data from it. JavaScript and Vue code calls it through a client that Caligrafy generates,
-so a capability named `create_task` becomes the function `createTask()`, and an input it refuses comes back as a
-message under the right field. iOS and Android apps, a REST API and AI agents over MCP call the same capability, under
-the same rules and permissions, and every call goes to the same audit log.
-
-You can build with the framework by hand, or describe your idea to [Claude Code](https://claude.com/claude-code) and
-let Claude build it with Caligrafy. [Caligrafy Cloud](https://deploy.caligrafy.com) can host what you build at
-`https://<name>.caligrafy.com`, and caligrafy.com runs the marketplace. These are ways to build with Caligrafy and to
-host it. They are not the framework itself, and the code always stays in your own GitHub repository.
-
-**Why developers choose it.** A feature is written once, as a capability, and served to pages, Vue apps, REST, AI
-agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 471 lines in Caligrafy,
-708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.6 MB.
-[Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
-measurements, and it also says what Caligrafy is not yet.
+Pick Caligrafy to go from an idea to a working app in one conversation, whether you are new to coding, an entrepreneur
+or a developer. One app runs everywhere, and it is free, open source and yours to keep.
 ## Get started quickly
 
 With Claude Code, three steps take your idea to a complete app online:
@@ -87,6 +43,60 @@ Claude opens for you. Claude never asks for a password or a key, and it asks bef
 already shipped, in three ways. You can buy the prompt that recreates one with Caligrafy, its code, or the app managed
 for you. Once your own app is online, `/caligrafy-quill:marketplace` offers it there, and you earn 25% of every sale.
 If you have no time to build it, [submit your idea](https://caligrafy.com/ideas/new) and Caligrafy builds it for you.
+
+**Rather build by hand?** [Quickstart by hand in 5 minutes](#quickstart-by-hand-in-5-minutes) sets up a project and
+its example app with one command, no AI needed.
+## What Caligrafy is
+
+You describe the app you have in mind in your own words. AI, working with Caligrafy, turns your description into a
+plan. Once you approve the plan, it builds the complete app: a website, an app for iPhone and iPad, an app for Android,
+and everything behind them, such as accounts, data, payments and notifications. Then it puts your app online at its own
+address.
+
+The code AI writes is never a black box. It is plain, readable Caligrafy code, organized the same way in every
+project. You can open it, change a line, add a feature yourself, or write a whole app from scratch without AI. The
+[Caligrafy course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches you how, one lesson at a time.
+
+**Made for people with ideas.** If you are new to coding, start by describing and learn as you go: Caligrafy shows you
+what to check before you approve each step, and its code is simple enough that you will soon read it and change it
+yourself. If you are an entrepreneur, put your idea in front of real users quickly and keep growing the same app as
+your business grows. If you are a developer, write each feature once and use it everywhere, and let AI do the
+repetitive work or write it all by hand.
+## Why Caligrafy
+
+- **AI-native.** Caligrafy was designed for AI to build with. Every project carries its own instructions for AI, and
+  Caligrafy checks the work against its rules, so what AI builds works and stays safe.
+- **Easy to learn, yours to change.** Caligrafy code is short and readable. Edit what AI wrote, or write your own from
+  the first line. The framework, the docs and the course work the same way with or without AI.
+- **AI-powered.** Your app can be smart too. It can answer your customers' questions in plain words,
+  understand the photos they take, and suggest what they should do next. You don't need to be an AI expert to add any
+  of it.
+- **One app, every screen.** The same app runs on the web, on phones and on tablets, and other AI tools can use it as
+  well.
+- **Yours to keep.** Caligrafy is free and open source (MIT). Your code lives in your own GitHub account, and you can
+  host it on [Caligrafy Cloud](https://deploy.caligrafy.com) or anywhere you like.
+
+**Why developers choose it.** A feature is written once, as a capability, and served to pages, Vue apps, REST, AI
+agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 471 lines in Caligrafy,
+708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.6 MB.
+[Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
+measurements, and it also says what Caligrafy is not yet.
+## How it works
+
+Caligrafy Quill bridges the server and the client, so that you write each feature of your
+application once.
+
+You write the server side in PHP. It holds your tables, your models and your **capabilities**, the small classes that
+are the features of your application. Caligrafy then carries each capability to the client side. A Pug page rendered
+on the server receives its data from it. JavaScript and Vue code calls it through a client that Caligrafy generates,
+so a capability named `create_task` becomes the function `createTask()`, and an input it refuses comes back as a
+message under the right field. iOS and Android apps, a REST API and AI agents over MCP call the same capability, under
+the same rules and permissions, and every call goes to the same audit log.
+
+You can build with the framework by hand, or describe your idea to [Claude Code](https://claude.com/claude-code) and
+let Claude build it with Caligrafy. [Caligrafy Cloud](https://deploy.caligrafy.com) can host what you build at
+`https://<name>.caligrafy.com`, and caligrafy.com runs the marketplace. These are ways to build with Caligrafy and to
+host it. They are not the framework itself, and the code always stays in your own GitHub repository.
 ## A complete app, built once and used everywhere
 
 What makes the app complete is how Caligrafy builds it. A feature (add a task, list the books, place an order) is

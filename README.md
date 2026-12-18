@@ -2,7 +2,57 @@
 ![Caligrafy: Describe it. Approve it. Ship it.](https://github.com/caligrafy/caligrafy-quill/blob/master/public/images/resources/describe-approve-ship-banner.png)
 
 **Describe it. Approve it. Ship it.** Caligrafy is an AI-native framework that turns your idea into a real app for the
-web, phones and tablets, with code that is easy to learn, change and write yourself.
+web, phones and tablets. You describe the app, you approve the plan, and AI working with Caligrafy builds it and puts
+it online. The code stays plain and readable, so you can change it or write your own.
+
+Pick Caligrafy to go from an idea to a working app in one conversation, whether you are new to coding, an entrepreneur
+or a developer. One app runs everywhere, and it is free, open source and yours to keep.
+
+## Get started
+
+### With Claude
+
+The fastest way is with [Claude Code](https://claude.com/claude-code). Clone the repository, start Claude Code in it
+and describe your idea with `/caligrafy-quill:idea`:
+
+```bash
+git clone https://github.com/caligrafy/caligrafy-quill.git myapp
+cd myapp
+claude
+```
+```
+/caligrafy-quill:idea A reading list: I add books I want to read, mark them as read, and rate them from 1 to 5.
+```
+
+Claude then works in three steps, and you take part in each one:
+
+| | You | Claude and Caligrafy |
+| --- | --- | --- |
+| **1. Describe it** | your idea, in a sentence | a plan with the tables, every feature, who may do what and the pages |
+| **2. Approve it** | read the plan, change it and say OK | every feature built once and checked |
+| **3. Ship it** | approve the sign-ins in your browser | your GitHub repository, and the app online at `https://<name>.caligrafy.com` |
+
+Claude never asks for a password or a key, and it asks before spending credits.
+[Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) has the details.
+
+**Start from a proven prompt.** The [marketplace](https://caligrafy.com/marketplace) has prompts you can start from.
+Once your own app is online, you can sell it there with `/caligrafy-quill:marketplace` and earn 25% of every sale.
+
+### By hand
+
+You can also build without Claude. You need Git and Docker Desktop, and Docker Desktop must be running:
+```bash
+git clone https://github.com/caligrafy/caligrafy-quill.git myapp
+cd myapp
+.bin/caligrafer quickstart --docker --example
+```
+Open http://localhost:8080/tasks to see the example app. The
+[Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) then takes you through the same app over
+REST and from an AI agent, and it puts the app online with `php caligrafer.php cloud deploy`.
+
+<br/>
+
+## What Caligrafy is
 
 You describe the app you have in mind in your own words. AI, working with Caligrafy, turns your description into a
 plan. Once you approve the plan, it builds the complete app: a website, an app for iPhone and iPad, an app for Android,
@@ -19,7 +69,10 @@ yourself. If you are an entrepreneur, put your idea in front of real users quick
 your business grows. If you are a developer, write each feature once and use it everywhere, and let AI do the
 repetitive work or write it all by hand.
 
-**Why Caligrafy.**
+<br/>
+
+## Why Caligrafy
+
 - **AI-native.** Caligrafy was designed for AI to build with. Every project carries its own instructions for AI, and
   Caligrafy checks the work against its rules, so what AI builds works and stays safe.
 - **Easy to learn, yours to change.** Caligrafy code is short and readable. Edit what AI wrote, or write your own from
@@ -78,51 +131,7 @@ measurements, and it also says what Caligrafy does not do yet.
 puts an application online at `https://<name>.caligrafy.com` with one command. Caligrafy Cloud is a hosting service
 for applications built with the framework. It is not the framework itself, and you never need it to use Caligrafy.
 
-<br/>
-
-## With Claude
-
-Claude Code is one way to build with the framework. Clone the repository, start Claude Code in it and describe your
-idea with `/caligrafy-quill:idea`:
-
-```bash
-git clone https://github.com/caligrafy/caligrafy-quill.git myapp
-cd myapp
-claude
-```
-```
-/caligrafy-quill:idea A reading list: I add books I want to read, mark them as read, and rate them from 1 to 5.
-```
-
-Claude then works in three steps, and you take part in each one:
-
-| | You | Claude and Caligrafy |
-| --- | --- | --- |
-| **1. Describe it** | your idea, in a sentence | a plan with the tables, every feature, who may do what and the pages |
-| **2. Approve it** | read the plan, change it and say OK | every feature built once and checked |
-| **3. Ship it** | approve the sign-ins in your browser | your GitHub repository, and the app online at `https://<name>.caligrafy.com` |
-
-Claude never asks for a password or a key, and it asks before spending credits.
-[Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) has the details.
-
-**Start from a proven prompt.** The [marketplace](https://caligrafy.com/marketplace) has prompts you can start from.
-Once your own app is online, you can sell it there with `/caligrafy-quill:marketplace` and earn 25% of every sale.
-
-<br/>
-
-## By hand
-
-You can also build without Claude. You need Git and Docker Desktop, and Docker Desktop must be running:
-```bash
-git clone https://github.com/caligrafy/caligrafy-quill.git myapp
-cd myapp
-.bin/caligrafer quickstart --docker --example
-```
-Open http://localhost:8080/tasks to see the example app. The
-[Quickstart](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart) then takes you through the same app over
-REST and from an AI agent, and it puts the app online with `php caligrafer.php cloud deploy`.
-
-By hand, a feature is made of four small pieces:
+In code, a feature is made of four small pieces:
 
 | Piece | File | Example |
 | --- | --- | --- |
