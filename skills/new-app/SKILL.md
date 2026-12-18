@@ -3,6 +3,8 @@ name: new-app
 description: Scaffold a Caligrafy Quill client app in public/<name> with caligrafer (app = Vue 3 as a library, create = Vite Vue SPA, bot = Watson bot, facedetect = FaceDetect on @vladmandic/face-api 1.7.15, ml = ml5/p5 ML Core) and wire its page route and data routes in web.php.
 when_to_use: The user wants a new front-end/Vue app, SPA, chatbot, face detection or recognition app, or machine-learning app inside a Caligrafy Quill project, e.g. "/caligrafy-quill:new-app facedetect faceauth".
 argument-hint: "<app|create|bot|facedetect|ml> <name>"
+metadata:
+  internal: true
 ---
 
 # Scaffold a Caligrafy client app

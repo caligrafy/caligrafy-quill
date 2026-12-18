@@ -1,8 +1,10 @@
 ---
 name: deploy
 description: Put a Caligrafy Quill project online - check it is ready for production (Dockerfile, composer.lock, create_db.sql scripts safe to run again, no secrets in git, pushed to GitHub), then deploy it to Caligrafy Cloud (https://<name>.caligrafy.com) with php caligrafer.php cloud, or prepare it for the user's own server (Coolify, Docker).
-when_to_use: The user asks to deploy, publish, host, ship or put online a Caligrafy Quill project, to use Caligrafy Cloud or deploy.caligrafy.com, to run php caligrafer.php cloud or deploy, or a production build, start or database fails ("caligrafer deploy: the database is not prepared", a paused page, a private repository Caligrafy Cloud cannot read).
+when_to_use: "The user asks to deploy, publish, host, ship or put online a Caligrafy Quill project, to use Caligrafy Cloud or deploy.caligrafy.com, to run php caligrafer.php cloud or deploy, or a production build, start or database fails (\"caligrafer deploy: the database is not prepared\", a paused page, a private repository Caligrafy Cloud cannot read)."
 argument-hint: "[app-name] [--own-server]"
+metadata:
+  internal: true
 ---
 
 # Put a Caligrafy project online

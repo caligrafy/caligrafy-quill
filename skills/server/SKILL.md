@@ -3,6 +3,8 @@ name: server
 description: Start, stop or check the Caligrafy Quill Docker development server (dev-box on 8080, phpMyAdmin on 8077, MySQL on 3306) via .bin/caligrafer / docker compose, checking for port clashes and .env Docker settings first.
 when_to_use: The user asks to start, stop, restart, run or check the Caligrafy server, Docker containers, phpMyAdmin or the local MySQL of a Quill project, or the app is unreachable on localhost:8080, a port is already in use, or PHP cURL in Docker fails with "self-signed certificate in certificate chain" (corporate TLS proxy).
 argument-hint: "<start|stop|status>"
+metadata:
+  internal: true
 ---
 
 # Caligrafy dev server

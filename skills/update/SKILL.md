@@ -3,6 +3,8 @@ name: update
 description: Update a Caligrafy Quill project to the latest release (or a given one) and apply every change - php caligrafer.php update replaces the framework, the release files the project never changed, merges composer.json, .gitignore and the new .env settings, runs upgrade --apply; then Claude merges each .caligrafy-new file into the project's own version and checks the project.
 when_to_use: The user asks to update, upgrade or bring a Caligrafy project to the latest version or to a given version ("upgrade to 2.9.0", "update caligrafy", "get the latest framework"), or php caligrafer.php version is behind the latest release.
 argument-hint: "[version]"
+metadata:
+  internal: true
 ---
 
 # Update a Caligrafy project
