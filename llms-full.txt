@@ -41740,9 +41740,9 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     git push origin master v2.19.0
     git -C ../caligrafy-quill.wiki push
     ```
-    Then refresh the branch `claude-plugin`, which holds the plugin alone at its root. The Claude plugin directory reads the plugin from it, because it refuses a repository whose `.gitattributes` has `export-ignore` rules, and those rules keep the framework's own files out of every project's download. Its webhook picks up the new version by itself:
+    Then rebuild the directory edition of the plugin on the branch `claude-plugin`, at every release. Anthropic's Claude plugin directory reads that branch. It accepts hooks, scripts and more than 500 KiB of text only from Verified organizations, so the edition keeps the skills and the reviewer agent and points their links to the reference pages on GitHub. Every project still ships and loads the full plugin, and the skills read its pages there. The directory's webhook picks the new version up by itself:
     ```bash
-    git subtree split --prefix=claude-plugin -b claude-plugin
+    python3 qa/build-directory-plugin.py --branch
     git push origin claude-plugin
     ```
 9. **GitHub release.** Create it from the tag with its `CHANGELOG.md` section as its notes. It is public, so the maintainer decides. Until it exists, `php caligrafer.php update` without a version does not offer the release:

@@ -481,6 +481,15 @@ if grep -q "G1-G$LAST" llms.txt && grep -q "G1-G$LAST" AGENTS.md && php -r "$C7"
 else
     ko "the index for coding agents is stale" "gotchas end at G$LAST: llms.txt and AGENTS.md must say G1-G$LAST; context7.json must be JSON, each rule at most 255 characters, the description 500"
 fi
+# the directory edition of the plugin (branch claude-plugin, Anthropic's directory): skills and the reviewer only,
+# Markdown and JSON, no hook, no credential read from the computer, under the 500 KiB of a plugin that is not Verified
+ED=$(mktemp -d)
+if EDOUT=$(python3 qa/build-directory-plugin.py "$ED/plugin" 2>&1); then
+    ok "the directory edition of the plugin builds within the directory's rules ($(echo "$EDOUT" | tail -1 | grep -oE '[0-9]+ bytes'))"
+else
+    ko "the directory edition of the plugin breaks the directory's rules" "$EDOUT"
+fi
+rm -rf "$ED"
 if [ -n "${QA_WIKI:-}" ]; then
     OUT=$(php qa/build-llms-full.php "$QA_WIKI" --check 2>&1) && ok "$OUT" || ko "llms-full.txt or llms-medium.txt is stale" "$OUT"
 fi
