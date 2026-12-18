@@ -29,8 +29,9 @@ repetitive work or write it all by hand.
   Caligrafy checks the work against its rules, so what AI builds works and stays safe.
 - **Easy to learn, yours to change.** Caligrafy code is short and readable. Edit what AI wrote, or write your own from
   the first line. The framework, the docs and the course work the same way with or without AI.
-- **AI-powered.** Your apps can use AI too, with an assistant that answers your users, smart cards, and image and face
-  recognition.
+- **AI-powered.** Your app can be smart too. It can answer your customers' questions in plain words,
+  understand the photos they take, and suggest what they should do next. You don't need to be an AI expert to add any
+  of it.
 - **One app, every screen.** The same app runs on the web, on phones and on tablets, and other AI tools can use it as
   well.
 - **Yours to keep.** Caligrafy is free and open source (MIT). Your code lives in your own GitHub account, and you can
