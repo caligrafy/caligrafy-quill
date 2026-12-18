@@ -454,9 +454,11 @@ $loansPage = page('/loans', $librarian);
 check('lib.loans', 'GET /loans lists every loan out with the title, the email and the due date', function () use ($loansPage) {
     if ($loansPage['status'] !== 200) return "status {$loansPage['status']}";
     $text = text($loansPage['body']);
+    // a day either way: the app's clock (MySQL, the system's zone) and this test's PHP (UTC by default) can be on two dates
     $due = date('Y-m-d', strtotime('-26 days'));
     foreach (array('Jazz', 'Beloved', 'Emma', 'second@example.test', 'reader@example.test') as $s) if (strpos($text, $s) === false) return "'$s' is not on the page";
-    return strpos($text, $due) !== false || strpos($text, date('Y-m-d', strtotime('-25 days'))) !== false ? true : "Jazz's due date $due is not on the page";
+    foreach (array('-25 days', '-26 days', '-27 days') as $days) if (strpos($text, date('Y-m-d', strtotime($days))) !== false) return true;
+    return "Jazz's due date $due is not on the page";
 });
 check('lib.csv', 'GET /loans.csv is CSV with the header book,member,borrowed_at,due_at and a line per loan', function () use ($librarian) {
     $r = page('/loans.csv', $librarian);

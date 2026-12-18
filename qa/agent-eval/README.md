@@ -72,3 +72,16 @@ The agent also writes `EVAL.md` with four commands: `Setup:` builds the database
 
 The reference answer, `reference/library-quill`, passes 36 of 36 with no finding from `check` (framework commit dc414bd). Writing it found three things the framework could not say. A token could be made for a person only by their id, so `token create --user` now also takes the username (2.37.1). A REST answer always wraps the result in `{"data": ...}`, so an API cannot answer `{"data": [...], "meta": {...}}` for a page of results. Every POST that writes answers 201, even one that creates nothing, such as giving a loan back. The spec accepts any of those shapes and statuses, and the last two are left for a later release.
 
+
+## Round 2, 2026-12-17
+
+Five runs of each Claude Code cell on the Lending library spec with Sonnet 5.5 (Claude Code 2.1.352, framework commit 01276ed, the cells taking turns, at most $8 a run), $21.74 in all:
+
+| cell | runs | acceptance | all passed | check errors | check warnings | php -l | minutes | cost $ | turns |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| library: claude-plugin (sonnet) | 5 | 36/36 (36–36) | 5/5 | 0 (0–0) | 0 (0–2) | 0 (0–0) | 6.8 (5.85–7.15) | 1.98 (1.93–2.28) | 91 (88–102) |
+| library: claude-noplugin (sonnet) | 5 | 36/36 (36–36) | 5/5 | 0 (0–0) | 0 (0–2) | 0 (0–0) | 8.2 (6.32–8.88) | 2.33 (2.02–2.59) | 93 (86–111) |
+
+The first scoring gave 35 of 36 to eight runs, all on `lib.loans`, and the fault was the test's. It computed Jazz's due date in PHP's default zone, UTC, while the applications and MySQL use the machine's zone, so after 4 pm in California the test looked for the next day. The two runs scored before 4 pm passed. The test now accepts a day either way, as the borrowing test already did. Each run was scored again on its project rebuilt from commit 01276ed and its `changes.patch`, and all ten pass 36 of 36. The first runs of each cell score the same before and after, which shows the rebuilt projects are the ones the agents left. Every `result.json` keeps the first score in `acceptance_original`, and `acceptance-original.json` sits next to the new one.
+
+Every run of both cells built the whole library correctly, so the harder spec reaches the same ceiling as the Bookshelf: Sonnet 5.5 builds these applications with Caligrafy with or without the plugin. The plugin still makes the work cheaper. With it, the median run cost 15% less and took 17% less time, for about the same number of turns. One run of each cell had two `query-in-loop` warnings from `check` and no errors. Between 5 and 12 shell commands per run were refused by the eval's allowed list, mostly a `cd` before a command, and each agent found another way. Telling the cells apart on correctness now needs the cells of other agents (Codex, Gemini) or a weaker model, more than a harder spec.
