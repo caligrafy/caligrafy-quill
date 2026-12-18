@@ -122,7 +122,7 @@ tests and a production Docker image. The `caligrafer` command creates and checks
 [Caligrafy course](https://github.com/caligrafy/caligrafy-quill-course) teaches the framework step by step.
 
 **Why developers choose it.** You write less code, and the code you write is safe by default. The same application
-takes 471 lines in Caligrafy, 708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code at
+takes 454 lines in Caligrafy, 708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code at
 all, and a new project installs only 16.9 MB.
 [Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
 measurements, and it also says what Caligrafy does not do yet.

@@ -52,7 +52,7 @@ webhook) in each framework, the way its official docs and generators teach it.
 
 | | Lines | Files | Concepts to learn |
 |---|---|---|---|
-| **Caligrafy** | **471** | **24** | **25** |
+| **Caligrafy** | **454** | **23** | **25** |
 | Laravel | 708 | 40 | 42 |
 | Tempest | 902 | 42 | 40 |
 | Symfony | 1,076 | 39 | 42 |

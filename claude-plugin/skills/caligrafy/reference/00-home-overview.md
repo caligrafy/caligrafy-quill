@@ -75,7 +75,7 @@ repetitive work or write it all by hand.
   host it on [Caligrafy Cloud](https://deploy.caligrafy.com) or anywhere you like.
 
 **Why developers choose it.** A feature is written once, as a capability, and served to pages, Vue apps, REST, AI
-agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 471 lines in Caligrafy,
+agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 454 lines in Caligrafy,
 708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.9 MB.
 [Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
 measurements, and it also says what Caligrafy is not yet.
