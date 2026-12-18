@@ -28,6 +28,33 @@ NOTE = ('> Directory edition of the Caligrafy Quill plugin. Every Caligrafy proj
         '`claude-plugin/`: when one is open, read the files named below there; otherwise, at their GitHub addresses.\n\n')
 
 
+COMPOSER = 'https://getcomposer.org/doc/03-cli.md'
+REWORD = (
+    # the updater of a project older than 2.9.0, fetched then run: the steps stay in the project's full plugin
+    (r'(?s)\+ \*\*Before 2\.9\.0\*\* the project has no `update` command\. Get it once \(G94\):\n  ```bash\n.*?```\n'
+     r'  and in the steps below replace `php caligrafer\.php update \[--check\]` with\n  `php -r [^\n]*`\.\n',
+     '+ **Before 2.9.0** the project has no `update` command: it needs `framework/core/Updater.php` of the latest release '
+     '(G94). The full plugin in the project, `claude-plugin/skills/update/SKILL.md`, has the steps.\n'),
+    (r'take it from the release:\n  `curl -fsSL (\S+) -o (\S+)`\.',
+     r'take it from the release: the file `\2` at \1.'),
+    (r'`\.bin/caligrafer quickstart` \(without `--example`\)',
+     'Caligrafy\'s quickstart without `--example` (https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart)'),
+    (r'`composer create-project caligrafy/caligrafy-quill <folder>`',
+     'Composer\'s `create-project` of `caligrafy/caligrafy-quill` into a new folder (' + COMPOSER + '#create-project)'),
+    (r'`composer install`', 'Composer\'s install of its packages (' + COMPOSER + '#install-i)'),
+    (r'`composer update \.\.\. --with-dependencies` it gives', 'Composer update it gives, with its dependencies'),
+    (r'runs `composer update phpmailer/phpmailer` itself', 'updates `phpmailer/phpmailer` with Composer itself'),
+    (r'`composer update` runs for', 'Composer\'s update runs for'),
+    (r'\(`git pull` \+ `composer update` \+\n   `php caligrafer\.php upgrade`\)',
+     '(the update skill, `/caligrafy-quill:update`)'),
+    (r'then `cd public/<name> && npm install`\)', 'then its npm packages in `public/<name>`)'),
+    (r'It runs `npm install`, `npx cap add ios`, `npx cap add android`, ',
+     'It installs its npm packages, adds the iOS and Android platforms of Capacitor, runs '),
+    (r'the script installs it if needed \(Homebrew\), starts',
+     'the script asks for the GitHub CLI (https://cli.github.com) when it is missing, starts'),
+)
+
+
 def edition_text(rel, text):
     """A skill, the agent or the README, with every link to a file left out of the edition pointed at GitHub"""
     folder = posixpath.dirname(rel)
@@ -47,6 +74,10 @@ def edition_text(rel, text):
     text = text.replace("<this skill's folder>/scripts/journey.sh", 'claude-plugin/skills/marketplace/scripts/journey.sh')
     text = text.replace(' (the plugin in the project; for a plugin installed from the\n  marketplace, the `scripts/github.sh` next to this file)',
                         ' (the copy of the plugin in every Caligrafy project)')
+    # the directory refuses text that downloads code and runs it, and asks for the tool's own instructions instead of
+    # an install command: the edition says what to install or fetch, and the project's full plugin keeps the commands
+    for pattern, words in REWORD:
+        text = re.sub(pattern, words, text)
     # examples carry a placeholder, never a variable of the user's computer
     text = re.sub(r'\$\{?TOKEN\}?', 'YOUR_TOKEN', text)
     if rel.endswith('SKILL.md') or rel.startswith('agents/'):
