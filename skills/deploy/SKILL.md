@@ -62,7 +62,7 @@ php caligrafer.php check                         # 2.37.0+: the framework's rule
 ## 2a. Caligrafy Cloud (default)
 
 **To ship without hand-offs** (the repository, the sign-in, the deploy key, the deploy, all done for the user), follow
-the [ship skill](../ship/SKILL.md). The steps below are the same commands, one by one.
+the ship skill (`claude-plugin/skills/ship/SKILL.md`). The steps below are the same commands, one by one.
 
 The user needs an account at https://deploy.caligrafy.com (sign-up and the confirmation email are theirs: never create
 an account or type a password).
