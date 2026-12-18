@@ -1,4 +1,4 @@
-# Directory listings: prepared, not submitted
+# Directory listings
 
 Every listing below is public and tied to an account, so the maintainer signs in and submits it. Nothing here has been sent. Check each form before using it, because these directories change how they take submissions.
 
@@ -16,13 +16,19 @@ What it asks for: the GitHub repository, the plugin's folder and a description.
 
 ## 2. Context7
 
+Done 2026-12-17: claimed by the maintainer. `context7.json` indexes only the framework's reference (about 0.84 million tokens, under Context7's 1 million limit for refreshes), and a manual refresh was requested.
+
 The repository's `context7.json` already holds the URL and the public key. The maintainer signs in at context7.com, opens caligrafy/caligrafy-quill, claims it and starts a refresh after the next push. The button names are from memory.
 
 ## 3. skills.sh
 
+Done 2026-12-17: `npx skills add caligrafy/caligrafy-quill` offers the 14 skills of `.agents/skills` (the plugin's copies and the contributor skill carry `metadata.internal`), and the README names the command.
+
 It lists skills that people install with `npx skills add <owner>/<repo>`, so there is no form. The repository already has `.agents/skills/caligrafy-quill*/SKILL.md`. A line in the README, `npx skills add caligrafy/caligrafy-quill`, would make the first installs. Check that the command finds the skills before adding the line.
 
 ## 4. llms.txt directories
+
+caligrafy.com serves its own https://caligrafy.com/llms.txt, which links the framework's index and the one-file docs; the sitemap names it.
 
 `llms.txt`, `llms-medium.txt` and `llms-full.txt` are at the root of the repository, but directories list a site's own `/llms.txt`. Serving them from caligrafy.com (the sitemap branch `claude/sitemap` of the site is ready) comes first; a directory such as llmstxt.site can then be given https://caligrafy.com/llms.txt.
 
