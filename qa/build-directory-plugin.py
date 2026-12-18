@@ -121,6 +121,8 @@ def check(out):
     for folder, dirs, files in os.walk(out):
         dirs[:] = [d for d in dirs if d != '.git']
         for name in files:
+            if name == '.git' and folder == out:
+                continue        # a worktree's link to its repository
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, out)
             data = open(path, 'rb').read()
