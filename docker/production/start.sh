@@ -69,9 +69,10 @@ php caligrafer.php deploy --wait "${CALIGRAFY_DEPLOY_WAIT:-60}" || echo 'caligra
 # views compiled and the class map built as the web server's user (their folders belong to it): the first page of a
 # new container compiles nothing
 su -s /bin/sh www-data -c 'php caligrafer.php optimize' || echo 'caligrafer optimize: views will be compiled on first use (see above)'
-# ASYNC=on (2.26.0, experimental, needs php caligrafer.php add async): the async server listens on port 80, answers
-# the capabilities channel itself from processes that keep the app in memory, and passes every other request to Apache
-# on 127.0.0.1:8080
+# ASYNC=on (2.26.0, experimental, needs php caligrafer.php add async): the async server listens on port 80, hands out the
+# answers declared public for some seconds ('cache' on a page or a capability) from memory, without running the app's code
+# (2.38.0), and passes every other request to Apache on 127.0.0.1:8080. ASYNC_CAPABILITIES=on: it also runs the
+# capabilities channel in processes that keep the app in memory.
 async=$(setting ASYNC | tr '[:upper:]' '[:lower:]')
 if [ "$async" = "on" ] || [ "$async" = "true" ]; then
   if [ ! -d vendor/workerman/workerman ]; then
@@ -79,6 +80,8 @@ if [ "$async" = "on" ] || [ "$async" = "true" ]; then
   else
     sed -ri 's/^Listen 80$/Listen 127.0.0.1:8080/' /etc/apache2/ports.conf
     sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf
+    # the addresses Apache writes keep the visitors' port, not 8080 (2.38.0)
+    printf 'SetEnv CALIGRAFY_BEHIND_ASYNC 1\n' > /etc/apache2/conf-enabled/zz-caligrafy-async.conf
     apache2ctl start
     w=$(setting ASYNC_WORKERS); case "$w" in ''|*[!0-9]*) w=$(cpus) ;; esac
     echo "caligrafy: async server on port 80 ($w processes), everything else to Apache on 127.0.0.1:8080"

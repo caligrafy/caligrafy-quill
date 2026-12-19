@@ -76,7 +76,7 @@ repetitive work or write it all by hand.
 
 **Why developers choose it.** A feature is written once, as a capability, and served to pages, Vue apps, REST, AI
 agents over MCP and Snap Cards, with the same rules and audit log everywhere. The same app takes 454 lines in Caligrafy,
-708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 16.9 MB.
+708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code, and a new project installs 17 MB.
 [Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
 measurements, and it also says what Caligrafy is not yet.
 
@@ -222,8 +222,9 @@ feature step by step, with the table, the model, the page, a form and sign-in.
 + **What large apps need.** You get [queries](https://github.com/caligrafy/caligrafy-quill/wiki/Queries) with filters,
   paging, related rows in one query and transactions, [migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations), [background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs), [a cache](https://github.com/caligrafy/caligrafy-quill/wiki/Caching),
   [tests for your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App), [dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection), scheduled jobs and notifications.
-+ **Fast.** On the same benchmark machine, Caligrafy 2.37 serves an HTML page at 7,558 requests per second, against
-  4,458 for Nuxt, 1,929 for Symfony, 864 for Next.js and 268 for Laravel
++ **Fast.** On the same benchmark machine, Caligrafy 2.38 serves an HTML page at 6,419 requests per second, against
+  4,144 for Nuxt, 1,864 for Symfony, 851 for Next.js and 279 for Laravel. An experimental option keeps your
+  [public pages in memory](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast) and answers about 151,000 a second
   ([why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) has every measure).
 + **Batteries included.** Caligrafy comes with card, ACH and crypto payments, OpenAI and open-model AI (Llama on Groq,
   OpenRouter, Ollama...), chatbots, face detection and machine learning in the browser, search and social metadata.
@@ -258,7 +259,7 @@ feature step by step, with the table, the model, the page, a form and sign-in.
 | Change your tables, test your app | [Migrations](https://github.com/caligrafy/caligrafy-quill/wiki/Migrations), [Testing your app](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) |
 | Work in the background, keep slow results | [Background jobs](https://github.com/caligrafy/caligrafy-quill/wiki/Background-Jobs), [The cache](https://github.com/caligrafy/caligrafy-quill/wiki/Caching), [Dependency injection](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection) |
 | Let people sign in | [Sign-in, users and tokens](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication) (`Route::auth`), [with an email](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication#emailsignin) |
-| See what changed | [Release notes 2.37.4](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.4), [2.37.3](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.3), [2.37.2](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.2), [2.37.1](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.1), [2.37.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.0), [2.36.2](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.2), [2.36.1](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.1), [2.36.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.0), [2.35.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.35.0) and the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md) |
+| See what changed | [Release notes 2.38.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.38.0), [2.37.4](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.4), [2.37.3](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.3), [2.37.2](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.2), [2.37.1](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.1), [2.37.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.37.0), [2.36.2](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.2), [2.36.1](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.1), [2.36.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.36.0), [2.35.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.35.0) and the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md) |
 | Take payments, add AI, face login... | the **Built-in features** of the sidebar |
 | Put it online | [Putting it online](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online), on Caligrafy Cloud or your own server |
 | Sell your app | [Selling your app on the marketplace](https://github.com/caligrafy/caligrafy-quill/wiki/Putting-it-Online#marketplace), a prompt that recreates it, 25% of every sale |

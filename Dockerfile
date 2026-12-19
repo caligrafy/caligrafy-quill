@@ -1,10 +1,10 @@
-# Production image of a Caligrafy Quill project: Apache + PHP 8.5, the libraries of composer.lock, no development
+# Production image of a Caligrafy Quill project: Apache + PHP 8.6, the libraries of composer.lock, no development
 # packages. Caligrafy Cloud and Coolify build from this file (any host that runs a Dockerfile with a mounted .env).
 # Settings are not in the image (Dockerfile.dockerignore leaves .env out): give the container its .env as a mounted
 # file at /var/www/html/.env. At start, docker/production/start.sh sizes Apache, prepares the database (deploy),
 # compiles the views (optimize), then serves the app.
 # (docker/Dockerfile is the development image of docker-compose.yaml.)
-FROM php:8.5-apache
+FROM php:8.6-apache
 
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
@@ -12,7 +12,8 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     && rm -rf /var/lib/apt/lists/* \
     && a2enmod rewrite headers cache cache_socache socache_shmcb \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j2 bcmath exif gd intl mysqli pdo_mysql zip pcntl \
+    && docker-php-ext-configure mbstring --disable-mbregex \
+    && docker-php-ext-install -j2 bcmath exif gd intl mbstring mysqli pdo_mysql zip pcntl \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 # production settings (2.26.0): OPcache keeps the compiled code and stops checking files for changes
 COPY docker/production/php.ini /usr/local/etc/php/conf.d/zz-caligrafy.ini

@@ -12,6 +12,17 @@
  */
 
 
+// The address asked for is the one the rewrite rule gives first (?uri=<path>&<the visitor's query>). A uri of the
+// visitor's own (/books?uri=admin, or a form field) does not change the page (2.38.0). The root is not rewritten, so
+// /?uri=books is still another way to write /books.
+if (PHP_SAPI !== 'cli') {
+    $_REQUEST['uri'] = preg_match('/(?:^|&)uri=([^&]*)/', $_SERVER['QUERY_STRING'] ?? '', $asked) ? urldecode($asked[1]) : '';
+    if (isset($_GET['uri'])) {
+        $_GET['uri'] = $_REQUEST['uri'];
+    }
+    unset($asked);
+}
+
 date_default_timezone_set(getenv('SERVER_TIMEZONE') != null? getenv('SERVER_TIMEZONE'): 'America/New_York');
 setlocale(LC_MONETARY, getenv('APP_LOCALE'));
 // Sessions (2.19.0): a request that brings a session cookie starts its session, as always. A read (GET, HEAD) without one
@@ -75,6 +86,11 @@ define("FONTS_PATH", PUBLIC_PATH . "fonts" . DS);
 //URL of the application
 $serverName = getenv('APP_ENV') == 'sandbox'? getenv('SANDBOX_SERVER') : (isset($_SERVER['SERVER_NAME'])? $_SERVER['SERVER_NAME'] : '');
 $port =  getenv('APP_ENV') == 'sandbox'? getenv('SANDBOX_PORT') : (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] != '80' ? ':'.$_SERVER['SERVER_PORT'] : '');
+// behind the async server the web server listens on a port of its own: the port visitors use is in their Host (2.38.0)
+if (!empty($_SERVER['CALIGRAFY_BEHIND_ASYNC']) && getenv('APP_ENV') != 'sandbox') {
+    $port = preg_match('/:(\d{1,5})$/D', (string) ($_SERVER['HTTP_HOST'] ?? ''), $asked) && $asked[1] !== '80' ? ':' . $asked[1] : '';
+    unset($asked);
+}
 $_SESSION['base'] = getenv('APP_PROTOCOL')."://".$serverName.$port.DS;
 $_SESSION['home'] = $_SESSION['base'].(getenv('APP_ROOT')? getenv('APP_ROOT').DS : '');
 $_SESSION['public'] = $_SESSION['home'].'public'.DS;

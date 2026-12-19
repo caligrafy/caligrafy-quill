@@ -68,7 +68,7 @@ class Features
         ),
         'async' => array(
             'title' => 'the async server (php caligrafer.php async start, ASYNC=on in the production image)',
-            'packages' => array('workerman/workerman' => '^5.1'),
+            'packages' => array('workerman/workerman' => '^5.2.4'),
             'settings' => array(),
             'code' => '/(?!)/',
             // used when .env says ASYNC=on (Features::used reads the settings with a value)

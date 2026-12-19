@@ -149,7 +149,6 @@ class Request extends \stdClass {
         $this->currentBind = currentBind()?? array();
         $this->parameters = empty($this->uriParameters)? $this->currentBind : $this->uriParameters;
         $this->fetch = (Object)($this->currentBind);
-        return $this;
     }
     
     /**

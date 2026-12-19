@@ -265,7 +265,7 @@ so accounts cannot be created in bulk over REST or MCP.
 
 ## Production and deployment
 
-- `Dockerfile` is the production image. It holds PHP 8.5 and Apache, the extensions Caligrafy uses, `composer.lock`
+- `Dockerfile` is the production image. It holds PHP 8.6 and Apache, the extensions Caligrafy uses, `composer.lock`
   without the development packages, the production `php.ini`, and PHP sessions in `/var/lib/php/sessions`.
   `Dockerfile.dockerignore` keeps `.env`, `.git`, tests and backups out. The container gets its `.env` as a mounted
   file and starts with `docker/production/start.sh` (2.26.0). The script sizes Apache to the machine
@@ -275,7 +275,9 @@ so accounts cannot be created in bulk over REST or MCP.
 - **Performance** (2.26.0). The image keeps database connections (`DB_PERSISTENT`), preloads the framework
   (`framework/preload.php`) and keeps public answers in memory (`HttpCache`, the `cache` option of `Route::page` and
   of a capability, `CACHE=off`). The experimental async server (`ASYNC=on`, `framework/core/Async/`, added with
-  `php caligrafer.php add async`) answers in front of Apache.
+  `php caligrafer.php add async`) stands in front of Apache. It hands out
+  finished public answers from memory without running the application's code (`Answers`, 2.38.0), and with
+  `ASYNC_CAPABILITIES=on` it also runs the capabilities channel (`Kernel`). Everything else goes to Apache.
 - **Optional SDKs** (2.26.0, `Features`). Stripe, Groq, web push, passkeys, Claude for Snap, the async server and the
   face models are added to a project with `php caligrafer.php add <payments|ai|push|passkeys|snap|async|facedetect>`.
   A class used without its SDK throws `FeatureMissing`, which names that command.

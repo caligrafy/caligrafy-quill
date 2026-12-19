@@ -64,6 +64,11 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.38.0: nothing to change in the project's code; the plugin is 1.50.0 (restart `claude` in the folder to load it).
+  Public pages from memory (`cache` with `ASYNC=on`, G198) are optional and off: offer them, never turn them on unasked. A
+  project that already has `ASYNC=on` needs `ASYNC_CAPABILITIES=on` to keep running capabilities there (G199) and
+  `composer require workerman/workerman:^5.2.4`. A project whose own `docker/Dockerfile` was kept needs `mbstring` (gone from the PHP 8.6 image, G44) and `pcntl` in its
+  extensions to run `async start` locally.
 + 2.37.4: nothing to change in the project's code; the plugin is 1.49.4 (restart `claude` in the folder to load it).
 + 2.37.3: nothing to change in the project's code; the plugin is 1.49.3 (restart `claude` in the folder to load it).
 + 2.37.2: nothing to change in the project's code; the plugin is 1.49.2 (restart `claude` in the folder to load it).

@@ -23,7 +23,7 @@ Claude sets the project up with the same command as step 2 below (without the ex
 + [Docker Desktop](https://www.docker.com/products/docker-desktop/), running
 + The ports `8080` (the site), `8077` (phpMyAdmin) and `3306` (MySQL) free on your computer. If one is taken, see [Troubleshooting](#trouble) first.
 
-PHP 8.5, Apache, MySQL 8.4 and phpMyAdmin run in Docker, so you do not install them. Without Docker, see [Other ways](#composer).
+PHP 8.6, Apache, MySQL 8.4 and phpMyAdmin run in Docker, so you do not install them. Without Docker, see [Other ways](#composer).
 
 ### 1. Get the framework
 

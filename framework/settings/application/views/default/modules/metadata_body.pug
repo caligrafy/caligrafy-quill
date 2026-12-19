@@ -3,9 +3,11 @@ div(itemscope, itemtype="http://schema.org/Product")
     meta(itemprop="name", content=$metadata['site_name'])/
     meta(itemprop="description", content="{$metadata['description']}")/
     meta(itemprop="image", content="{$metadata['image']}")/
-    div(itemprop="aggregateRating", itemscope, itemtype="https://schema.org/AggregateRating", class="hide")
-        span(itemprop="ratingValue")= $metadata['ratingValue']?? 0
-        span(itemprop="reviewCount")= $metadata['reviewCount']?? 1
+    //- a rating only with real values: search engines penalize one that nobody gave
+    if !empty($metadata['ratingValue']) && !empty($metadata['reviewCount'])
+        div(itemprop="aggregateRating", itemscope, itemtype="https://schema.org/AggregateRating", class="hide")
+            span(itemprop="ratingValue")= $metadata['ratingValue']
+            span(itemprop="reviewCount")= $metadata['reviewCount']
 
     div(itemprop="offers", itemscope, itemtype="https://schema.org/Offer", class="hide")
         span(itemprop="price")= $amount

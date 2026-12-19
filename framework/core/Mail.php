@@ -67,7 +67,6 @@ class Mail extends \stdClass {
         $this->mailer->Password = $this->mailPassword;
       
                     
-        return $this;
     }
     
     

@@ -99,7 +99,7 @@
             Features::need('ai', 'new Agent() with Groq (AGENT_PROVIDER=groq, the default)');
             // groq-php reads GROQ_API_BASE itself; AGENT_API_BASE or the argument take precedence
             $this->_groq = new Groq($this->_public_key, $settings['baseOverride']? ['baseUrl' => rtrim($settings['base'], '/') . '/'] : []);
-            return $this;
+            return;
         }
         if ($settings['base'] === '') {
             throw new Exception("AGENT_PROVIDER=custom needs AGENT_API_BASE (the OpenAI-compatible endpoint, e.g. https://example.com/v1)");
@@ -108,7 +108,6 @@
             throw new Exception("The " . $settings['label'] . " API key is not set: add " . $settings['keyName'] . "=<your key> (or AGENT_API_KEY) to .env"
                 . (self::PROVIDERS[$settings['provider']]['keys']? ' - create one on ' . self::PROVIDERS[$settings['provider']]['keys'] : ''));
         }
-        return $this;
     }
 
     /**

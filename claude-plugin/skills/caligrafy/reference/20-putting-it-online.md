@@ -121,7 +121,7 @@ docker compose exec dev-box php caligrafer.php cloud extend bookshelf month   # 
 
 Every project has a `Dockerfile` at its root. Hosts that build from a Dockerfile use it as it is:
 
-+ PHP 8.5 and Apache (`mod_rewrite`, `mod_headers`), with the extensions Caligrafy uses (`bcmath`, `exif`, `gd`, `intl`,
++ PHP 8.6 and Apache (`mod_rewrite`, `mod_headers`), with the extensions Caligrafy uses (`bcmath`, `exif`, `gd`, `intl`,
   `mysqli`, `pdo_mysql`, `zip`) and the production `php.ini`.
 + The libraries of your `composer.lock`, without the development packages.
 + No Node.js and no `npm`. Client apps are served as they are in the repository (a Vite app from its committed `dist/`).

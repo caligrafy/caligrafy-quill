@@ -107,7 +107,6 @@ class Watson extends \stdClass {
         
         if (isset($result['session_id'])) {
             $this->_watson_session = $result['session_id'];
-            return $this;
         } else {
             throw new Exception('The session could not be initialized');
         }

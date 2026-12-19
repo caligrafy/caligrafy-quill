@@ -140,7 +140,7 @@ if ($valid !== true) { http_response_code(422); return api(['errors' => $valid])
 
 **G43. Crypto payments: Coinbase Business.** Coinbase Commerce shut down (Mar 31, 2026). `CryptoPayment` 2.0 calls `https://business.coinbase.com/api/v1/checkouts` with a per-request JWT (`iss: cdp`, `aud: [cdp_service]`, `uri: "METHOD host/path"`, 120 s) signed with `COINBASE_API_KEY_SECRET` (Ed25519 base64 -> EdDSA via sodium seed keypair; PEM EC -> ES256) and `kid`/`sub` = `COINBASE_API_KEY_NAME`. `createTransaction()` returns `url` (also `data['hosted_url']`); `getChargeStatus()` returns ACTIVE/PROCESSING/COMPLETED/EXPIRED/FAILED/DEACTIVATED/REFUNDED/PARTIALLY_REFUNDED; `cancelTransaction()` deactivates; `refundTransaction()`. US/Singapore merchants only. `CRYPTO_PAY_KEY` is no longer read.
 
-**G44. PHP 8.3+ (Docker PHP 8.5).** Composer requires PHP ^8.3 with stable releases (stripe-php 23, Phug 2, Pug-php 3.6, PHPMailer 7, phpdotenv 5.8, GUMP 2.3, SimpleImage 4.4, groq-php 1.4). `index.php` and `caligrafer.php` hide `E_DEPRECATED` (Phug 2 calls `SplObjectStorage::attach`, deprecated in 8.5, which used to break pages and sessions). Do not call `curl_close()` or `ReflectionProperty::setAccessible()` (deprecated in 8.5, no effect since 8.0/8.1). Docker: php:8.5-apache, mysql:8.4, phpmyadmin:5.2.3, composer:2.
+**G44. PHP 8.3+ (Docker PHP 8.6).** Composer requires PHP ^8.3 with stable releases (stripe-php 23, Phug 2, Pug-php 3.6, PHPMailer 7, phpdotenv 5.8, GUMP 2.3, SimpleImage 4.4, groq-php 1.4). `index.php` and `caligrafer.php` hide `E_DEPRECATED` (Phug 2 calls `SplObjectStorage::attach`, deprecated in 8.5, which used to break pages and sessions). Do not call `curl_close()` or `ReflectionProperty::setAccessible()` (deprecated in 8.5, no effect since 8.0/8.1). Docker: php:8.6-apache since 2.38.0 (8.5 before), mysql:8.4, phpmyadmin:5.2.3, composer:2. The 8.6 image has no `mbstring` (and no `pecl`): a project with its own Dockerfile adds `docker-php-ext-configure mbstring --disable-mbregex && docker-php-ext-install mbstring`, else every page fails. PHP 8.6 sends session cookies `SameSite=Lax` and HttpOnly by default, and a constructor must not `return` a value.
 
 **G45. Vue state is Pinia.** Vuex is gone from the SPA template: `app.use(createPinia())` in `main.js`, stores with `defineStore('id', { state: () => ({}), getters, actions })`, use `const store = useAppStore()` (Options API: in `data()`), no mutations (`store.count++`, actions or `$patch`).
 
@@ -843,7 +843,7 @@ the element's attributes or `offsetWidth`, and give it the video's `object-fit`.
 
 **G168 (2.26.0). Only a GET of a public, read-only answer is ever cached.** `cache:` on a capability needs `readOnly: true` and `public: true` (the constructor throws otherwise), and the answer must be the same for every visitor: a capability that reads `$context` to answer differently must not declare it. A page with a form is never cached (its CSRF token starts a session, which sets a cookie). The cache expires; it is not cleared when data changes: choose seconds, not hours, for data that changes. Over REST, call it with GET (`Route::capabilities` answers GET for read-only capabilities since 2.26.0); POST is never cached.
 
-**G169 (2.26.0, experimental). The async server runs only eligible capabilities, and only for tokens and visitors.** `ASYNC=on` (after `add async`) answers `/capabilities` from long-running processes: a capability that touches the session, a superglobal, `header()`, `echo`, `exit`, a static property or a `static` variable, or is `webOnly` or takes a file, is answered by Apache instead (`php caligrafer.php async check` says why). A capability that calls another class with such state is not caught by the check: keep capabilities free of state, and see the answer of `async check`. A request with the session cookie always goes to Apache.
+**G169 (2.26.0, experimental). The async server runs only eligible capabilities, and only for tokens and visitors.** `ASYNC=on` with `ASYNC_CAPABILITIES=on` (2.38.0; `ASYNC=on` alone before) answers `/capabilities` from long-running processes (after `add async`): a capability that touches the session, a superglobal, `header()`, `echo`, `exit`, a static property or a `static` variable, or is `webOnly` or takes a file, is answered by Apache instead (`php caligrafer.php async check` says why). A capability that calls another class with such state is not caught by the check: keep capabilities free of state, and see the answer of `async check`. A request with the session cookie always goes to Apache.
 
 **G170 (2.26.0). In the production image the code is never checked for changes.** OPcache does not look at the files (`validate_timestamps = 0`) and preloads the framework: editing a PHP file inside a running container changes nothing until it restarts. Deploy a new image. The framework clears what it rewrites itself (compiled views, the class map).
 
@@ -997,3 +997,18 @@ thrown while routing, and a `PDOException` (whose MySQL codes 2002 and 2003 are 
 database's host and user. To show a message of your own, refuse with `ServiceError` in a capability, or register a code
 with `Errors::set($message, $code)` and throw it. The whole list of errors, their causes and fixes is in
 [65-errors.md](65-errors.md). Proof: `framework/core/Errors.php`, `qa/unit/ErrorsTest.php`.
+
+**G198 (2.38.0, experimental). `cache` means "the same for everyone", and with `ASYNC=on` a server in front of Apache hands
+that answer out.** `Route::page(..., ['cache' => 10])` or a capability with `cache: 10` is made by Apache and kept by the
+async server, which asks for its copy with no cookie, IP address, browser name or language. Never put `cache` on a page that
+changes with the visitor (country, device, IP address) or that writes something: the visitor would get the copy made for
+nobody, and Apache's response cache, on by default, would share the first visitor's page. A page with a form, a session or
+`=human()` is never kept. `curl -sI <url>` sends HEAD, which always goes to Apache: check with
+`curl -s -o /dev/null -D - <url>`, three times, and look for `X-Caligrafy: kept`. Proof:
+`framework/core/Async/Answers.php`, `qa/tests/leak_tests.php`.
+
+**G199 (2.38.0). `ASYNC=on` alone no longer runs capabilities in memory.** Add `ASYNC_CAPABILITIES=on`, and only when the
+classes those capabilities call keep nothing between calls (no static property, no object made at start that changes):
+`async check` reads the capability's own class, not its helpers. Its processes keep the code, so restart
+`php caligrafer.php async start` to see a change on your computer. It needs Workerman 5.2.4+
+(`composer require workerman/workerman:^5.2.4`).

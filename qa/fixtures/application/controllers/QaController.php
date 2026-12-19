@@ -32,7 +32,9 @@ class QaController extends Controller {
     public function fatal()
     {
         echo 'PARTIAL-PAGE';
-        eval('class QaFatalTwice {} class QaFatalTwice {}');
+        $twice = tempnam(sys_get_temp_dir(), 'qa');
+        file_put_contents($twice, '<?php class QaFatalTwice {} class QaFatalTwice {}');
+        require $twice;
     }
 
     // an uncaught Error (not an Exception, so the try/catch of web.php does not see it)

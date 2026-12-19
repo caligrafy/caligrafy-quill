@@ -53,7 +53,7 @@ $defaultMsg = "\n Available Functions:
 				\n - add [<payments | ai | push | passkeys | snap | async | facedetect> ...]: adds an optional feature: composer require of its SDK at the pinned version (Stripe, Groq, web push, passkeys, Claude for the Snap assistant, Workerman for the async server), or the FaceDetect models (downloaded, SHA-256 checked); no feature lists them
 				\n - plugin: gives this project's Claude Code plugin its own source name and says where Claude Code reads it
 				\n - upgrade [--apply] [--local] [--force <application/path>] [--keep <application/path>]: brings the project up to date (dry run by default). When a newer release of Caligrafy Quill is out, it moves the project to it like update; otherwise (or with --local) it compares application/ with the framework templates and updates the untouched files; also reports .env settings and Bootstrap 3 classes
-				\n - async <check | start>: experimental async server (2.26.0): the capabilities channel answered from processes that keep the app in memory; check lists which capabilities it may run
+				\n - async <check | start>: experimental async server in front of Apache: answers declared public with cache handed out from memory (2.38.0), and with ASYNC_CAPABILITIES=on the capabilities channel run in processes that keep the app in memory (2.26.0); check lists which capabilities it may run
 				\n - optimize: compiles every Pug view and builds the class map now (the production image runs it at start), so the first page of a new container compiles nothing
 				\n - doctor [--only openai,groq] [--json] [--env <file>]: read-only health check of the project and of the services configured in .env
 				\n - check [<path> ...] [--only <rule,rule>] [--json] [--rules]: read-only check of the project's own code against the framework's rules (only capabilities touch models, bound SQL, no query per row, human: true, the import map, Pug strings, no keys in pages); each finding names its gotcha and its fix; exit 1 on an error
@@ -694,8 +694,9 @@ switch(strtolower($argv[1])) {
 		}
 
 	case 'async':
-		// The async server (2.26.0, experimental): the capabilities channel answered by processes that keep the app in
-		// memory (Caligrafy\Async). check lists which capabilities it may run and why the others may not; start runs it.
+		// The async server (2.26.0, experimental), in front of the web server: public answers handed out from memory (2.38.0)
+		// and, with ASYNC_CAPABILITIES=on, the capabilities channel run by processes that keep the app in memory
+		// (Caligrafy\Async). check lists which capabilities it may run and why the others may not; start runs it.
 		$sub = strtolower($argv[2] ?? '');
 		$opt = function ($name, $default) use ($argv) { $at = array_search("--$name", $argv); return $at !== false && isset($argv[$at + 1]) ? $argv[$at + 1] : $default; };
 		if ($sub === 'check') {
@@ -707,7 +708,7 @@ switch(strtolower($argv[1])) {
 				if (!$reasons) { $yes++; print("  async  $name\n"); continue; }
 				print("  web    $name: " . implode('; ', $reasons) . "\n");
 			}
-			print("\n $yes of " . count($names) . " capabilities run on the async server; the web server answers the others\n\n");
+			print("\n $yes of " . count($names) . " capabilities can run on the async server (ASYNC_CAPABILITIES=on); the web server answers the others\n\n");
 			exit(0);
 		}
 		if ($sub === 'start') {
@@ -718,7 +719,7 @@ switch(strtolower($argv[1])) {
 			exit(0);
 		}
 		print("\n Usage: php caligrafer.php async <check | start [--listen http://0.0.0.0:8081] [--workers <n>] [--backend 127.0.0.1:8080] [--prefix /capabilities]>\n"
-			. " Experimental (2.26.0): capabilities answered without starting the framework again; needs Workerman (php caligrafer.php add async)\n\n");
+			. " Experimental: public answers handed out from memory (2.38.0), capabilities answered without starting the framework again (2.26.0); needs Workerman (php caligrafer.php add async)\n\n");
 		exit(1);
 
 	case 'optimize':

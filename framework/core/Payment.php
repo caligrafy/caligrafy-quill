@@ -58,12 +58,11 @@ class Payment extends \stdClass {
 		// a client passed in (a test's stand-in for Stripe) is used as it is (2.34.0)
 		if ($client !== null) {
 			$this->_stripe = $client;
-			return $this;
+			return;
 		}
 		// stripe/stripe-php is optional since 2.26.0: php caligrafer.php add payments
 		Features::need('payments', 'Caligrafy\\Payment');
 		$this->_stripe = new \Stripe\StripeClient($this->_private_key);
-        return $this;
 	}
 
 	/**

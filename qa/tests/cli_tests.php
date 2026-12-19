@@ -274,7 +274,8 @@ qa_test('scripts(), keywords() and copyright() accept empty strings', function (
 
 // echo server for outgoing requests
 $echo = proc_open('php -S 127.0.0.1:8765 qa/fixtures/echo.php', [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
-usleep(600000);
+for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', 8765)); $i++) { usleep(100000); }     // until it listens
+$up && fclose($up);
 
 qa_test('httpRequest() sends the body for PUT, PATCH and DELETE (not only POST)', function () {
     foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
@@ -360,7 +361,7 @@ qa_test('other commands still send system + user messages', function () {
 qa_section('OpenAI Assistant on the Responses and Conversations APIs (mock OpenAI server)');
 
 $mock = proc_open('php -S 127.0.0.1:8766 qa/fixtures/openai_mock.php', [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $mockPipes);
-usleep(600000);
+for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', 8766)); $i++) { usleep(100000); }     // until it listens
 
 function qa_assistant_url($object)
 {
@@ -614,7 +615,7 @@ qa_section('Crypto payment: Coinbase Business Checkouts API (mock server, real J
 use Caligrafy\CryptoPayment;
 
 $coinbaseMock = proc_open('php -S 127.0.0.1:8767 qa/fixtures/coinbase_mock.php', [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $cbPipes);
-usleep(600000);
+for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', 8767)); $i++) { usleep(100000); }     // until it listens
 
 function qa_b64url_decode($s) { return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4)); }
 
@@ -707,7 +708,7 @@ proc_terminate($coinbaseMock);
 qa_section('Groq Agent (mock server)');
 
 $groqMock = proc_open('php -S 127.0.0.1:8768 qa/fixtures/groq_mock.php', [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $gPipes);
-usleep(600000);
+for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', 8768)); $i++) { usleep(100000); }     // until it listens
 $_ENV['GROQ_API_BASE'] = 'http://127.0.0.1:8768/openai/v1';
 
 function qa_groq_requests()
@@ -882,7 +883,7 @@ unset($_ENV['GROQ_API_BASE']);
 qa_section('Watson (watsonx Assistant v2 mock)');
 
 $watsonMock = proc_open('php -S 127.0.0.1:8769 qa/fixtures/watson_mock.php', [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $wPipes);
-usleep(600000);
+for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', 8769)); $i++) { usleep(100000); }     // until it listens
 
 function qa_watson_requests()
 {
@@ -1206,5 +1207,39 @@ qa_test('notify_status and notify_preferences act on the signed-in user only', f
 });
 Notify::$mailSender = null;
 foreach (array('VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'APP_URL', 'MAIL_HOST') as $k) putenv($k);
+
+qa_section('A connection the database closed (2.38.0)');
+qa_test('is opened again for the next statement, and never inside a transaction', function () {
+    $number = function () { return (int) array_values(Database::toArray(Database::execute('SELECT CONNECTION_ID() AS id'))[0])[0]; };
+    $close = function () use ($number) {     // closed from another connection, as a restart or wait_timeout does
+        $id = $number();
+        $other = new PDO(Database::dsn(DB_CONNECTION, DB_HOST, DB_DATABASE, defined('DB_PORT') ? DB_PORT : null), DB_USERNAME, DB_PASSWORD);
+        $other->exec("KILL $id");
+        usleep(200000);
+        return $id;
+    };
+    $rows = function ($label) { return count(Database::toArray(Database::execute('SELECT id FROM qa_tags WHERE label = ?', array($label)))); };
+    $closed = $close();
+    qa_assert($number() !== $closed, 'a new connection');
+    $close();
+    Database::execute('INSERT INTO qa_tags (label) VALUES (?)', array('after a close'));
+    qa_equals(1, $rows('after a close'), 'written once');
+    $close();
+    Database::transaction(function () { Database::execute('INSERT INTO qa_tags (label) VALUES (?)', array('whole')); });
+    qa_equals(1, $rows('whole'), 'a transaction that starts after it');
+    $failed = false;
+    try {
+        Database::transaction(function () use ($close) {
+            Database::execute('INSERT INTO qa_tags (label) VALUES (?)', array('half'));
+            $close();
+            try { Database::execute('INSERT INTO qa_tags (label) VALUES (?)', array('other half')); } catch (Throwable $e) { }
+            Database::execute('INSERT INTO qa_tags (label) VALUES (?)', array('other half'));
+        });
+    } catch (Throwable $e) {
+        $failed = true;
+    }
+    qa_assert($failed, 'the transaction is reported lost');
+    qa_equals(array(0, 0), array($rows('half'), $rows('other half')), 'nothing of it is kept, and the next statement works');
+});
 
 qa_summary();

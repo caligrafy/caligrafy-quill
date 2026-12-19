@@ -33,6 +33,7 @@ class Lang
 
     /** @var string|null the language of this request, once known */
     private static $locale = null;
+    private static $browser = false;
     /** @var array the words of each language read, flattened */
     private static $words = array();
     /** @var string|null where the files are; null: application/lang (tests point it elsewhere) */
@@ -78,6 +79,15 @@ class Lang
             self::$locale = self::detect();
         }
         return self::$locale;
+    }
+
+    /**
+     * Whether the language of this answer was chosen from the visitor's browser (2.38.0): a shared cache must keep one copy
+     * per Accept-Language (HttpCache)
+     */
+    public static function followsBrowser()
+    {
+        return self::$browser;
     }
 
     /**
@@ -322,6 +332,7 @@ class Lang
     private static function detect()
     {
         $locales = self::locales();
+        self::$browser = false;
         if (PHP_SAPI !== 'cli' || self::$cookie) {
             $asked = isset($_GET['lang']) && is_string($_GET['lang']) ? self::normalize($_GET['lang']) : '';
             if ($asked !== '' && in_array($asked, $locales, true)) {
@@ -332,6 +343,7 @@ class Lang
             if ($kept !== '' && in_array($kept, $locales, true)) {
                 return $kept;
             }
+            self::$browser = count($locales) > 1;
             $browser = self::fromAcceptLanguage((string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''), $locales);
             if ($browser !== null) {
                 return $browser;

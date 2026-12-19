@@ -94,7 +94,7 @@ and report the new URLs.
 `caligrafer doctor` reports it as `FAIL ... self-signed certificate in certificate chain` with a pointer here. Symptoms: OpenAI/Groq/Stripe calls return empty responses or that cURL error (`api_success` false, `httpRequest()`
 returns null) for some hosts, while `curl` on the Mac works. Cause: a corporate TLS inspection proxy (Zscaler,
 Netskope, Palo Alto...) re-signs HTTPS traffic with a corporate root CA that macOS trusts (System keychain) but the
-Debian-based `php:8.5-apache` image does not. Never "fix" it with `CURLOPT_SSL_VERIFYPEER => false`.
+Debian-based `php:8.6-apache` image does not. Never "fix" it with `CURLOPT_SSL_VERIFYPEER => false`.
 
 1. Confirm from the container:
    ```bash

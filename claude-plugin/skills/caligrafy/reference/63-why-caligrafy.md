@@ -78,29 +78,46 @@ measured on 18 December 2026:
 
 | | Plain text | JSON | Database | HTML page |
 |---|---|---|---|---|
-| **Caligrafy 2.37.4** | **10,142** | **9,925** | **5,109** | **7,558** |
-| Next.js 16.5 | 5,074 | 4,507 | 3,122 | 864 |
-| Nuxt 4.7 | 44,870 | 36,580 | 11,578 | 4,458 |
-| Symfony 8.2 | 2,203 | 2,095 | 1,130 | 1,929 |
-| Laravel 13.48 | 246 | 834 | 438 | 268 |
-| Tempest 3.21 | 156 | 157 | 145 | 172 |
+| **Caligrafy 2.38.0** | **8,179** | **7,640** | **4,259** | **6,419** |
+| Next.js 16.5 | 4,670 | 4,478 | 3,104 | 851 |
+| Nuxt 4.7 | 46,788 | 35,383 | 10,714 | 4,144 |
+| Symfony 8.2 | 2,191 | 2,248 | 929 | 1,864 |
+| Laravel 13.48 | 249 | 783 | 441 | 279 |
+| Tempest 3.21 | 151 | 146 | 135 | 136 |
 
-Nuxt is faster on plain text, JSON and database. Caligrafy is faster on HTML pages, and faster than Next.js, Symfony,
-Laravel and Tempest on every test. The experimental async server (`ASYNC=on`) answers a capability call at **100,900 a
-second** (JSON) and **21,900** (20 database rows, 4 processes). These numbers come from one machine and our setup, so run the
-benchmark on yours before you quote it.
+Every PHP framework ran on PHP 8.6.1. Nuxt is faster on plain text, JSON and database. Caligrafy is faster on HTML
+pages, and faster than Next.js, Symfony, Laravel and Tempest on every test. Tempest 3.21 does not install on PHP 8.6
+without an option, because its sign-in library refuses that version. The benchmark never runs that library, so we
+ignored the limit.
+
+**Public pages from memory.** Caligrafy has an experimental option, off by default, that
+[keeps finished public pages](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast) for a few seconds. Nuxt has a page cache of its own, so we
+turned it on to compare like with like. Both kept each page for 10 seconds.
+
+| Public pages, kept for 10 s | Plain text | JSON | Database | HTML page |
+|---|---|---|---|---|
+| **Caligrafy 2.38.0, `ASYNC=on`, 2 processes** | **161,226** | **143,656** | **156,668** | **151,377** |
+| Nuxt 4.7, its page cache, 1 process | 28,928 | 22,502 | 21,222 | 24,886 |
+
+On each test, Caligrafy with this option is at least three times as fast as the better of Nuxt's two results. Nuxt with
+its page cache on two processes was slower than on one. The option speeds up only the pages you declare the same for
+everyone. A signed-in visitor always gets the speed of the first table.
+
+A capability called by name answers about **80,000 times a second** (JSON) with `ASYNC_CAPABILITIES=on`, another
+experimental choice. These numbers come from one machine and our setup, and the fast ones vary by about a quarter from
+one run to the next, so run the benchmark on yours before you quote it.
 
 ### 5. Small enough to forget about
 
-A new project installs **13 packages and 16.9 MB** (2.25 installed 44 packages, 72 MB). Stripe, AI SDKs, web push,
+A new project installs **13 packages and 17 MB** (2.25 installed 44 packages, 72 MB). Stripe, AI SDKs, web push,
 passkeys and the face-detection models come in only when you use them, with commands such as
 `php caligrafer.php add payments`.
 
 | New project | Caligrafy | Symfony | Laravel | Nuxt | Next.js |
 |---|---|---|---|---|---|
-| Install | **16.9 MB** | 25.9 MB | 46.3 MB | 285 MB | 559 MB |
+| Install | **17 MB** | 25.9 MB | 46.3 MB | 284 MB | 558 MB |
 
-A running container uses about **33 MB**, and the first request of a new container answers in **40 to 45 ms**.
+A running container uses about **33 MB**, and the first request of a new container answers in **40 to 49 ms**.
 
 ### 6. Built for AI coding agents
 

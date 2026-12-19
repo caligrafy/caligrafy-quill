@@ -46,7 +46,7 @@ class Model extends \stdClass {
     
     public function __construct($table = null)
     {   
-        return $this($table);
+        $this($table);
     }
 
     public function __invoke($table = null, $dynamicArgs = array())

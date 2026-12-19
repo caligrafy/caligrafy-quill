@@ -84,13 +84,16 @@ final class LangTest extends TestCase
         $_GET['lang'] = 'de';                                  // not one of the app's: ignored
         $_COOKIE['lang'] = 'ar';
         $this->assertSame('ar', Lang::locale());
+        $this->assertFalse(Lang::followsBrowser());
         Lang::reset();
         unset($_COOKIE['lang']);
         $_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'de-DE,fr-CA;q=0.8,en;q=0.5';
         $this->assertSame('fr', Lang::locale(), 'fr-CA matches fr, before en');
+        $this->assertTrue(Lang::followsBrowser(), 'a shared cache must keep one copy per Accept-Language (2.38.0)');
         Lang::reset();
         $_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'de, it;q=0.9';
         $this->assertSame('en', Lang::locale(), 'none of the browser\'s: the fallback');
+        $this->assertTrue(Lang::followsBrowser(), 'another browser would get another language');
         $this->assertSame('ar', Lang::fromAcceptLanguage('ar-LB,ar;q=0.9,en;q=0.8', array('en', 'ar')));
         $this->assertNull(Lang::fromAcceptLanguage('fr;q=0', array('fr')), 'q=0 means not this one');
     }

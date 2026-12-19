@@ -145,7 +145,6 @@ class Assistant extends \stdClass {
         if (!empty($parameters['file_paths'])) {
             $this->uploadAssistantFiles($parameters['file_paths']);
         }
-        return $this;
     }
 
     /**

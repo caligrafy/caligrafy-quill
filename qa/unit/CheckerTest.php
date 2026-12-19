@@ -33,7 +33,7 @@ final class CheckerTest extends TestCase
     }
 
     /** rule => [lines] of the findings */
-    private function found(array $only = null, array $paths = []): array
+    private function found(?array $only = null, array $paths = []): array
     {
         $out = [];
         foreach ((new Checker($this->dir, $only, $paths))->run() as $f) {

@@ -6,6 +6,33 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.38.0] - 2026-12-18
+
+### Added
+- **Public pages from memory (experimental, off by default).** With `ASYNC=on`, the async server in front of Apache hands out the answers declared public for some seconds (`'cache' => 10` on a page, `cache: 10` on a capability) from memory. It runs none of the application's code for them, so nothing can pass from one visitor to the next. It keeps only a copy it asked Apache for itself, without any header of a visitor, and hands it only to a `GET` with no cookie, no token and no body. A signed-in person always goes to Apache. An answer from memory has the header `X-Caligrafy: kept`.
+- `ASYNC_RENEW` sets after how many requests a process of the async server is replaced (about a million by default).
+
+### Changed
+- **The Docker images run PHP 8.6.** The development server and the production image are built on `php:8.6-apache`. Caligrafy still runs on PHP 8.3 or later. The PHP 8.6 image no longer includes the extension `mbstring`, so both images install it. A project that keeps its own `Dockerfile` adds it too when it moves to PHP 8.6 (G44).
+- `ASYNC=on` no longer runs capabilities in processes that keep the application in memory. Add `ASYNC_CAPABILITIES=on` for that. It is a separate choice because a class that a capability calls can keep one caller's value for the next.
+- The async server needs Workerman 5.2.4 or later (`composer require workerman/workerman:^5.2.4`). Older releases could read a `Content-Length` written in an address. It runs at least two processes.
+
+### Fixed
+- The product data of a page says a rating only when `ratingValue` and `reviewCount` are both set. Before, search engines were told of a rating of 0 from 1 review that nobody gave.
+- No constructor of the framework returns a value any more, which PHP 8.6 deprecates.
+- A process of the async server that is replaced no longer cuts off the visitors it is serving. It takes no new connection, finishes the open ones, then ends.
+- The async server no longer removes a line starting with `Connection:` from the body of an upload.
+- The async server answers requests sent together on one connection in order and whole, and drops a visitor who asks and never reads.
+- With `ASYNC=on`, the addresses and redirects that Apache writes no longer carry its internal port `:8080`.
+- A process that stays running (the async server, the queue) opens its database connection again when the database closed it. Before, every later query of that process failed. A transaction that was open still fails, and a write that may have run is not sent twice.
+- A public answer whose language was chosen from the visitor's browser is kept once per `Accept-Language` by shared caches. Before, the first visitor's language could be shown to everyone for the length of `cache`.
+- A query string or a form field named `uri` (`/books?uri=login`) no longer changes which page answers, and addresses are compared as text (`/2024.0` is not `/2024`).
+
+### Development
+- A unit test compiles every PHP file of the framework and fails on any warning of the PHP that runs it.
+- `qa/tests/leak_tests.php` sends thousands of different visitors at once through the async server, to pages that print everything they know of who asks, and looks for anyone's value in someone else's answer. It runs before every release, and it also breaks the server on purpose and checks that it then finds the leak.
+- The development image has the PHP extension `pcntl`, which the async server needs.
+
 ## [2.37.4] - 2026-12-18
 
 ### Changed

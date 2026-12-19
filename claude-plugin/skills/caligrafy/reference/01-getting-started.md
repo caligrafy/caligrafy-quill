@@ -15,8 +15,8 @@ This page is the reference for installing the framework. It covers what Caligraf
 
 | | Needed |
 | --- | --- |
-| With Docker (recommended) | Git and Docker Desktop. PHP 8.5, Apache, MySQL 8.4 and phpMyAdmin 5.2.3 run in containers |
-| On your own server | PHP 8.3 or higher (8.5 recommended) with `curl`, `json`, `mbstring`, `openssl` and `pdo_mysql` (and `gd`, `sodium`, `intl`, `zip`, `bcmath` for the features that use them); Apache with `mod_rewrite`, `mod_headers` and `mod_mime`, and `AllowOverride FileInfo` (or `All`); MySQL 8.4 (or another database PDO supports); Composer |
+| With Docker (recommended) | Git and Docker Desktop. PHP 8.6, Apache, MySQL 8.4 and phpMyAdmin 5.2.3 run in containers |
+| On your own server | PHP 8.3 or higher (8.6 recommended) with `curl`, `json`, `mbstring`, `openssl` and `pdo_mysql` (and `gd`, `sodium`, `intl`, `zip`, `bcmath` for the features that use them); Apache with `mod_rewrite`, `mod_headers` and `mod_mime`, and `AllowOverride FileInfo` (or `All`); MySQL 8.4 (or another database PDO supports); Composer |
 | For the Vue single page application template | Node.js 20.19+ or 22.12+ on your computer |
 
 `php caligrafer.php doctor` checks the PHP version and extensions of a project.
@@ -46,7 +46,7 @@ The Docker server (`docker-compose.yaml`):
 
 | Service | Address | What it is |
 | --- | --- | --- |
-| `dev-box` | http://localhost:8080 | PHP 8.5 with Apache, your project folder mounted in it, so a change to a file is live |
+| `dev-box` | http://localhost:8080 | PHP 8.6 with Apache, your project folder mounted in it, so a change to a file is live |
 | `phpmyadmin` | http://localhost:8077 | phpMyAdmin, user `root`, password `root` |
 | `mysql` | `127.0.0.1:3306` from your computer, `mysql:3306` from `dev-box` | MySQL 8.4, user `root`, password `root` |
 | `scheduler` | | runs the scheduled jobs every minute (started by `server start`) |
@@ -182,7 +182,7 @@ Caligrafer is the framework's command line tool. You run it as `php caligrafer.p
 | `check` | reads your code for the framework's rules ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check)) |
 | `update` | moves the project to a newer release ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update)) |
 
-+ `php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.37.4` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
++ `php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.38.0` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
 + The commands `service`, `capabilities`, `call`, `client`, `platform install`, `token`, `mcp` and `audit` handle capabilities, tokens, MCP and the audit log ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#service)).
 + When something does not work, `php caligrafer.php doctor` checks the project, the database and every service of `.env`, with a fix for each problem ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#doctor)).
 

@@ -31,7 +31,7 @@ final class MailRateTest extends TestCase
     private function allow($count = 1)
     {
         $m = new ReflectionMethod(Mail::class, 'allow');
-        $m->setAccessible(true);
+
         return $m->invoke(null, $count);
     }
 

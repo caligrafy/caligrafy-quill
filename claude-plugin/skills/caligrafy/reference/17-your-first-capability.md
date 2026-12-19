@@ -643,7 +643,7 @@ docker compose exec dev-box php caligrafer.php test
 ```text
 PHPUnit 12.5.45 by Sebastian Bergmann and contributors.
 
-Runtime:       PHP 8.5.12
+Runtime:       PHP 8.6.1
 
 ...                                                                 3 / 3 (100%)
 

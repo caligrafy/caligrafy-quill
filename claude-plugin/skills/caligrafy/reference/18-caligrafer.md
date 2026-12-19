@@ -142,7 +142,7 @@ Caligrafy Server successfully started.
  mysql username: root 
  mysql password: root 
 ```
-The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), `mysql` (MySQL 8.4), `phpmyadmin` (5.2.3) and `scheduler` (runs [`schedule work`](#schedule)). The first start builds the PHP image, and later starts take seconds. `rebuild` rebuilds it after a change to `docker/Dockerfile`. The ports are the ones Docker published, so a `docker-compose.override.yml` that moves them (another project holds 8080) is followed, and it prints `Hostname: http://localhost:8170` with `"8170:80"` in it (2.24.0). When the containers are not running, the compose files and their override give the ports. `php caligrafer.php server start` works by hand too (2.24.0). When a local Apache is running, `.bin/caligrafer server start` uses that server and says so. Without `.bin/caligrafer`, run `docker compose up -d dev-box` and `docker compose stop`.
+The Docker server is `dev-box` (PHP 8.6 and Apache, your folder mounted in it), `mysql` (MySQL 8.4), `phpmyadmin` (5.2.3) and `scheduler` (runs [`schedule work`](#schedule)). The first start builds the PHP image, and later starts take seconds. `rebuild` rebuilds it after a change to `docker/Dockerfile`. The ports are the ones Docker published, so a `docker-compose.override.yml` that moves them (another project holds 8080) is followed, and it prints `Hostname: http://localhost:8170` with `"8170:80"` in it (2.24.0). When the containers are not running, the compose files and their override give the ports. `php caligrafer.php server start` works by hand too (2.24.0). When a local Apache is running, `.bin/caligrafer server start` uses that server and says so. Without `.bin/caligrafer`, run `docker compose up -d dev-box` and `docker compose stop`.
 
 ### `.bin/caligrafer`
 ```bash
@@ -158,7 +158,7 @@ The Docker server is `dev-box` (PHP 8.5 and Apache, your folder mounted in it), 
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.37.4
+Caligrafy Quill 2.38.0
 ```
 It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 
@@ -474,7 +474,7 @@ php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.37.4
+Caligrafy doctor (read-only): Caligrafy Quill 2.38.0
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -498,7 +498,7 @@ php caligrafer.php check --json                           # for a script, CI or 
 php caligrafer.php check --rules                          # the rules, their level, gotcha and wiki page
 ```
 ```
-Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.37.4
+Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.38.0
 
  ERROR application/services/Books/SearchBooks.php:9  $input is written into the SQL of Database::execute() [sql-from-request, G2]
        -> bind it: a ? in the SQL and the value in the bindings (Database::execute($sql, [$value])), or the query builder (Book::where('title', $input['title'])), which binds every value
@@ -554,7 +554,7 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release, it prints `Caligrafy Quill 2.37.4 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
+On the latest release, it prints `Caligrafy Quill 2.38.0 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
 2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `docs/`, `public/uploads/` and `composer.lock` are never touched here. The files of the other coding agents are added like the release's other files: `.agents/skills`, `.cursor/rules/caligrafy.mdc` and `GEMINI.md` with an update to 2.37.0, and `.github/copilot-instructions.md` with the updates made from 2.37.0 on (from an older release, take it with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`);
@@ -659,12 +659,14 @@ php caligrafer.php async check   # which capabilities it may run, and why not th
 php caligrafer.php async start   # the server, on port 8081 by default
 ```
 
-The async server is experimental (2.26.0). Its processes keep the application in memory and answer the capabilities
-channel (`GET /capabilities` and `/capabilities/{name}`) without starting the framework again. `check` prints
-`async <name>` for each capability it may run and `web <name>: <reasons>` for the others, which stay with the web
-server (superglobals, output, `exit`, global or static state, `webOnly`, a file input). `start` runs one process per CPU unless
-`--workers` says otherwise, and `--backend` passes every other request to Apache. In the production image, `ASYNC=on`
-starts it on port 80 with Apache behind it on `127.0.0.1:8080`.
+The async server is experimental. In the production image, `ASYNC=on` starts it on port 80 with Apache behind it on
+`127.0.0.1:8080`. It hands out the answers you marked public with `cache` from memory, without running your code (2.38.0,
+[public pages from memory](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast)), and passes every other request to Apache.
+With `ASYNC_CAPABILITIES=on`, or when there is no `--backend`, its processes also keep the application in memory and answer
+the capabilities channel (`GET /capabilities` and `/capabilities/{name}`, 2.26.0). `check` prints `async <name>` for each
+capability it may run and `web <name>: <reasons>` for the others, which stay with the web server (superglobals, output,
+`exit`, global or static state, `webOnly`, a file input). `start` runs one process per CPU, at least two, unless `--workers`
+says otherwise.
 
 ### `cloud`
 ```text

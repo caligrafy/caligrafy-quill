@@ -10,7 +10,7 @@ reaching your application is a **channel**, and every channel calls the same cap
 pages (`Route::page`, `Route::form`), a REST API, the JavaScript client of your Vue apps and AI agents over MCP. A rule
 written once therefore behaves the same for a person, a phone, a program and an agent.
 
-**Since 2.26.0** three things changed. A write capability declared without a `scope` needs, from a token, the scope named after it (or `*`). A public read-only capability may declare `cache: <seconds>` to be served from the production image's memory ([performance](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment)). And the experimental async server answers the capabilities channel from processes that keep the app in memory (`ASYNC=on`).
+**Since 2.26.0** three things changed. A write capability declared without a `scope` needs, from a token, the scope named after it (or `*`). A public read-only capability may declare `cache: <seconds>` to be served from the production image's memory ([performance](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment)). And the experimental async server answers the capabilities channel from processes that keep the app in memory (`ASYNC=on` with `ASYNC_CAPABILITIES=on` since 2.38.0).
 
 ## How it fits together
 

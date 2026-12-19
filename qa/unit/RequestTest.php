@@ -72,7 +72,7 @@ final class RequestTest extends TestCase
     {
         $request = $this->request([]);
         $property = new ReflectionProperty(Request::class, '_request');
-        $property->setAccessible(true);
+
         $property->setValue($request, $headers);
         return $request;
     }

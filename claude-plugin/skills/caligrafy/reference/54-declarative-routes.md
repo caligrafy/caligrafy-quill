@@ -24,6 +24,7 @@ web-only capability served by [`Route::action`](#action). Existing controllers k
 | Sign-in, sign-out, sign-up | `Route::auth(['home' => '/books']);` |
 | Events another service posts | `Route::webhook('/stripe/events', 'record_event', ['verify' => 'stripe']);` |
 | A CSV or JSON export | `Route::download('/authors.csv', 'list_authors', ['filename' => 'authors.csv']);` |
+| A public page handed out from memory (`cache`; by the async server too since 2.38.0, experimental) | `Route::page('/books', 'Books/index', ['cache' => 10]);` ([how](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast)) |
 | Many files as one ZIP | `Route::download('/photos.zip', 'list_photo_files', ['as' => 'zip', 'root' => 'public/uploads/photos']);` |
 | An address that moved | `Route::redirect('/old/books/{id}', '/books/{id}', 301);` |
 | Anything else a browser asks | `Route::action('/authors/{author_id}/books', 'open_author_books');` |

@@ -81,6 +81,8 @@ class HttpCache
         }
         if ($public && ($cookie || self::$private || http_response_code() !== 200)) {
             header('Cache-Control: private, no-store');
+        } elseif ($public && class_exists(Lang::class, false) && Lang::followsBrowser()) {
+            header('Vary: Accept-Language', false);     // one copy per language too, next to what the page varies by (2.38.0)
         }
     }
 

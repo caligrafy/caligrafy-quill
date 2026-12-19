@@ -123,7 +123,7 @@ tests and a production Docker image. The `caligrafer` command creates and checks
 
 **Why developers choose it.** You write less code, and the code you write is safe by default. The same application
 takes 454 lines in Caligrafy, 708 in Laravel and 1,076 in Symfony. Seven of eight security defaults need no code at
-all, and a new project installs only 16.9 MB.
+all, and a new project installs only 17 MB.
 [Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) explains the benefits and the
 measurements, and it also says what Caligrafy does not do yet.
 
@@ -182,18 +182,20 @@ Around the capabilities, the framework covers the rest of an application:
 | **Languages** | [pages in each visitor's language](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.8-Languages), right to left for Arabic and Hebrew, form messages, money and dates in each language's way |
 | **People** | [sign-in with a username or an email, passkeys, permissions and tokens](https://github.com/caligrafy/caligrafy-quill/wiki/9.1-Authentication) |
 | **In the box** | [payments](https://github.com/caligrafy/caligrafy-quill/wiki/9.2-Stripe-&-Cryptocurrency-Payment), AI (OpenAI, open models, Watson), face detection, machine learning, [social cards](https://github.com/caligrafy/caligrafy-quill/wiki/9.3-Metadata-&-Social-Rich-Cards), a production `Dockerfile` |
-| **Production** | a [production image](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment) that sizes itself to its container, keeps database connections, preloads the framework and keeps public answers in memory. An experimental async server serves the API and AI agents. A 16.9 MB install, with each optional SDK added by `php caligrafer.php add <feature>` |
+| **Production** | a [production image](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment) that sizes itself to its container, keeps database connections, preloads the framework and keeps public answers in memory. An experimental async server hands out your [public pages](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast) from memory and can serve the API and AI agents. A 17 MB install, with each optional SDK added by `php caligrafer.php add <feature>` |
 | **Security by default** | [CSRF, bound queries, inputs, passwords, sessions, token scopes and N+1 prevention](https://github.com/caligrafy/caligrafy-quill/wiki/Security-Defaults) with no code, and [public forms that answer people, not bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots) with one option |
 | **Quality** | [tests](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Your-App) that call capabilities the way every channel does, `php caligrafer.php doctor`, which also checks your libraries for security advisories, and `php caligrafer.php check`, which reads your code for the framework's rules |
 
 [How Caligrafy works](https://github.com/caligrafy/caligrafy-quill/wiki/How-Caligrafy-Works) explains how these pieces
 fit together.
 
-**Fast and small.** On the same benchmark machine (2 CPUs), Caligrafy 2.37 answers 7,558 HTML pages a second, against
-4,458 for Nuxt, 1,929 for Symfony, 864 for Next.js and 268 for Laravel. It is faster than Next.js on every test, and
-its experimental async server answers capability calls at about 100,900 a second. A new project installs 13 packages and
-16.9 MB, and a container uses about 33 MB
-([release notes](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.26.0)).
+**Fast and small.** On the same benchmark machine (2 CPUs, PHP 8.6), Caligrafy 2.38 answers 6,419 HTML pages a second,
+against 4,144 for Nuxt, 1,864 for Symfony, 851 for Next.js and 279 for Laravel. It is faster than Next.js, Symfony and
+Laravel on every test, and Nuxt is faster on plain text, JSON and database. An experimental option, off by default,
+[keeps your public pages in memory](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment#fast).
+With it, Caligrafy answers about 151,000 public pages a second, against 24,900 for Nuxt with its own page cache. A new
+project installs 13 packages and 17 MB
+([every measure](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy)).
 
 <br/>
 

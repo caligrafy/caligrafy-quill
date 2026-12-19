@@ -55,7 +55,6 @@ class CryptoPayment extends \stdClass {
 		$this->_key_name = $keyName?? (defined('COINBASE_API_KEY_NAME')? COINBASE_API_KEY_NAME : '');
 		$this->_key_secret = $keySecret?? (defined('COINBASE_API_KEY_SECRET')? COINBASE_API_KEY_SECRET : '');
 		$this->_key_secret = str_replace('\n', "\n", (string)$this->_key_secret); // PEM keys written on one line in .env
-        return $this;
 	}
 
  	/**

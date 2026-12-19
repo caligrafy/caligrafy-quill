@@ -27,7 +27,7 @@ class Controller extends \stdClass
 
     public function __construct($modelname = '', $table = null)
     {
-       return $this($modelname, $table);
+       $this($modelname, $table);
     }
     
     public function __invoke($modelname, $table) 

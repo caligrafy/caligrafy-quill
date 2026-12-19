@@ -145,7 +145,8 @@ $qa = "    Route::get(\"/qa/books/{id}\", \"QaController@books\");\n    Route::g
     . "    Route::download(\"/qa/books.csv\", \"list_books\", [\"filename\" => \"books.csv\", \"bom\" => true]);\n"
     . "    Route::download(\"/qa/books.json\", \"list_books\", [\"as\" => \"json\", \"filename\" => \"books.json\"]);\n"
     . "    Route::download(\"/qa/book.csv\", \"get_book\", [\"columns\" => [\"title\", \"id\"]]);\n"
-    . "    Route::download(\"/qa/files.zip\", \"qa_zip_files\", [\"as\" => \"zip\", \"root\" => \"public/uploads/qa-zip\", \"filename\" => \"files.zip\"]);\n";
+    . "    Route::download(\"/qa/files.zip\", \"qa_zip_files\", [\"as\" => \"zip\", \"root\" => \"public/uploads/qa-zip\", \"filename\" => \"files.zip\"]);\n"
+    . "    require __DIR__ . \"/../../../qa/fixtures/kept/routes.php\";\n";
 $s = str_replace("    Route::run();", $qa . "    Route::run();", $s);
 file_put_contents($f, $s);
 '
@@ -198,6 +199,10 @@ $COMPOSE exec -T web vendor/bin/phpunit --colors=never --do-not-cache-result || 
 echo
 echo "== HTTP tests"
 php qa/tests/http_tests.php || STATUS=1
+
+echo
+echo "== Async server: no visitor may see another's values"
+$COMPOSE exec -T web php qa/tests/leak_tests.php || STATUS=1
 
 echo
 echo "== Doctor tests (caligrafer doctor inside the web container, against the mocks)"

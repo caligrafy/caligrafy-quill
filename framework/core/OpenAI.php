@@ -89,7 +89,6 @@ class OpenAI extends \stdClass {
         $this->type = $mode['type'];
         $this->parameters = $mode['type'] == 'text'? DEFAULT_TEXT_PARAMETERS : DEFAULT_IMAGE_PARAMETERS;
         $this->_openai_url = $mode['endpoint'];
-        return $this;
 
     }
 

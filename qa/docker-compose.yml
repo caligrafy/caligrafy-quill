@@ -19,6 +19,8 @@ services:
 
   mysql:
     image: mysql:8.4
+    # the test data is small: about 100 MB of memory instead of 400, so that the suite runs next to other projects
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=32M", "--innodb-log-buffer-size=2M", "--key-buffer-size=1M", "--mysqlx=OFF", "--max-connections=60"]
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: quillqa

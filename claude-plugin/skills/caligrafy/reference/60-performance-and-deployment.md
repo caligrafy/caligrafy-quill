@@ -85,21 +85,85 @@ not cleared when the data changes. It expires.
 ## The async server (experimental)
 
 ```bash
-php caligrafer.php add async        # Workerman
+php caligrafer.php add async        # Workerman, once
+```
+
+With `ASYNC=on`, the production image puts a small, always running server in front of Apache (`ASYNC_WORKERS`
+processes, one per CPU by default and at least two). It does one thing on its own and one more when you ask for it.
+
+| Setting | What it answers itself | Runs your code? |
+|---|---|---|
+| `ASYNC=on` | public answers it keeps in memory ([below](#fast), 2.38.0) | no |
+| `ASYNC=on` and `ASYNC_CAPABILITIES=on` | the capabilities channel too ([below](#async-capabilities), 2.26.0) | yes, in processes that stay running |
+
+Apache answers every other request, unchanged.
+
+## Public pages from memory (2.38.0, experimental)
+
+Most visitors of a home page, a catalog or an article get the same page. Apache makes that page once, as always, and the
+async server hands the finished page to the next visitors. You choose the pages, with the same `cache` option as the
+response cache above.
+
+```php
+// application/config/routing/web.php
+Route::page('/books', 'Books/index', ['data' => ['books' => 'list_books'], 'cache' => 10]);
+```
+
+```ini
+ASYNC=on
+```
+
+A kept page is handed out for the seconds you give, then for at most as long again (10 seconds at most) while a fresh one
+is made. With `'cache' => 10`, a visitor may see a page that is up to 20 seconds old.
+
+### How one visitor's data stays out of another's page
+
+The async server runs none of your application's code for these pages, so it has no variable or object that could carry a
+value from one visitor to the next. Three rules protect the pages it keeps.
+
+1. **It keeps no visitor's page.** When a page is marked public, the async server asks Apache for a copy of its own. That
+   request carries no cookie, IP address, browser name, language or any other header of a visitor.
+2. **It keeps only what is marked public.** The answer must be complete, a `200`, marked `Cache-Control: public`, with no
+   cookie. A page with a form, a session or `=human()` is never kept.
+3. **It hands a copy only to an ordinary visit.** A request with any cookie, a token or a body goes to Apache. A signed-in
+   person always goes to Apache, for every page.
+
+The release checks of Caligrafy send thousands of different visitors at once to pages that print everything they know of
+who asks, and look for anyone's value in someone else's answer. They also break the server on purpose and confirm that the
+check then finds the leak.
+
+The choice of the pages stays yours. `cache` says that a page is the same for everyone, so do not put it on a page that
+changes with the visitor's country, device or IP address.
+
+### Good to know
+
+- An answer that came from memory has the header `X-Caligrafy: kept`, and `Age` says how many seconds old it is.
+- The address is compared exactly, with its query, its host and `http` or `https`. `/books?page=2` has a copy of its own.
+- The first two visits of an address go to Apache. Each process keeps its own copies, 32 MB at most, 1 MB per page.
+- In an app with several languages, a page whose language follows the visitor's browser is left to Apache.
+- `CACHE=off` turns this off together with the response cache. A visitor who reloads the page gets a fresh one.
+- Each process is replaced after about a million requests (`ASYNC_RENEW`), and finishes the visitors it is serving first.
+
+## Capabilities in running processes (2.26.0, experimental)
+
+`ASYNC_CAPABILITIES=on`, next to `ASYNC=on`, also lets the async server run capabilities itself, in processes that keep the
+application in memory. It answers `GET /capabilities` and `/capabilities/{name}`. Until 2.37, `ASYNC=on` alone did this.
+Since 2.38.0 it is a choice of its own, because code that stays in memory needs more care than a finished page.
+
+```bash
 php caligrafer.php async check      # which capabilities may run there, and why the others may not
 ```
 
-With `ASYNC=on`, the production image listens with the async server. Processes that keep the application in memory
-(`ASYNC_WORKERS`, one per CPU by default) answer the capabilities channel (`GET /capabilities`,
-`/capabilities/{name}`), and every other request (pages, forms, sign-in, files) goes to Apache unchanged. A request
-that brings the session cookie always goes to Apache.
-
 A capability runs there only when its class uses no session, cookie or superglobal (`$_SESSION`, `$_GET`, `$_SERVER`...),
-prints nothing, never calls `exit`, keeps no static state, is not `webOnly` and takes no file. `async check` names
-what stops each one, and Apache answers the others as before. After each request, what it left in memory is
-forgotten (the cache copies, a transaction, container instances). Its callers are tokens and visitors only.
+prints nothing, never calls `exit`, keeps no static state, is not `webOnly` and takes no file. Apache answers the others as
+before. After each request, what it left in memory is forgotten (the cache copies, a transaction, container instances).
+Its callers are tokens and visitors only, and a request with the session cookie always goes to Apache.
 
-In development, `php caligrafer.php async start --listen http://0.0.0.0:8081` answers on its own port.
+The check reads the capability's own class. It does not read the classes it calls, so a helper that keeps a value in a
+static property or in an object made at start can still show one caller's value to the next. Turn it on only for
+capabilities whose helpers keep nothing.
+
+In development, `php caligrafer.php async start --listen http://0.0.0.0:8081` runs the capabilities on its own port.
 
 ## Capability calls
 
@@ -113,5 +177,5 @@ the capability it calls. On 2 CPUs through Apache, a public read-only capability
 ## Measured
 
 The numbers of the benchmark (Docker, 2 CPUs and 1 GB for the app) are on the
-[benchmark dashboard](https://github.com/caligrafy/caligrafy-quill#performance) and in the release notes of
-[2.26.0](Release-notes:-2.26.0).
+[Why Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Why-Caligrafy) page and in the release notes of
+[2.38.0](https://github.com/caligrafy/caligrafy-quill/wiki/Release-notes:-2.38.0).

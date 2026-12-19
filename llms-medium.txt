@@ -1,4 +1,4 @@
-# Caligrafy Quill 2.37.4: the core documentation
+# Caligrafy Quill 2.38.0: the core documentation
 
 > The pages an agent needs to build a feature with Caligrafy Quill, in one file: how it works, a first capability with
 > its page, the capability's options, the routes that serve it, queries, tokens, REST, the JS client, MCP, tests and
@@ -790,7 +790,7 @@ docker compose exec dev-box php caligrafer.php test
 ```text
 PHPUnit 12.5.45 by Sebastian Bergmann and contributors.
 
-Runtime:       PHP 8.5.12
+Runtime:       PHP 8.6.1
 
 ...                                                                 3 / 3 (100%)
 

@@ -156,7 +156,7 @@ class Route extends \stdClass
             }
             //if evaluated route is not the same as uri, unset
             $currentPath = urldecode(implode('/', $route[$k]));
-            if ($currentPath != self::$_request->uri) {
+            if ($currentPath !== (string) self::$_request->uri) {     // as text: /2024.0 is not /2024 (2.38.0)
                 unset($route[$k]);
             }            
         } 

@@ -71,7 +71,7 @@ $areas = array(
     'API-AI' => array('AI', 'OpenAI, open models through OpenAI-compatible providers, the OpenAI Assistants and Watson.',
         array('OpenAI', 'Agent', 'Assistant', 'Watson')),
     'API-Interfaces' => array('Interfaces: REST, the JS client and MCP', 'The channels that serve the capabilities besides web pages.',
-        array('Rest', 'Client', 'Mcp\\Http', 'Mcp\\Server', 'Async\\Kernel', 'Async\\Eligibility', 'Async\\WorkermanServer')),
+        array('Rest', 'Client', 'Mcp\\Http', 'Mcp\\Server', 'Async\\Kernel', 'Async\\Eligibility', 'Async\\WorkermanServer', 'Async\\Answers')),
     'API-Snap' => array('Snap', 'Snap Cards and the assistant (namespace Caligrafy\\Snap): cards built from what capabilities declare, the conversation, the planner and the setup.',
         array('Snap\\Cards', 'Snap\\Hints', 'Snap\\Views', 'Snap\\Designer', 'Snap\\Conversation', 'Snap\\Planner', 'Snap\\Flow', 'Snap\\Input',
               'Snap\\Reads', 'Snap\\Say', 'Snap\\Consent', 'Snap\\Offers', 'Snap\\Shortcuts', 'Snap\\Tasks', 'Snap\\Discover', 'Snap\\Setup', 'Snap\\Shell')),

@@ -28,6 +28,7 @@ class Database extends \stdClass {
     private static $renderJson = false;
     private static $rowCount = 0;
     private static $depth = 0;
+    private static $lost = false;       // closed by the database inside a transaction
     private static $development = null;
 
     /**
@@ -137,7 +138,7 @@ class Database extends \stdClass {
             if (!self::$connection) {
                 throw new Exception(Errors::get('2003'), 2003);
             }
-            $stmt = self::$connection->prepare($query);
+            $stmt = self::prepared($query);
             if(!$stmt || !is_array($args)) {
                 throw new Exception(Errors::get('2003'), 2003);
             }
@@ -145,9 +146,55 @@ class Database extends \stdClass {
             if ((self::$development ?? self::development()) && (Query::$watching ?? Query::watching())) {
                 Query::observe($query);
             }
-            $stmt->execute($args);
+            try {
+                $stmt->execute($args);
+            } catch (\PDOException $e) {
+                // dropped while the statement ran: a read is made again, a write may have been made
+                if (!self::dropped($e) || !preg_match('/^\s*\(*\s*select\b/i', (string) $query)) {
+                    throw $e;
+                }
+                $stmt = self::prepared($query);
+                $stmt->execute($args);
+            }
             self::$rowCount = $stmt->rowCount();
             return self::render($stmt);
+    }
+
+
+    /**
+     * Prepares a statement; a connection the database closed meanwhile (restarted, idle for too long) is opened again
+     * (2.38.0): nothing has run yet, so nothing can be done twice
+     */
+    private static function prepared($query)
+    {
+        try {
+            return self::$connection->prepare($query);
+        } catch (\PDOException $e) {
+            if (!self::dropped($e)) {
+                throw $e;
+            }
+            return self::$connection->prepare($query);
+        }
+    }
+
+    /**
+     * Whether an error says that the database closed the connection: it is then opened again for the next statement.
+     * False inside a transaction, which is lost with its connection: its caller must hear of it.
+     * @return bool whether the statement may be tried again
+     */
+    private static function dropped(\PDOException $e)
+    {
+        if (!in_array((int) ($e->errorInfo[1] ?? 0), array(2006, 2013, 4031), true) && !in_array((string) ($e->errorInfo[0] ?? ''), array('57P01', '08006', '08003'), true)) {
+            return false;
+        }
+        $inside = self::$depth > 0 || (self::$connection && self::$connection->inTransaction());
+        if ($inside) {
+            self::$lost = true;      // opened again once the transaction is over (transaction(), endRequest())
+            return false;
+        }
+        self::$connection = null;
+        self::connect();
+        return (bool) self::$connection;
     }
 
 
@@ -232,6 +279,10 @@ class Database extends \stdClass {
         if (self::$connection) {
             self::reset(self::$connection);
         }
+        if (self::$lost) {
+            self::$connection = null;
+            self::$lost = false;
+        }
         self::$depth = 0;
         self::$rowCount = 0;
     }
@@ -242,6 +293,7 @@ class Database extends \stdClass {
     public static function useConnection($connection = null)
     {
         self::$connection = $connection;
+        self::$lost = false;
         self::$depth = 0;
     }
 
@@ -269,18 +321,31 @@ class Database extends \stdClass {
         if (self::$depth > 0 || $pdo->inTransaction()) {
             return $callback();
         }
-        $pdo->beginTransaction();
+        try {
+            $pdo->beginTransaction();
+        } catch (\PDOException $e) {
+            if (!self::dropped($e)) {
+                throw $e;
+            }
+            $pdo = self::$connection;      // closed while the process waited: opened again (2.38.0)
+            $pdo->beginTransaction();
+        }
         self::$depth++;
         try {
             $result = $callback();
             $pdo->commit();
         } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
+            if ($e instanceof \PDOException) {
+                self::dropped($e);        // remembers a connection that was lost
             }
+            self::reset($pdo);
             throw $e;
         } finally {
             self::$depth--;
+            if (self::$lost) {
+                self::$connection = null;
+                self::$lost = false;
+            }
         }
         return $result;
     }
