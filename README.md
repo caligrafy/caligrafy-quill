@@ -22,4 +22,4 @@ Once the project exists, open Claude Code in its folder and describe your app: t
 [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) has the documentation, and the
 [course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches it one lesson at a time.
 
-Version 1.49.4. License: MIT.
+Version 1.50.0. License: MIT.
