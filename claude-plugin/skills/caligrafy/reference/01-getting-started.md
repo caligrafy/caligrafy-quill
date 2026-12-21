@@ -182,7 +182,7 @@ Caligrafer is the framework's command line tool. You run it as `php caligrafer.p
 | `check` | reads your code for the framework's rules ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#check)) |
 | `update` | moves the project to a newer release ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#update)) |
 
-+ `php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.38.0` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
++ `php caligrafer.php version` prints the version of a project, such as `Caligrafy Quill 2.38.1` ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#version)).
 + The commands `service`, `capabilities`, `call`, `client`, `platform install`, `token`, `mcp` and `audit` handle capabilities, tokens, MCP and the audit log ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#service)).
 + When something does not work, `php caligrafer.php doctor` checks the project, the database and every service of `.env`, with a fix for each problem ([details](https://github.com/caligrafy/caligrafy-quill/wiki/Caligrafer#doctor)).
 

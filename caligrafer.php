@@ -931,6 +931,7 @@ switch(strtolower($argv[1])) {
 	case 'plugin':
 		// The Claude Code plugin of this project: its own source name, and where Claude Code reads it on this computer
 		$renamed = Caligrafy\PluginSource::ensureOwn('.');
+		Caligrafy\PluginSource::quietShared('.');
 		$name = Caligrafy\PluginSource::name('.');
 		if ($name === null) {
 			print("\n No .claude-plugin/marketplace.json: this project has no Claude Code plugin source (php caligrafer.php update brings it)\n\n");

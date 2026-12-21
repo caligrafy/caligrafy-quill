@@ -61,11 +61,36 @@ class PluginSource
         $enabled = $plugins[self::PLUGIN . '@' . self::SHARED] ?? true;
         unset($plugins[self::PLUGIN . '@' . self::SHARED]);
         $plugins[self::PLUGIN . '@' . $name] = $enabled;
+        // the plugin added from GitHub for the whole computer (caligrafy-quill@caligrafy) is off in this project: its own copy runs
+        $plugins[self::PLUGIN . '@' . self::SHARED] = false;
         $settings['enabledPlugins'] = $plugins;
 
         self::write("$root/" . self::MARKETPLACE, $marketplace);
         self::write("$root/" . self::SETTINGS, $settings);
         return $name;
+    }
+
+    /**
+     * Turns off, in a project that has its own source, the plugin added from GitHub for the whole computer
+     * (claude plugin marketplace add caligrafy/caligrafy-quill): without it the project would load the plugin twice
+     * @return bool true when .claude/settings.json changed
+     */
+    public static function quietShared($root = '.')
+    {
+        $root = rtrim($root, '/');
+        $name = self::name($root);
+        $settings = self::read("$root/" . self::SETTINGS);
+        if ($name === null || $name === self::SHARED || $settings === null || self::isFramework($root)) {
+            return false;
+        }
+        $plugins = (array) ($settings['enabledPlugins'] ?? array());
+        if (($plugins[self::PLUGIN . '@' . self::SHARED] ?? null) === false) {
+            return false;
+        }
+        $plugins[self::PLUGIN . '@' . self::SHARED] = false;
+        $settings['enabledPlugins'] = $plugins;
+        self::write("$root/" . self::SETTINGS, $settings);
+        return true;
     }
 
     /**

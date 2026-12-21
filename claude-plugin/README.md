@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.50.1** - Caligrafy Quill 2.38.1: the plugin added from GitHub for the whole computer is the other way in. In an empty folder, `/caligrafy-quill:idea` gets the framework first and then builds; inside a project it is turned off, so only the project's own copy runs. The Claude plugin directory reads a guidance-only edition on the branch `claude-plugin` (`qa/build-directory-plugin.py`: the caligrafy, plan and review skills in plain prose, which run nothing).
 - **1.50.0** - Caligrafy Quill 2.38.0: public pages handed out from memory by the async server (the `cache` option with `ASYNC=on`, experimental, off by default), `ASYNC_CAPABILITIES`, `ASYNC_RENEW`, G198-G199. The Docker images run PHP 8.6 (`mbstring` is installed in them, G44).
 - **1.49.4** - Caligrafy Quill 2.37.4: the idea skill looks at what the computer has before it asks for Docker. It uses Docker when it runs, or a local server (MAMP, XAMPP, LAMP) with PHP 8.3+, asks the person to start one that is installed, and offers Docker Desktop or MAMP, which the person installs, when there is neither. Its commands run wherever the project's server is.
 - **1.49.3** - Caligrafy Quill 2.37.3: the plugin describes Caligrafy the way the site, the README and the course now do, as an AI-native framework that turns an idea into a real app for the web, phones and tablets, with code that is easy to learn, change and write yourself.

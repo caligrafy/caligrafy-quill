@@ -78,6 +78,10 @@ You'll only approve sign-ins in your browser; I'll ask before spending any credi
   if one is taken (another project), use a `docker-compose.override.yml` with other host ports as the
   [server skill](../server/SKILL.md) says, and use those ports in every URL (2.24.0+ `quickstart` and `server start`
   print the ports Docker published; before 2.24.0 they printed `8080`, G78).
+- **No Caligrafy here** (no `caligrafer.php` in the folder: the plugin was added from GitHub for the whole computer):
+  get the framework first, then work inside it. In an empty folder, `git clone https://github.com/caligrafy/caligrafy-quill.git .`;
+  otherwise into a new folder named after the app, `git clone https://github.com/caligrafy/caligrafy-quill.git <name>`,
+  and run every later command there. The plan's OK covers it. Never clone into a folder that holds someone's files.
 - If `application/` does not exist, set the project up: `.bin/caligrafer quickstart` (without `--example`). It asks to
   delete the framework's `.git`: answer yes (the plan's OK covers it; the app gets its own history). In a folder that
   is not a clone of the framework, never delete a `.git`. If the project is set up already, check it with

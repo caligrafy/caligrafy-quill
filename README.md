@@ -24,6 +24,20 @@ claude
 /caligrafy-quill:idea A reading list: I add books I want to read, mark them as read, and rate them from 1 to 5.
 ```
 
+**Or add Caligrafy to Claude Code once, for every folder.** Install the plugin from GitHub, then start Claude Code in an
+empty folder and describe your idea the same way. Claude gets the framework into that folder before it builds:
+
+```bash
+claude plugin marketplace add caligrafy/caligrafy-quill
+claude plugin install caligrafy-quill@caligrafy
+```
+```
+/caligrafy-quill:idea A reading list: I add books I want to read, mark them as read, and rate them from 1 to 5.
+```
+
+Inside a Caligrafy project, the project's own copy of the plugin runs and this one stays off, so each project keeps the
+plugin of its own release. `claude plugin marketplace update caligrafy` brings the newest one for new folders.
+
 Claude then works in three steps, and you take part in each one:
 
 | | You | Claude and Caligrafy |

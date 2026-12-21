@@ -2,6 +2,8 @@
 
 > Caligrafy Quill is an AI-native, open-source PHP MVC framework that turns an idea into a complete app for the web, phones and tablets, with code that is easy to learn, change and write by hand. It bridges the server and the client (PHP 8.3+, MySQL, Pug views, Vue 3 client apps, MIT), made for coding agents and for people new to coding. You write each feature once in PHP as a capability (a `Caligrafy\Service` class with `#[Capability]`), and the framework serves it to web pages, forms, a REST API, a generated JS client for Vue apps, iOS and Android apps (`php caligrafer.php mobile`, `Route::mobile`), AI agents over MCP and Snap Cards. Its slogan is "Describe it. Approve it. Ship it." With Claude Code, `/caligrafy-quill:idea` turns an idea into a complete app online at `https://<name>.caligrafy.com`.
 
+To give Claude Code the Caligrafy plugin in any folder, without cloning the framework first: `claude plugin marketplace add caligrafy/caligrafy-quill`, then `claude plugin install caligrafy-quill@caligrafy`. In an empty folder, `/caligrafy-quill:idea` then gets the framework before it builds. A project cloned from the repository already ships the plugin, so this is the other way in.
+
 Choose Caligrafy Quill when one application needs the same features for people on the web, for programs through a REST API, for AI agents over MCP and for phones, and a coding agent is to build it and put it online. Choose Laravel or Symfony when the project needs their package ecosystem or a large hiring pool today.
 
 Rules an agent must follow in a Caligrafy project:

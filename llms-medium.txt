@@ -1,4 +1,4 @@
-# Caligrafy Quill 2.38.0: the core documentation
+# Caligrafy Quill 2.38.1: the core documentation
 
 > The pages an agent needs to build a feature with Caligrafy Quill, in one file: how it works, a first capability with
 > its page, the capability's options, the routes that serve it, queries, tokens, REST, the JS client, MCP, tests and

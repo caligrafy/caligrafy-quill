@@ -64,6 +64,9 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.38.1: nothing to change in the project's code; the plugin is 1.50.1, and the update turns off the plugin added from
+  GitHub for the whole computer in the project's `.claude/settings.json` (`caligrafy-quill@caligrafy: false`), so only the
+  project's own copy runs.
 + 2.38.0: nothing to change in the project's code; the plugin is 1.50.0 (restart `claude` in the folder to load it).
   Public pages from memory (`cache` with `ASYNC=on`, G198) are optional and off: offer them, never turn them on unasked. A
   project that already has `ASYNC=on` needs `ASYNC_CAPABILITIES=on` to keep running capabilities there (G199) and

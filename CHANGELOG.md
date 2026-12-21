@@ -6,6 +6,17 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.38.1] - 2026-12-21
+
+### Added
+- **Another way in for Claude Code users.** Add the plugin once for the whole computer (`claude plugin marketplace add caligrafy/caligrafy-quill`, then `claude plugin install caligrafy-quill@caligrafy`) and give `/caligrafy-quill:idea` your idea in any empty folder: Claude gets the framework into that folder first, then builds. Cloning the framework first still works as before.
+
+### Fixed
+- Inside a project, the plugin added from GitHub for the whole computer is turned off (`caligrafy-quill@caligrafy` set to `false` in the project's `.claude/settings.json`), so it is never loaded next to the project's own copy. `initialize`, `update` and `php caligrafer.php plugin` do it.
+
+### Changed
+- The edition of the plugin for Anthropic's Claude plugin directory (the branch `claude-plugin`, built by `qa/build-directory-plugin.py`) is now guidance only: three skills in plain prose (caligrafy, plan, review) that run nothing, so the directory's automated check can accept it without a review by a person. Projects keep the full plugin.
+
 ## [2.38.0] - 2026-12-18
 
 ### Added

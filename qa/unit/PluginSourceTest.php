@@ -44,10 +44,31 @@ final class PluginSourceTest extends TestCase
         $settings = json_decode(file_get_contents("$this->dir/.claude/settings.json"), true);
         $this->assertSame(['source' => ['source' => 'directory', 'path' => './']], $settings['extraKnownMarketplaces'][$name]);
         $this->assertArrayNotHasKey('caligrafy', $settings['extraKnownMarketplaces']);
-        $this->assertSame([ "caligrafy-quill@$name" => true], $settings['enabledPlugins']);
+        $this->assertSame([ "caligrafy-quill@$name" => true, 'caligrafy-quill@caligrafy' => false], $settings['enabledPlugins']);
         $this->assertSame(['allow' => ['Bash(php -l:*)']], $settings['permissions']);      // the rest is kept
         $this->assertNull(PluginSource::ensureOwn($this->dir));                            // once only
         $this->assertSame($name, PluginSource::name($this->dir));
+    }
+
+    public function testAProjectWithItsOwnSourceTurnsOffThePluginAddedFromGitHub(): void
+    {
+        $name = PluginSource::ensureOwn($this->dir);
+        $settings = json_decode(file_get_contents("$this->dir/.claude/settings.json"), true);
+        unset($settings['enabledPlugins']['caligrafy-quill@caligrafy']);                    // a project renamed before 2.38.1
+        file_put_contents("$this->dir/.claude/settings.json", json_encode($settings));
+        $this->assertTrue(PluginSource::quietShared($this->dir));
+        $settings = json_decode(file_get_contents("$this->dir/.claude/settings.json"), true);
+        $this->assertFalse($settings['enabledPlugins']['caligrafy-quill@caligrafy']);
+        $this->assertTrue($settings['enabledPlugins']["caligrafy-quill@$name"]);
+        $this->assertSame(['allow' => ['Bash(php -l:*)']], $settings['permissions']);
+        $this->assertFalse(PluginSource::quietShared($this->dir));                          // once only
+    }
+
+    public function testTheSharedSourceItselfIsNeverTurnedOff(): void
+    {
+        $this->assertFalse(PluginSource::quietShared($this->dir));                          // still "caligrafy": not renamed yet
+        $settings = json_decode(file_get_contents("$this->dir/.claude/settings.json"), true);
+        $this->assertTrue($settings['enabledPlugins']['caligrafy-quill@caligrafy']);
     }
 
     public function testConnectRegistersAndInstallsWithTheClaudeCommand(): void

@@ -93,9 +93,9 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
    committing and tagging, `bash qa/tests/tooling_tests.sh` must pass entirely.
 5. Commit only the files of this change (`git status`; other sessions may share the folder), with the attribution
    lines of the conversation; tag `git tag -a vX.Y.Z -m "Caligrafy Quill X.Y.Z"`; push `master`, the tag and the wiki. Then rebuild the directory edition on the branch `claude-plugin`
-   (Anthropic's Claude plugin directory reads it: the skills and the reviewer only, no hook, scripts, reference pages, nor
-   the idea, new-app, ship, update and marketplace skills; nothing fetched, installed or sent,
-   under 500 KiB, since only Verified organizations may ship more; projects keep the full plugin):
+   (Anthropic's Claude plugin directory reads it: guidance only, the three prose skills of `qa/directory-edition/`
+   (caligrafy, plan, review), with none of the words its automated check flags, which the builder refuses; projects keep
+   the full plugin). A change to the framework's rules goes into those three files too:
    `python3 qa/build-directory-plugin.py --branch && git push origin claude-plugin`. Every release, whatever changed.
 6. The GitHub release (`gh release create vX.Y.Z --title "Caligrafy Quill X.Y.Z" --notes-file <its CHANGELOG
    section>`, `--latest` for the newest): it is public, so ask the maintainer first. Until it exists, projects running

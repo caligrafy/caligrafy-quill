@@ -135,6 +135,9 @@ class Updater
             if ($name = PluginSource::ensureOwn($this->root)) {
                 $this->out(" Claude Code plugin source: $name (its own name: the shared \"caligrafy\" gave every project the first one's plugin)");
             }
+            if (PluginSource::quietShared($this->root)) {
+                $this->out(" Claude Code: the plugin added from GitHub for the whole computer is off in this project (its own copy runs)");
+            }
             // the new claude-plugin/ reaches Claude Code only through its own copy: registered, installed, refreshed
             if (PluginSource::name($this->root) !== null) {
                 PluginSource::connect($this->root, function ($line) { $this->out(" $line"); }, $this->runner);

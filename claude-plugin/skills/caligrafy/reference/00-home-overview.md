@@ -31,6 +31,10 @@ claude
 ```
 /caligrafy-quill:idea A reading list: I add books I want to read, mark them as read, and rate them from 1 to 5.
 ```
+You can also add Caligrafy to Claude Code once for every folder, with `claude plugin marketplace add caligrafy/caligrafy-quill`
+and `claude plugin install caligrafy-quill@caligrafy`, then give your idea in an empty folder. Claude gets the framework
+there first.
+
 You say OK once, at the plan. After that you only approve sign-ins on GitHub's and Caligrafy Cloud's own pages, which
 Claude opens for you. Claude never asks for a password or a key, and it asks before spending credits.
 [Quickstart with Claude](https://github.com/caligrafy/caligrafy-quill/wiki/Quickstart-with-Claude) walks through it.
