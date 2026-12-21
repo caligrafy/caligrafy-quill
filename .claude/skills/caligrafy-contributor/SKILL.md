@@ -97,6 +97,10 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
    (caligrafy, plan, review), with none of the words its automated check flags, which the builder refuses; projects keep
    the full plugin). A change to the framework's rules goes into those three files too:
    `python3 qa/build-directory-plugin.py --branch && git push origin claude-plugin`. Every release, whatever changed.
+   The plugin is published in Anthropic's directory (21 December 2026): after the push, tell the maintainer that the
+   submission must be refreshed at claude.ai/directory/manage with the new commit of `claude-plugin` (its short hash),
+   and keep every web address out of the edition's skills (only its README and the manifest's link fields may have
+   one, or the update is stopped; the builder refuses them).
 6. The GitHub release (`gh release create vX.Y.Z --title "Caligrafy Quill X.Y.Z" --notes-file <its CHANGELOG
    section>`, `--latest` for the newest): it is public, so ask the maintainer first. Until it exists, projects running
    `php caligrafer.php update` without a version are not offered it.

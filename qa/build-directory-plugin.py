@@ -85,7 +85,8 @@ def manifest():
     keep = {k: full[k] for k in ('name', 'version', 'author', 'homepage', 'repository', 'license') if k in full}
     keep['description'] = DESCRIPTION
     keep['keywords'] = KEYWORDS
-    order = ('name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords')
+    keep['icon'] = './.claude-plugin/icon.png'     # the directory's listing icon (Claude Code ignores it)
+    order = ('name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'icon')
     return {k: keep[k] for k in order if k in keep}
 
 
@@ -125,7 +126,15 @@ def check(out):
                 problems.append(rel + ': only Markdown, JSON and images')
                 continue
             text = data.decode('utf-8')
-            # web addresses do not stop a new plugin; only their text is read
+            # once the plugin is live, a web address stops an update that changes its text, unless it is only in the
+            # top-level README or in link fields of the manifest (homepage, repository, author's url)
+            if rel != 'README.md':
+                scan = text
+                if rel.endswith('plugin.json'):
+                    m = json.loads(text)
+                    scan = json.dumps({k: v for k, v in m.items() if k not in ('homepage', 'repository', 'author')})
+                for u in re.findall(r'https?://\S+', scan):
+                    problems.append('%s: a web address outside the README (%s)' % (rel, u))
             text = re.sub(r'https?://\S+?(?=[)\s>"]|$)', '', text)
             for number, line in enumerate(text.split('\n'), 1):
                 for pattern, why in FLAGGED:
