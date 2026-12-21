@@ -83,6 +83,8 @@ Version %s. License: MIT.
 def manifest():
     full = json.load(open(os.path.join(SOURCE, '.claude-plugin/plugin.json')))
     keep = {k: full[k] for k in ('name', 'version', 'author', 'homepage', 'repository', 'license') if k in full}
+    # only homepage and repository carry a web address: an update of a live plugin is stopped by any other
+    keep['author'] = {'name': full['author']['name']}
     keep['description'] = DESCRIPTION
     keep['keywords'] = KEYWORDS
     keep['icon'] = './.claude-plugin/icon.png'     # the directory's listing icon (Claude Code ignores it)
@@ -128,11 +130,15 @@ def check(out):
             text = data.decode('utf-8')
             # once the plugin is live, a web address stops an update that changes its text, unless it is only in the
             # top-level README or in link fields of the manifest (homepage, repository, author's url)
+            if rel.startswith('skills/'):
+                # the exemption of the README and the link fields holds only while no other text names them
+                for m in re.finditer(r'(?i)\b(readme|changelog|licen[cs]e file|plugin\.json|manifest|homepage|repository)\b', text):
+                    problems.append('%s: names the README or a link field (%s)' % (rel, m.group(0)))
             if rel != 'README.md':
                 scan = text
                 if rel.endswith('plugin.json'):
                     m = json.loads(text)
-                    scan = json.dumps({k: v for k, v in m.items() if k not in ('homepage', 'repository', 'author')})
+                    scan = json.dumps({k: v for k, v in m.items() if k not in ('homepage', 'repository')})
                 for u in re.findall(r'https?://\S+', scan):
                     problems.append('%s: a web address outside the README (%s)' % (rel, u))
             text = re.sub(r'https?://\S+?(?=[)\s>"]|$)', '', text)

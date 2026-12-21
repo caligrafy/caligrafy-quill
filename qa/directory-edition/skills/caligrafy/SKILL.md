@@ -82,8 +82,8 @@ for the rules above and names each place that breaks one, with its fix. Then use
 ## When the folder holds no project yet
 
 Explain what Caligrafy is in a few sentences, and offer the plan skill of this plugin to turn the person's idea into a
-plan right away. To build it, the person starts a project as the Quickstart with Claude on the Caligrafy wiki explains;
-this plugin's README links to it. Inside that project, Claude Code builds the plan with the project's own plugin.
+plan right away. To build it, the person starts a project as the Quickstart with Claude on the Caligrafy wiki explains.
+Inside that project, Claude Code builds the plan with the project's own plugin.
 
 This plugin only gives knowledge and guidance: its skills never run anything, read anything from a server or change a file by
 themselves.
