@@ -52,5 +52,5 @@ Then wait for their OK or their changes. A change gives a new version of the pla
 ## When the folder holds no project
 
 The plan is still useful: show it. To build it, the person starts a project as the Quickstart with Claude on the
-Caligrafy wiki explains (this plugin's README links to it), opens Claude Code in that project, and gives the approved
+Caligrafy wiki explains, opens Claude Code in that project, and gives the approved
 plan to the project's plugin there.
