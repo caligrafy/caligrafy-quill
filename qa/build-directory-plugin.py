@@ -29,6 +29,8 @@ LIMIT = 500 * 1024          # the directory's limit on the text files of a plugi
 DESCRIPTION = ('Knowledge and guidance for Caligrafy Quill, the AI-native framework that turns an idea into a real app '
                'for the web, phones and tablets. Explains the framework and its rules, turns an idea into a plan to '
                'approve, and reviews Caligrafy code. Guidance only: it runs nothing and changes no file.')
+# the identity of the live listing (published 21 December 2026): the directory refuses an update that changes it
+LIVE = {'name': 'caligrafy-quill', 'author': {'name': 'Dory Azar', 'url': 'https://github.com/caligrafy'}}
 KEYWORDS = ['caligrafy', 'quill', 'php', 'framework', 'capabilities', 'vue', 'pug', 'mysql']
 
 # what the directory's automated check flags (its own messages, December 2026): install steps, downloads and shell
@@ -83,8 +85,7 @@ Version %s. License: MIT.
 def manifest():
     full = json.load(open(os.path.join(SOURCE, '.claude-plugin/plugin.json')))
     keep = {k: full[k] for k in ('name', 'version', 'author', 'homepage', 'repository', 'license') if k in full}
-    # only homepage and repository carry a web address: an update of a live plugin is stopped by any other
-    keep['author'] = {'name': full['author']['name']}
+    # name, displayName and author must stay what the live listing has, or the directory refuses the update
     keep['description'] = DESCRIPTION
     keep['keywords'] = KEYWORDS
     keep['icon'] = './.claude-plugin/icon.png'     # the directory's listing icon (Claude Code ignores it)
@@ -138,7 +139,7 @@ def check(out):
                 scan = text
                 if rel.endswith('plugin.json'):
                     m = json.loads(text)
-                    scan = json.dumps({k: v for k, v in m.items() if k not in ('homepage', 'repository')})
+                    scan = json.dumps({k: v for k, v in m.items() if k not in ('homepage', 'repository', 'author')})
                 for u in re.findall(r'https?://\S+', scan):
                     problems.append('%s: a web address outside the README (%s)' % (rel, u))
             text = re.sub(r'https?://\S+?(?=[)\s>"]|$)', '', text)
@@ -146,6 +147,15 @@ def check(out):
                 for pattern, why in FLAGGED:
                     for m in re.finditer(pattern, line):
                         problems.append('%s:%d: %s (%s)' % (rel, number, why, m.group(0)))
+    try:
+        m = json.load(open(os.path.join(out, '.claude-plugin/plugin.json')))
+        for k, v in LIVE.items():
+            if m.get(k) != v:
+                problems.append('.claude-plugin/plugin.json: %s differs from the live listing (%r)' % (k, m.get(k)))
+        if 'displayName' in m:
+            problems.append('.claude-plugin/plugin.json: displayName, which the live listing does not have')
+    except (OSError, ValueError) as e:
+        problems.append('.claude-plugin/plugin.json: ' + str(e))
     for folder in ('hooks', 'agents', 'scripts', 'commands'):
         if os.path.exists(os.path.join(out, folder)):
             problems.append(folder + '/: none in this edition')
