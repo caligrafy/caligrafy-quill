@@ -194,8 +194,9 @@ def branch():
 
 
 def full_branch():
-    """The complete plugin for its own listing in the directory: claude-plugin/ copied, as it is, to the root of the
-    branch `claude-plugin-full`. Master's .gitattributes export rules would make the directory's archive differ from
+    """The complete plugin for its own listing in the directory: claude-plugin/ copied, as it is, to the folder
+    caligrafy-quill/ of the branch `claude-plugin-full` (the live light listing already uses this repository at its root,
+    and the directory refuses a second submission for the same repository and path). Master's .gitattributes export rules would make the directory's archive differ from
     what people install, and they must stay, so that branch has the plugin alone (no push)"""
     import subprocess
     import tempfile
@@ -214,9 +215,7 @@ def full_branch():
             if entry != '.git':
                 p = os.path.join(work, entry)
                 shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-        for entry in os.listdir(SOURCE):
-            src = os.path.join(SOURCE, entry)
-            (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, os.path.join(work, entry))
+        shutil.copytree(SOURCE, os.path.join(work, 'caligrafy-quill'))
         wgit = lambda *a: subprocess.run(['git', '-C', work] + list(a), check=True, capture_output=True, text=True).stdout.strip()
         wgit('add', '-A')
         if not wgit('status', '--porcelain'):
