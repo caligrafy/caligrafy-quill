@@ -1022,4 +1022,5 @@ was sent between the sign-in and the first page. Use `Auth::accounts('User', ['c
 (`authorize(['id' => ..., 'username' => ..., 'permissions' => ...])`), and `check` asks that site every 5 minutes whether
 the account still exists (false signs them out; null, when it cannot tell, does not). Delete people on the site that has
 their account (Caligrafy Cloud's `delete_account`), never a local copy. `Route::auth` is refused with it. Since 2.39.1 `update` adds none of the users files back to such a project
-(`held`). Proof: `qa/unit/AuthAccountsTest.php`, `qa/unit/UpgraderTest.php`.
+(`held`). Before 2.39.2 a `check` whose own code asked `authorized()` (an API client that signs out on a 401) started the
+check again in a loop, hundreds of calls to the other site and a timeout: update, or keep `authorized()` out of it. Proof: `qa/unit/AuthAccountsTest.php`, `qa/unit/UpgraderTest.php`.

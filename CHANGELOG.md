@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.39.2] - 2026-12-22
+
+### Fixed
+- `Auth::accounts`: a `check` whose own code asks whether someone is signed in (an API client that signs out when the other site refuses it, for instance) no longer starts the check again in a loop. While the check runs, `authorized()` does not start another one.
+
 ## [2.39.1] - 2026-12-22
 
 ### Fixed

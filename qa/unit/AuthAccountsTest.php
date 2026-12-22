@@ -82,6 +82,23 @@ final class AuthAccountsTest extends TestCase
         $this->assertTrue(Auth::authorized());
     }
 
+    public function testACheckThatAsksWhetherSomeoneIsSignedInDoesNotStartItself(): void
+    {
+        // the check's own code (an API client that signs out on a refusal) asks authorized() again: once, not in a loop
+        $calls = 0;
+        Auth::accounts(QaAuthUser::class, array('check' => function () use (&$calls) {
+            $calls++;
+            if ($calls > 5) throw new LogicException('the check started itself again');
+            if (Auth::authorized()) Auth::unauthorize();
+            return false;
+        }));
+        Auth::authorize($this->ann());
+        $_SESSION[Auth::CHECKED] = time() - 301;
+        $this->assertFalse(Auth::authorized());
+        $this->assertSame(1, $calls);
+        $this->assertNull(Auth::user());
+    }
+
     public function testATokenOfAPersonNeedsFind(): void
     {
         $token = array('id' => 1, 'user_id' => 7, 'scopes' => array('*'));

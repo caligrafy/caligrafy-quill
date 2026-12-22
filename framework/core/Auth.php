@@ -25,6 +25,7 @@ class Auth extends \stdClass {
     private static $accounts = null;
     // the session key of the last time Auth::accounts' check found the account
     const CHECKED = '__authorization_checked';
+    private static $checking = false;   // the check of Auth::accounts is running (stillThere)
     
     /**
      * Activate API by creating an API token
@@ -186,13 +187,17 @@ class Auth extends \stdClass {
     private static function stillThere()
     {
         $check = self::$accounts['check'];
-        if ($check === null || time() - (int) ($_SESSION[self::CHECKED] ?? 0) < self::$accounts['every']) {
+        // while the check runs, the code it calls may ask authorized() again: it does not start another check (2.39.2)
+        if ($check === null || self::$checking || time() - (int) ($_SESSION[self::CHECKED] ?? 0) < self::$accounts['every']) {
             return true;
         }
+        self::$checking = true;
         try {
             $exists = call_user_func($check, self::user());
         } catch (\Throwable $e) {
             $exists = null;     // the other site cannot answer: the person stays signed in, and it is asked again next time
+        } finally {
+            self::$checking = false;
         }
         if ($exists === false) {
             self::unauthorize();
