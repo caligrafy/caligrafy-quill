@@ -208,6 +208,46 @@ $books = Book::where('author_id', 3)->with('author', 'tags')->paginate(20);     
 
 - **N+1 prevention (2.26.0)**: models a query returns as a result of 2 rows or more (`get()`, `paginate()`, `chunk()`) are remembered (a WeakMap); calling a relation method on one (`hasOne`, `hasMany`, `belongsTo`, `belongsToMany`) throws `Caligrafy\LazyLoadingException` (`LogicException`, code 2004, `[ERROR 2004] Lazy loading prevented: ...` with the `with('<relation>')` fix and the caller's file and line) when `Model::strictRelations()` (APP_ENV not production and `STRICT_RELATIONS` not false; `Model::$strictRelations` forces it), else logs one warning per request and relation (`Query::$logger` or `error_log`). `$model->lazy()->relation()` allows one call, `#[Caligrafy\Lazy]` on the method always; `attach()`/`detach()` use `lazy()`. A model read alone and the legacy `find()`/`all()`/`search()` are not checked. `Query::forgetShapes()` also forgets the lazy warnings (`Model::forgetLazyWarnings()`).
 
+## <a name="datalist"></a>Lists of records (`Caligrafy\DataList`, 2.40.0, `framework/core/DataList.php`, `application/views/default/modules/datalist.pug`, `public/js/datalist.js`)
+
+```php
+// in the page's capability (its $rules declare the inputs: 'q' => '', 'show' => '', 'page' => '')
+return DataList::of(Book::where('shelf', 3)->latest(), $input, array(
+    'search' => array('title', 'author'),                                          // columns (LIKE), or for rows: fields or function ($row)
+    'filters' => array('read' => array('Read', function ($q) { $q->whereNotNull('read_at'); })),   // rows: function ($row): bool
+    'noun' => array('book', 'books'),
+));
+```
+```pug
+include ../default/modules/datalist
++datalist($page, $home . 'books')
+  ul.cq-rows
+    each $book in $page['rows']
+      li.cq-row ...
+```
+- `DataList::of($source, array $input, array $options)`: `$source` is an array of rows (arrays or objects) or a `Query`.
+  Up to `from` records (20) it returns them all, no tools (`browse` false). Past it: a search that keeps the records
+  holding **every** word of `q` (100 characters, spaces folded), quick filters with the number each holds **among what the
+  search found**, and pages of `per_page` (20, a page past the last is the last). An odd input (an array, an unknown
+  filter, `page=abc`) shows the first page of every record, never an error.
+- Options: `search`, `filters` (key => [label, test]), `group` (rows only: `function ($row)` returning `['key', 'label']`:
+  one filter per value found, the fullest first; a chosen one the search empties stays with 0), `all` ('All', always first),
+  `default` (the filter without one in the address, 'all'), `always` (true: the quick filters show at any size; the search
+  and the pages still wait for 21 records), `from`, `per_page`, `param` (the filter's name in the address, 'show'), `noun`.
+- Returns `rows` (this page), `browse`, `filtering`, `searching`, `total`, `found` (after the search), `matches` (after the
+  filter), `q`, `filter`, `filters` ([key, label, count]), `page`, `pages`, `per_page`, `param`, `noun`, `all`, `default`.
+  With a query: one `COUNT(*)` for the total, one per filter, then `paginate()`; the rows are what the query gives.
+- `DataList::link($list, $address, $change)`: the address with q, the filter and page changed (`['page' => 2]`); the
+  defaults leave it. `DataList::count($list, $n)`: "1 book" / "12 books".
+- `+datalist($list, $address)` (the mixin of `datalist.pug`, added to every project by `update`): the search behind its
+  icon (`form.cq-list-search`, GET), the filters (`nav.cq-segments.cq-filter-bar`; an empty one not chosen is a greyed
+  `span.cq-filter-empty`), the line "N books for “word” · Clear the search", the block (the page's rows: shown when there
+  are rows, and when there are none at all, for the page's own empty state), "No results in X" with the filters the
+  search did find, and `nav.cq-pager`. No tools at all when the list has no record. It loads `public/js/datalist.js` once
+  a page: the filters that do not fit on one row go in More, and typing asks the page again and swaps the results and the
+  filters in place (`history.replaceState`), without the script a plain form and links. Several lists on one page work.
+- Proof: `qa/unit/DataListTest.php` (rows, groups, links, and a query on SQLite).
+
 ## Validator (`Caligrafy\Validator extends \GUMP`)
 
 ```php

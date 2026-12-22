@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.40.0] - 2026-12-22
+
+### Added
+- Lists of records: `Caligrafy\DataList::of($rowsOrQuery, $input, $options)` turns the records of a page (rows in hand, or a query of the query builder) into what the page shows. Up to 20 records, all of them. Past 20, a search that keeps the records holding every word typed, quick filters with the number each one holds among what the search found, and pages of 20. Filters are named (`filters`) or found in the rows (`group`), can show at any size (`always`), and an odd address shows the first page rather than an error. `DataList::link()` and `DataList::count()` help the view.
+- `application/views/default/modules/datalist.pug`: the mixin `+datalist($list, $address)` shows it around the page's own rows: the search behind its icon, the filters on one row with their counts (an empty one greyed out), the line of what the search found with Clear the search, an empty state that leads to the filters where the search did find records, and the pages. `update` adds it to every project.
+- `public/js/datalist.js`: the filters that do not fit on one row go in a More menu, and the list follows the typing without leaving the page. Without it, the search is a form and the filters scroll sideways.
+- `public/css/layout.css`: the styles of the lists (`.cq-list`, `.cq-list-tools`, `.cq-list-search`, `.cq-filter-bar`, `.cq-filter-more`, `.cq-list-result`, `.cq-list-empty`, `.cq-pager`), and links in `.cq-segments`.
+
 ## [2.39.2] - 2026-12-22
 
 ### Fixed

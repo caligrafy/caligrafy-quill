@@ -131,7 +131,7 @@ Claude call the same capability, under the same rules and the same permissions, 
 audit log.
 
 The framework also gives you what every application needs around its features. It includes routes, sign-in and
-passkeys, forms, a query builder, migrations, payments, notifications, scheduled and background jobs, translations,
+passkeys, forms, a query builder, lists that search, filter and page themselves, migrations, payments, notifications, scheduled and background jobs, translations,
 tests and a production Docker image. The `caligrafer` command creates and checks each part, and the
 [Caligrafy course](https://github.com/caligrafy/caligrafy-quill-course) teaches the framework step by step.
 

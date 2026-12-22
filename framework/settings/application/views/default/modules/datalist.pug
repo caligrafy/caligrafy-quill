@@ -1,0 +1,106 @@
+//- A list of records with a search, quick filters and pages (2.40.0): the view of Caligrafy\DataList.
+//-   include ../default/modules/datalist
+//-   +datalist($page['list'], $home . 'books')
+//-     ul.cq-rows
+//-       each $book in $page['list']['rows']
+//-         li.cq-row ...
+//- The rows are the block: they show when the list has rows, and when it has none at all (the page's own empty
+//- state). Past 20 records the search and the pages show; the quick filters too, or always with 'always' => true.
+//- public/js/datalist.js fits the filters on one row (the others go in More) and follows the typing.
+mixin datalist($list, $address)
+  - $dlLink = function (array $change) use ($list, $address) { return \Caligrafy\DataList::link($list, $address, $change); }
+  - $dlFound = $list['found'] ?? $list['total']
+  - $dlHere = $list['all']
+  - $dlHere = array_column($list['filters'], 'label', 'key')[$list['filter']] ?? $dlHere
+  - $dlId = 'list-q-' . substr(md5((string) $address), 0, 6)
+  .cq-list(data-list)
+    //- nothing at all: nothing to search or filter (the page shows its own empty state)
+    if ($list['filtering'] || $list['searching']) && $list['total'] > 0
+      .cq-list-tools
+        if $list['searching']
+          //- the search: its icon opens the field right here in the row (the field grows while it has the focus or a word)
+          form.cq-list-search(method='GET', action=$address, role='search')
+            label(for=$dlId, title='Search ' . $list['noun'][1])
+              svg(viewBox='0 0 24 24', width='18', height='18', fill='none', stroke='currentColor', stroke-width='1.8', stroke-linecap='round', stroke-linejoin='round', aria-hidden='true')
+                circle(cx='11', cy='11', r='7')
+                path(d='M20 20l-3.5-3.5')
+            if $list['filter'] !== $list['default']
+              input(type='hidden', name=$list['param'], value=$list['filter'])
+            input(id=$dlId, type='search', name='q', value=$list['q'], maxlength='100', placeholder='Search ' . $list['noun'][1], aria-label='Search ' . $list['noun'][1], enterkeyhint='search')
+        if $list['filtering']
+          nav.cq-segments.cq-filter-bar(aria-label='Filters')
+            a(href=$dlLink(array($list['param'] => 'all')), class=$list['filter'] === 'all' ? 'active' : '', aria-current=$list['filter'] === 'all' ? 'page' : false)
+              = $list['all']
+              if $dlFound > 0
+                span.cq-filter-count(aria-hidden='true')= $dlFound
+            each $dlF in $list['filters']
+              //- a filter with nothing in it (and not the one shown) is there, greyed out, to say so
+              if $dlF['count'] === 0 && $dlF['key'] !== $list['filter']
+                span.cq-filter-empty(aria-disabled='true')= $dlF['label']
+              else
+                a(href=$dlLink(array($list['param'] => $dlF['key'])), class=$list['filter'] === $dlF['key'] ? 'active' : '', aria-current=$list['filter'] === $dlF['key'] ? 'page' : false, aria-label=$dlF['count'] > 0 ? $dlF['label'] . ', ' . $dlF['count'] : $dlF['label'])
+                  = $dlF['label']
+                  if $dlF['count'] > 0
+                    span.cq-filter-count(aria-hidden='true')= $dlF['count']
+          //- the filters that do not fit on the row: moved here by datalist.js (without it, the row scrolls sideways)
+          details.cq-filter-more(hidden)
+            summary(aria-label='More filters')
+              span.cq-filter-more-label More
+              svg(viewBox='0 0 24 24', width='14', height='14', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round', aria-hidden='true')
+                path(d='M6 9l6 6 6-6')
+            .cq-filter-more-menu
+    //- what the search and the filter show: replaced as the person types (datalist.js)
+    .cq-list-results(data-list-results, aria-live='polite')
+      if $list['q'] !== '' && $list['rows']
+        p.cq-list-result
+          = \Caligrafy\DataList::count($list, $list['matches'])
+          |  for “
+          strong= $list['q']
+          | ”
+          a(href=$dlLink(array('q' => ''))) Clear the search
+      if $list['rows'] || $list['total'] === 0
+        block
+        if $list['pages'] > 1
+          //- the first, the last and the pages around this one
+          - $dlN = $list['page']
+          - $dlShown = array_values(array_unique(array_filter(array(1, $dlN - 1, $dlN, $dlN + 1, $list['pages']), function ($p) use ($list) { return $p >= 1 && $p <= $list['pages']; })))
+          - sort($dlShown)
+          nav.cq-pager(aria-label='Pages')
+            if $dlN > 1
+              a(href=$dlLink(array('page' => $dlN - 1)), rel='prev') Previous
+            - $dlLast = 0
+            each $dlP in $dlShown
+              if $dlP - $dlLast > 1
+                span.cq-pager-gap(aria-hidden='true') …
+              if $dlP === $dlN
+                span(aria-current='page')= $dlP
+              else
+                a(href=$dlLink(array('page' => $dlP)), aria-label='Page ' . $dlP)= $dlP
+              - $dlLast = $dlP
+            if $dlN < $list['pages']
+              a(href=$dlLink(array('page' => $dlN + 1)), rel='next') Next
+      else
+        //- nothing here: when the search found records under other filters, say where and lead there in one click
+        - $dlElsewhere = array_values(array_filter($list['filters'], function ($f) use ($list) { return $f['count'] > 0 && $f['key'] !== $list['filter']; }))
+        .cq-list-empty
+          if $list['q'] !== '' && $list['filter'] !== 'all' && $dlFound > 0
+            h2= 'No results in ' . $dlHere
+            p= '“' . $list['q'] . '” is in ' . (count($dlElsewhere) === 1 ? 'this filter:' : 'these filters:')
+            .cq-list-elsewhere
+              each $dlF in $dlElsewhere
+                a.btn.btn-secondary(href=$dlLink(array($list['param'] => $dlF['key'])))
+                  = $dlF['label']
+                  span.cq-list-elsewhere-count= $dlF['count']
+          elseif $list['q'] !== ''
+            h2= 'No results for “' . $list['q'] . '”'
+            p Try another word.
+            .cq-list-elsewhere
+              a.btn.btn-secondary(href=$dlLink(array('q' => '', $list['param'] => 'all')))= 'See every ' . $list['noun'][0]
+          else
+            h2= 'No ' . $list['noun'][1] . ' in ' . $dlHere
+            .cq-list-elsewhere
+              a.btn.btn-secondary(href=$dlLink(array('q' => '', $list['param'] => 'all')))= 'See every ' . $list['noun'][0]
+  //- once a page: fits the filters on one row and follows the typing
+  if empty($GLOBALS['__caligrafy_datalist_js'])
+    - $GLOBALS['__caligrafy_datalist_js'] = true
+    script(src=(isset($home) ? $home : '/') . 'public/js/datalist.js?v=' . \Caligrafy\Framework::VERSION, defer)

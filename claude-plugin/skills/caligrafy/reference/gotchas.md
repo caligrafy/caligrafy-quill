@@ -1024,3 +1024,13 @@ the account still exists (false signs them out; null, when it cannot tell, does 
 their account (Caligrafy Cloud's `delete_account`), never a local copy. `Route::auth` is refused with it. Since 2.39.1 `update` adds none of the users files back to such a project
 (`held`). Before 2.39.2 a `check` whose own code asked `authorized()` (an API client that signs out on a 401) started the
 check again in a loop, hundreds of calls to the other site and a timeout: update, or keep `authorized()` out of it. Proof: `qa/unit/AuthAccountsTest.php`, `qa/unit/UpgraderTest.php`.
+
+**G201 (2.40.0). A list that can pass 20 records gets a search, quick filters and pages, and never only the first 20.**
+A page that shows every row it reads grows into a long scroll, and one that stops at `paginate(20)` without a pager hides
+the rest. Return `DataList::of($rowsOrQuery, $input, [...])` from the page's capability and show it with
+`+datalist($list, $address)` (`include ../default/modules/datalist`): up to 20 records the page looks as before; past 20
+it has the search, the filters with their counts and pages of 20, as Explore on caligrafy.com. Declare the inputs in the
+capability's `$rules` (`'q' => '', 'show' => '', 'page' => ''`: REST, MCP and the CLI have no `$_GET`), keep the filter
+tabs a page already had with `'always' => true`, and put the page's own rows in the mixin's block (its empty state too:
+the block shows when the list has no record at all). A Pug line `- if (...) $a[] = ...` does not compile (Phug opens a
+block): build the array in one expression. Proof: `qa/unit/DataListTest.php`.

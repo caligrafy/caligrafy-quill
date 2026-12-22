@@ -39,6 +39,7 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - `handle()`: the query builder for reads (2.19.0+, [53-queries.md](../caligrafy/reference/53-queries.md)): lists,
      filters, sorting, paging and related rows are `Book::where(...)->orderBy(...)->with('author')->paginate(20, $input['page'] ?? 1)`
      (`'page' => 'integer'` in `$rules`; `paginate()` alone reads `$_GET`, which REST, MCP and the CLI do not have),
+     and the list a page shows is `DataList::of($query, $input, [...])` with `+datalist` (2.40.0+, G201),
      never a `where` string built from input and never a loop that queries per row (`with()` instead, G124);
      several writes that belong together in `Database::transaction(fn () => ...)`; `update()`/`delete()` of a query
      need a `where` (G125). Writes with the builder too: `$id = Book::insert($row); return Book::find($id);`,

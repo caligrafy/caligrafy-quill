@@ -1,6 +1,6 @@
 {
   "name": "caligrafy-quill",
-  "version": "1.51.2",
+  "version": "1.52.0",
   "description": "Caligrafy is an AI-native framework that turns your idea into a real app for the web, phones and tablets, with code that is easy to learn, change and write yourself. Describe your app, approve the plan, and Claude builds it with Caligrafy and puts it online. Includes the framework's docs, a source-checked API reference, skills that build, check and ship an app, and a code reviewer agent.",
   "author": {
     "name": "Dory Azar",

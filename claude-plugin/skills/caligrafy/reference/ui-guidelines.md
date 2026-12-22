@@ -57,6 +57,7 @@ and `$user` for the signed-in parts (G74); data comes from capabilities only, ne
 | Field error | `p.cq-field-error(role='alert')` | Under its own field, one per field (`CapabilityError`'s `fields`); a message without a field goes under the button |
 | Form | `form(method='POST')` | Always a method, also for a form a script sends: without one it falls back to a GET, its fields in the address, when the script does not run (G104). The page loads the script that handles it. A page posted by a controller adds `=csrf()` |
 | Choices | `.cq-segments(role='tablist') > button(.active)` + `span.cq-count` | Filters and views of the same list |
+| A list that can pass 20 records (2.40.0) | `+datalist($list, $address)`: `.cq-list > .cq-list-tools (form.cq-list-search, nav.cq-segments.cq-filter-bar > a(.active) + span.cq-filter-count, .cq-filter-more)` + `.cq-list-results (p.cq-list-result, the rows, .cq-list-empty, nav.cq-pager)` | Never write these by hand: `DataList::of()` and the mixin (G201) |
 | List | `ul.cq-rows > li.cq-row > .cq-row-main (p.cq-row-title + p.cq-row-meta) + .cq-row-actions > .btn` | `li.cq-row.is-done` greys it; `input.form-check-input.cq-row-check` first; `.cq-row--link` for a whole-row link |
 | Inline edit | `.cq-inline-edit > input.form-control.form-control-sm` | Replace the title in place; Save / Cancel in `.cq-row-actions` |
 | Empty state | `p.cq-empty-state` | Always say what to do next ("No books yet: add the first one above.") |
@@ -236,6 +237,7 @@ never `margin-left`, `right:` or `text-align: left`. Icons that point a way (an 
 
 - [ ] `extends ../default/master/site`, a `block title`, a title band (or a hero) then bands; nothing nested in cards
 - [ ] every input has a `label`; the primary action is `btn btn-primary`; errors show next to the action that failed
+- [ ] a list that can pass 20 records is a `DataList` shown with `+datalist` (search, quick filters, pages of 20, G201)
 - [ ] lists use `ul.cq-rows > li.cq-row` with `.cq-row-actions`; an empty state says what to do next; a list with an opened item or its form uses `.cq-split`
 - [ ] no Bootstrap color classes, no hard-coded colors, no page-level `style` block unless a part has no class
 - [ ] elements found by id; Pug expressions join strings with `.`, never `+`

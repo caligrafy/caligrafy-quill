@@ -217,6 +217,9 @@
         "e2db8d17fd23d829a8ea609b4872661deb76917306202dacd6adb3c50174e3db",
         "ff4f9b292db50483fb2a4daa3394e9d2936996db8a4140dc7f51dbb9565bcc1d"
     ],
+    "views/default/modules/datalist.pug": [
+        "ef242f82a04dc7917e12be3e167dd6aea252e7c789936dbda7ba15fab84e84b5"
+    ],
     "views/default/modules/gestures.pug": [
         "082990b002890a3eb24cb811bcf6f33c32f39b952dbfa742d641f7c6a2917797"
     ],
