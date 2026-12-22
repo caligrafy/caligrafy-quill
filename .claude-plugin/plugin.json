@@ -1,6 +1,6 @@
 {
   "name": "caligrafy-quill",
-  "version": "1.51.0",
+  "version": "1.51.1",
   "description": "Knowledge and guidance for Caligrafy Quill, the AI-native framework that turns an idea into a real app for the web, phones and tablets. Explains the framework and its rules, turns an idea into a plan to approve, and reviews Caligrafy code. Guidance only: it runs nothing and changes no file.",
   "author": {
     "name": "Dory Azar",
