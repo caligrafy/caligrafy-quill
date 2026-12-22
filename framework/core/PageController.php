@@ -110,7 +110,7 @@ class PageController extends Controller
         $mustSignIn = !empty($options['signedIn']) || $level > 0;
         $visitorsOnly = $options['visitorsOnly'] ?? null;
         if (($mustSignIn || $visitorsOnly) && !Auth::active()) {
-            throw new \LogicException("$label: 'signedIn', 'level' and 'visitorsOnly' need Auth::authentication(...) in web.php");
+            throw new \LogicException("$label: 'signedIn', 'level' and 'visitorsOnly' need Auth::authentication(...) or Auth::accounts(...) in web.php");
         }
         if ($visitorsOnly && Auth::authorized()) {
             redirect((string) $visitorsOnly);

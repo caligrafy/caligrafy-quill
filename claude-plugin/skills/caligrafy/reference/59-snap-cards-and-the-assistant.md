@@ -32,7 +32,7 @@ to understand free text.
 
 ## By hand, in three steps
 
-**1. One line in `application/config/routing/web.php`.** Put it after `Auth::authentication(...)`, because the
+**1. One line in `application/config/routing/web.php`.** Put it after `Auth::authentication(...)` (or `Auth::accounts(...)`), because the
 assistant is for signed-in people:
 
 ```php

@@ -130,6 +130,9 @@ class AuthRoutes
      */
     public static function register(array $options = array())
     {
+        if (Auth::external()) {
+            throw new \LogicException('Route::auth signs people in with passwords kept here: with Auth::accounts, they sign in on the site that has their account');
+        }
         $o = self::options($options);
         self::$signUp = (self::$signUp ?? false) || $o['register'] !== false;
         $p = $o['prefix'];

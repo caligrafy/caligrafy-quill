@@ -21,6 +21,10 @@ class Auth extends \stdClass {
 
     public static $api = false;
     private static $authModel;
+    // Auth::accounts (2.39.0): the people sign in with accounts that live on another site; null: the users table here
+    private static $accounts = null;
+    // the session key of the last time Auth::accounts' check found the account
+    const CHECKED = '__authorization_checked';
     
     /**
      * Activate API by creating an API token
@@ -40,8 +44,41 @@ class Auth extends \stdClass {
     public static function authentication($modelname, $tablename) 
     {
         self::$authModel = new $modelname($tablename);
+        self::$accounts = null;
         return self::$authModel? true : false;
 
+    }
+
+    /**
+     * Activate sign-in with accounts that live on another site (2.39.0), such as a site that signs people in through
+     * Caligrafy Cloud: this site keeps no users table and no copy of anyone. The signed-in person (their id, email or
+     * username and permissions, as the other site gives them) is kept in the encrypted session, and is asked of the
+     * other site again every few minutes: an account that no longer exists there is signed out here at its next page.
+     * Deleting someone is done on the site that has the account. Route::auth (passwords kept here) is not for it.
+     * @param string $modelname the model the signed-in person is shaped as (User): its table is not used
+     * @param array $options 'check' => function ($user): true while the account exists, false when it does not (the
+     *        person is signed out), null when the other site cannot tell right now (they stay signed in);
+     *        'every' => seconds between two checks (300); 'find' => function ($id): the person of a token or a phone
+     *        app as an array or a model, null when there is none (without it, a token or phone app of a person is refused)
+     * @return boolean of success of completion of the method
+     */
+    public static function accounts($modelname, array $options = array())
+    {
+        self::$authModel = new $modelname(null);
+        self::$accounts = array(
+            'check' => $options['check'] ?? null,
+            'every' => max(0, (int) ($options['every'] ?? 300)),
+            'find' => $options['find'] ?? null,
+        );
+        return true;
+    }
+
+    /**
+     * Whether the accounts live on another site (Auth::accounts)
+     */
+    public static function external()
+    {
+        return self::$accounts !== null;
     }
  
     /**
@@ -51,7 +88,13 @@ class Auth extends \stdClass {
     */
     public static function authorize($user) {
         $userEncrypt = null;
+        if (self::external() && is_array($user) && isset($user['id'])) {
+            $user = (self::$authModel)->arrayToModel($user);
+        }
         if ($user instanceof self::$authModel) {
+            if (self::external()) {
+                $_SESSION[self::CHECKED] = time();
+            }
             $userEncrypt = encryptDecrypt('encrypt', json_encode(array('userData' => $user, 'timestamp' => time())))?? null;
             session('__authorization', $userEncrypt);
         }
@@ -63,6 +106,7 @@ class Auth extends \stdClass {
     */
     public static function unauthorize() {
         clearFromSession('__authorization');
+        unset($_SESSION[self::CHECKED]);
     }
     
     /**
@@ -95,6 +139,7 @@ class Auth extends \stdClass {
     public static function reset()
     {
         self::$authModel = null;
+        self::$accounts = null;
     }
 
     /**
@@ -104,6 +149,13 @@ class Auth extends \stdClass {
     {
         if (!self::active()) {
             return null;
+        }
+        if (self::external()) {
+            $found = self::$accounts['find'] !== null ? call_user_func(self::$accounts['find'], $id) : null;
+            if (is_array($found)) {
+                $found = (self::$authModel)->arrayToModel($found);
+            }
+            return $found instanceof self::$authModel ? $found : null;
         }
         $model = clone self::$authModel;
         $user = $model->find($id);
@@ -118,13 +170,40 @@ class Auth extends \stdClass {
     {
         $sessionAuth = isset($_SESSION['__authorization'])? json_decode(encryptDecrypt('decrypt', session('__authorization')))?? null : null;
         $sessionAuthUser = $sessionAuth? $sessionAuth->userData?? null : null;
-        
+
+        // accounts on another site: the session is the person, asked of that site again every few minutes
+        if (self::external()) {
+            return $sessionAuthUser && isset($sessionAuthUser->id) && self::stillThere();
+        }
+
         // find the user in the database
         $user = $sessionAuthUser? json_decode(json_encode((self::$authModel)->find($sessionAuthUser->id)))?? null : null;
 
         return $user && $user == $sessionAuthUser;
     }
     
+    // Auth::accounts: whether the account of the session still exists on its site, asked at most every 'every' seconds
+    private static function stillThere()
+    {
+        $check = self::$accounts['check'];
+        if ($check === null || time() - (int) ($_SESSION[self::CHECKED] ?? 0) < self::$accounts['every']) {
+            return true;
+        }
+        try {
+            $exists = call_user_func($check, self::user());
+        } catch (\Throwable $e) {
+            $exists = null;     // the other site cannot answer: the person stays signed in, and it is asked again next time
+        }
+        if ($exists === false) {
+            self::unauthorize();
+            return false;
+        }
+        if ($exists === true) {
+            $_SESSION[self::CHECKED] = time();
+        }
+        return true;
+    }
+
     /**
      * Method that checks if the user in session has permissions to access 
      * @return boolean of whether or not the user is valid and allowed to perform actions

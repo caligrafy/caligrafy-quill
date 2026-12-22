@@ -6,6 +6,15 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.39.0] - 2026-12-22
+
+### Added
+- **Sign-in with accounts that live on another site.** `Auth::accounts('User', ['check' => ...])` in `web.php`, instead of `Auth::authentication('User', 'users')`, is for a site whose people sign in with their account on another site, such as a site next to Caligrafy Cloud. The site keeps no users table and no copy of anyone: `Auth::authorize($person)` takes the account as the other site gives it (an array with `id`, `username` and `permissions`), the encrypted session keeps it, and every 5 minutes (`every`) the `check` function asks the other site whether the account still exists. An account deleted there is signed out at its next page; when the other site cannot answer, the person stays signed in and it is asked again. `signedIn`, `level` and `comeBack` work as before. A token or a phone app of a person needs `find`. `Auth::external()` says whether it is on, and `Route::auth()` is refused with it, since it keeps passwords on the site.
+- caligrafy.com now uses it: one Caligrafy account, kept on Caligrafy Cloud only. Deleting someone on caligrafy.com's Users page deletes their account everywhere, after a confirmation.
+
+### Fixed
+- A person deleted on a site that kept a copy of another site's account could still sign in, and was sent back and forth between the sign-in and the first page. With `Auth::accounts` there is no copy to get out of step (G200).
+
 ## [2.38.2] - 2026-12-22
 
 ### Changed

@@ -188,6 +188,8 @@ application online gives tokens to agents.
   - `Route::auth` (`AuthRoutes`) serves `/login`, `/logout`, `/register`, `/notAuthorized` and passkeys. `Throttle`
     counts failed sign-ins, sign-in and sign-out give a new session id and CSRF token, and `?return=` leads to a page
     of this site (2.20.0).
+  - `Auth::accounts` (2.39.0) replaces the users table for a site whose people sign in with another site's accounts:
+    the encrypted session is the person, and a `check` asks that site every few minutes whether the account exists.
   - `Route::webhook` (`Webhook`) needs no CSRF token. It checks the signature before the capability runs as the
     system.
   - `Route::download` (`Download`) serves a read-only capability as CSV or JSON. `Route::redirect` redirects.
