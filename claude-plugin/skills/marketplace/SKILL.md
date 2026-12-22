@@ -14,7 +14,8 @@ folder's name). The maker offered it on its page on Caligrafy Cloud (Marketplace
 terms); Caligrafy will sell the prompt that recreates it and the maker earns 25% of every sale. Offering it removed its
 password if it had one (G114). Once published, the app's address is limited to 15-minute trials for everyone but its
 owner, its maker, its buyers and the administrators, its own users included (G172): say so to the user when they offer
-an app people already use.
+an app people already use, and that they can give those people free access by email on the app's page under Listings
+on caligrafy.com (Free access, no trial limit, an optional end date).
 
 **Do it yourself, in one go.** Read, walk the app, write the file, show the user a short summary, submit. The user
 does nothing: everything the listing needs is rendered by this skill. Say first, in one line, that it takes a while

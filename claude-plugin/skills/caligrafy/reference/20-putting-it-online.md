@@ -212,8 +212,10 @@ it a MySQL database, its keys and the address `https://<name>.caligrafy.com`.
 + **Trials of 15 minutes on the marketplace.** Once its listing is published, visitors try the app for 15 minutes (one
   try per browser without an account, 3 per account, then the app's page on caligrafy.com with its Buy panel open).
   Its owner, its maker, its buyers and the administrators are never limited. The limit applies to everyone else who
-  opens the app, its own users included (G172). An app people really use belongs on the marketplace only if that is
-  what you want for them. Webhooks, REST clients and agents are not limited.
+  opens the app, its own users included (G172), unless you give them free access: on the app's page under
+  **Listings** on caligrafy.com, **Free access** takes an email and an optional end date, and that person then uses the
+  app with no limit until the date or until you remove them. It does not give away the prompt, the code or a managed
+  copy. Webhooks, REST clients and agents are not limited.
 + **AI agents.** Caligrafy Cloud is itself a Caligrafy application. An agent connects to
   `https://deploy.caligrafy.com/mcp` with a token of the dashboard (*Command line and AI agents*) and can list, deploy
   and extend your apps.
@@ -234,8 +236,9 @@ Caligrafy sells a prompt that recreates it with Caligrafy, using Claude, and you
 3. Caligrafy reviews the listing, sets the final price and publishes it, or turns it down with a reason (offer it again
    after the changes). On caligrafy.com, **Listings** follows each listing (offered, to fix, published), **Earnings** its
    sales and your payouts (from 50 USD, once a month, 14 days after each sale), and **Tasks** what waits for you.
-4. Once published, the app's own address is limited to 15-minute trials for everyone but you, its buyers and the
-   administrators. **Try the app free · 15 min** on its page starts one (G172).
+4. Once published, the app's own address is limited to 15-minute trials for everyone but you, its buyers, the
+   administrators and the people you give free access (its page under **Listings**, Free access). **Try the app
+   free · 15 min** on its page starts one (G172).
 
 Each app on Explore comes three ways. Its **prompt** recreates it with Caligrafy, using Claude. Its **code** is
 reproduced from the prompt into a private GitHub repository of the buyer. Or it is **managed for you**, online at

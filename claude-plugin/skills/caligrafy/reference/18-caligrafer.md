@@ -158,7 +158,7 @@ The Docker server is `dev-box` (PHP 8.6 and Apache, your folder mounted in it), 
 php caligrafer.php version        # also --version and -v
 ```
 ```text
-Caligrafy Quill 2.38.1
+Caligrafy Quill 2.38.2
 ```
 It works before `composer install` and never creates `.env`. In code, the version is `Caligrafy\Framework::VERSION`. The changes of every version are in the [changelog](https://github.com/caligrafy/caligrafy-quill/blob/master/CHANGELOG.md).
 
@@ -474,7 +474,7 @@ php caligrafer.php doctor --env .env.production    # another environment file
 php caligrafer.php doctor --json                   # for scripts
 ```
 ```text
-Caligrafy doctor (read-only): Caligrafy Quill 2.38.1
+Caligrafy doctor (read-only): Caligrafy Quill 2.38.2
 
  Database
   OK    Database: connected to mysql://mysql:3306/caligrafy (server 8.4.13)
@@ -498,7 +498,7 @@ php caligrafer.php check --json                           # for a script, CI or 
 php caligrafer.php check --rules                          # the rules, their level, gotcha and wiki page
 ```
 ```
-Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.38.1
+Caligrafy check (reads the code, runs nothing): Caligrafy Quill 2.38.2
 
  ERROR application/services/Books/SearchBooks.php:9  $input is written into the SQL of Database::execute() [sql-from-request, G2]
        -> bind it: a ? in the SQL and the value in the bindings (Database::execute($sql, [$value])), or the query builder (Book::where('title', $input['title'])), which binds every value
@@ -554,7 +554,7 @@ php caligrafer.php update --check      # what it would change, nothing written
 php caligrafer.php update              # to the latest release
 php caligrafer.php update 2.21.6       # to one release
 ```
-On the latest release, it prints `Caligrafy Quill 2.38.1 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
+On the latest release, it prints `Caligrafy Quill 2.38.2 is the latest: nothing to update. php caligrafer.php upgrade checks application/.` Otherwise it downloads the project's release and the target from GitHub, then does the following:
 
 1. replaces `framework/` and `claude-plugin/` whole (keeping `framework/librairies/app/.env`);
 2. compares every other file of the release (`caligrafer.php`, `.bin/`, `Dockerfile`, `docker-compose.yaml`, `index.php`, `public/css`, `public/js`...) with the project's release. A file you never changed is replaced, a missing one is added, and a file you changed is kept with the new version next to it as `<file>.caligrafy-new`. Your documents (`README.md`...) are left alone, and `application/`, `tests/`, `qa/`, `docs/`, `public/uploads/` and `composer.lock` are never touched here. The files of the other coding agents are added like the release's other files: `.agents/skills`, `.cursor/rules/caligrafy.mdc` and `GEMINI.md` with an update to 2.37.0, and `.github/copilot-instructions.md` with the updates made from 2.37.0 on (from an older release, take it with `curl -fsSL https://raw.githubusercontent.com/caligrafy/caligrafy-quill/v2.37.0/.github/copilot-instructions.md -o .github/copilot-instructions.md`);

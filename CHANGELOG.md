@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.38.2] - 2026-12-22
+
+### Changed
+- **Free access on the marketplace (Caligrafy Cloud and caligrafy.com).** The owner and the maker of a listed app give people free access by email on its page under Listings (Free access), with an optional end date: they use the app with no 15-minute trial, its prompt, code and managed copy staying paid, and removing someone ends it at their next page. The plugin (G172, the marketplace skill) and the wiki (Putting it online, Deploying to Caligrafy Cloud) now say so, instead of only warning that an app's own users meet the trial. Nothing in the framework's code changed.
+
 ## [2.38.1] - 2026-12-21
 
 ### Added
