@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.39.1] - 2026-12-22
+
+### Fixed
+- `update` no longer adds the users table script, the user capabilities, or the sign-in and user administration views and controllers back to a project with `Auth::accounts`, which keeps no users. They show as `held`, and `--force` adds one anyway.
+
 ## [2.39.0] - 2026-12-22
 
 ### Added

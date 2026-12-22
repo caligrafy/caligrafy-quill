@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.51.1** - Caligrafy Quill 2.39.1: `update` keeps the users files out of a project with `Auth::accounts` (G200).
 - **1.51.0** - Caligrafy Quill 2.39.0: sign-in with accounts that live on another site (`Auth::accounts`, G200): no users table and no copy of anyone; caligrafy.com now keeps its accounts on Caligrafy Cloud only.
 - **1.50.2** - Caligrafy Quill 2.38.2: an app on the marketplace can give people free access by email (its page under Listings on caligrafy.com, Free access, an optional end date), so its own users skip the 15-minute trial; G172 and the marketplace skill say so.
 - **1.50.1** - Caligrafy Quill 2.38.1: the plugin added from GitHub for the whole computer is the other way in. In an empty folder, `/caligrafy-quill:idea` gets the framework first and then builds; inside a project it is turned off, so only the project's own copy runs. The Claude plugin directory reads a guidance-only edition on the branch `claude-plugin` (`qa/build-directory-plugin.py`: the caligrafy, plan and review skills in plain prose, which run nothing).

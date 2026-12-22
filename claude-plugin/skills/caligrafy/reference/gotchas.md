@@ -1021,5 +1021,5 @@ was sent between the sign-in and the first page. Use `Auth::accounts('User', ['c
 `Auth::authentication('User', 'users')`: no users table, the person is the account the other site gives
 (`authorize(['id' => ..., 'username' => ..., 'permissions' => ...])`), and `check` asks that site every 5 minutes whether
 the account still exists (false signs them out; null, when it cannot tell, does not). Delete people on the site that has
-their account (Caligrafy Cloud's `delete_account`), never a local copy. `Route::auth` is refused with it. Proof:
-`qa/unit/AuthAccountsTest.php`.
+their account (Caligrafy Cloud's `delete_account`), never a local copy. `Route::auth` is refused with it. Since 2.39.1 `update` adds none of the users files back to such a project
+(`held`). Proof: `qa/unit/AuthAccountsTest.php`, `qa/unit/UpgraderTest.php`.

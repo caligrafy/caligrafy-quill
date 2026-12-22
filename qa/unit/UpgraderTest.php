@@ -164,6 +164,29 @@ final class UpgraderTest extends TestCase
         $this->assertSame('held', $plan['controllers/core/Auth/AdminController.php']['status'], 'the admin pages call the held capabilities');
     }
 
+    public function testAProjectWithAccountsElsewhereGetsNoUsersBack(): void
+    {
+        $this->userTemplates();
+        $this->write(Upgrader::TEMPLATE . '/models/Auth/create_db.sql', 'CREATE TABLE IF NOT EXISTS users (id int)');
+        $this->write(Upgrader::TEMPLATE . '/views/Auth/manageusers.pug', 'p one user');
+        $this->write(Upgrader::TEMPLATE . '/config/routing/web.php', 'routes v2');
+        $this->write('application/config/routing/web.php', "<?php\n    Auth::accounts('User', ['check' => fn (\$u) => true]);\n");
+        $plan = (new Upgrader($this->root))->plan();
+        foreach (array('services/Users/CaligrafyListUsers.php', 'models/Auth/create_db.sql', 'views/Auth/manageusers.pug', 'controllers/core/Auth/AdminController.php') as $path) {
+            $this->assertSame('held', $plan[$path]['status'], $path);
+        }
+        $this->assertStringContainsString('Auth::accounts', $plan['models/Auth/create_db.sql']['reason']);
+        $this->assertStringContainsString('Auth::accounts', $plan['services/Users/CaligrafyListUsers.php']['reason']);
+        ob_start();
+        (new Upgrader($this->root, true))->run();
+        ob_end_clean();
+        $this->assertFileDoesNotExist("$this->root/application/models/Auth/create_db.sql");
+        $this->assertFileDoesNotExist("$this->root/application/services/Users/CaligrafyListUsers.php");
+        // a comment naming it changes nothing
+        $this->write('application/config/routing/web.php', "<?php\n    // Auth::accounts('User');\n    Auth::authentication('User', 'users');\n");
+        $this->assertSame('missing', (new Upgrader($this->root))->plan()['models/Auth/create_db.sql']['status']);
+    }
+
     private function dryRun(): string
     {
         ob_start();

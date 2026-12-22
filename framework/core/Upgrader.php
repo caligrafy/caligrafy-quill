@@ -22,6 +22,8 @@ class Upgrader
     const USER_SERVICES = 'services/Users/';
     const ADMIN_CONTROLLER = 'controllers/core/Auth/AdminController.php';
     const AUTH_CONTROLLER = 'controllers/core/Auth/AuthController.php';
+    const USERS_TABLE = 'models/Auth/create_db.sql';
+    const AUTH_VIEWS = 'views/Auth/';
     const PLUGINS = 'framework/plugins';
     const MANIFEST = '.caligrafy-manifest.json';
     const ROUTES = 'config/routing/web.php';
@@ -116,7 +118,29 @@ class Upgrader
             else $status = 'customized';
             $plan[$path] = ['status' => $status, 'template' => $hash, 'current' => $current];
         }
-        return $this->holdSignInController($this->holdUserCapabilities($plan));
+        return $this->holdLocalUsers($this->holdSignInController($this->holdUserCapabilities($plan)));
+    }
+
+    /**
+     * A project whose people sign in with another site's accounts (Auth::accounts, 2.39.0) keeps no users: the users
+     * table script, the user capabilities, the sign-in and user administration views and controllers are not added back
+     * (2.39.1). --force adds one anyway.
+     */
+    private function holdLocalUsers(array $plan)
+    {
+        $routes = @file_get_contents($this->root . '/application/' . self::ROUTES);
+        if ($routes === false) return $plan;
+        $code = implode("\n", array_filter(preg_split('/\R/', $routes), function ($line) { return !preg_match('#^\s*(//|\*|/\*)#', $line); }));
+        if (!preg_match('/Auth::accounts\s*\(/', $code)) return $plan;
+        foreach ($plan as $path => $item) {
+            $local = strpos($path, self::USER_SERVICES) === 0 || strpos($path, self::AUTH_VIEWS) === 0
+                || in_array($path, array(self::USERS_TABLE, self::AUTH_CONTROLLER, self::ADMIN_CONTROLLER), true);
+            if ($local && $item['status'] === 'missing') {
+                $plan[$path]['status'] = 'held';
+                $plan[$path]['reason'] = 'the accounts live on another site (Auth::accounts): this project keeps no users';
+            }
+        }
+        return $plan;
     }
 
     /**
