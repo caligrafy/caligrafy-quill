@@ -439,7 +439,7 @@ Route::page('/about', 'about', ['with' => ['sentence' => 'Built with Caligrafy']
 | --- | --- | --- |
 | `data` | none | `['books' => 'list_books']` calls each capability and gives its answer to the view under that name. The capability must exist and be `readOnly`, otherwise every visit answers `500` (`LogicException`). Its inputs are the query string and the route variables, the route variables winning (`/books/3?id=9` gives `id = 3`). Only the inputs in its `$rules` reach it. Fixed inputs are written `['book' => ['get_book', ['id' => 3]]]` |
 | `with` | none | fixed values for the view, such as `['with' => ['install' => true]]` |
-| `signedIn` | `false` | `true` sends visitors to `/login` (needs `Auth::authentication(...)` in `web.php`) |
+| `signedIn` | `false` | `true` sends visitors to `/login` (needs `Auth::authentication(...)` or `Auth::accounts(...)` in `web.php`) |
 | `level` | `0` | sends people whose `permissions` are below it to `/notAuthorized` |
 | `notFound` | none | a view shown with status `404` when a capability answers `not_found`, `invalid` or `conflict`. It gets the route variables, `with`, `$message`, `$authorized` and `$user` |
 | `comeBack` | `false` | `true`, with `signedIn` or `level`, sends visitors to `/login?return=<this page>` and come back after signing in |

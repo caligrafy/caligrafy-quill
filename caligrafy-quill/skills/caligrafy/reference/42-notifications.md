@@ -183,7 +183,7 @@ $result = Caligrafy\Notify::user($userId, array(
 + Every call is logged in `caligrafy_notifications` (who, the title, the tag and what each channel did, never the
   body), kept 30 days.
 + Without the tables (`platform install`) nothing is sent and nothing fails.
-+ When you delete a user, call `Caligrafy\Notify::forget($userId)`. Their browsers, address, choices, log and inbox go.
++ When you delete a user (or, with `Auth::accounts`, when their account is deleted on the other site), call `Caligrafy\Notify::forget($userId)`. Their browsers, address, choices, log and inbox go.
 
 ### The inbox, notifications inside your app (2.32.0)
 

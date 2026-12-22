@@ -19,7 +19,7 @@ In Docker, prefix every command with `docker compose exec dev-box` (from the pro
 
 ## 1. The route
 
-In `application/config/routing/web.php`, after `Auth::authentication(...)` (the assistant is for signed-in people,
+In `application/config/routing/web.php`, after `Auth::authentication(...)` or `Auth::accounts(...)` (the assistant is for signed-in people,
 G154) and before `Route::run()`, add once:
 
 ```php

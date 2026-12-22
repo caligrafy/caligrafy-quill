@@ -287,7 +287,8 @@ Proof: `framework/core/PageController.php`.
 **G84. `Route::page` with `signedIn`, `level` or `visitorsOnly` needs the authentication module.** Without
 `Auth::authentication('User', 'users');` in `web.php`, such a page throws `LogicException("Route::page('...'):
 'signedIn' and 'level' need Auth::authentication(...)")` (a 500). Pages without those options work without it
-(`$authorized` is then false). `level` compares `Context::$levelAttribute` (`permissions` by default). Proof:
+(`$authorized` is then false). Since 2.39.0 the message reads "'signedIn', 'level' and 'visitorsOnly' need
+Auth::authentication(...) or Auth::accounts(...) in web.php", and `Auth::accounts` (G200) satisfies it. `level` compares `Context::$levelAttribute` (`permissions` by default). Proof:
 `framework/core/PageController.php` (`render()`).
 
 **G85. The legacy API key and tokens without an owner never manage users.** The user capabilities call
@@ -813,7 +814,7 @@ the element's attributes or `offsetWidth`, and give it the video's `object-fit`.
 
 **G153 (2.23.0). A Snap page says "Snap is almost ready" (503).** Its seven `caligrafy_snap_*` tables are missing: they come with `php caligrafer.php snap install` or `platform install` (and with every deploy, which runs `platform.sql`). After `update` to 2.23.0, run one of them locally. Proof: `Route::snap()` checks `Snap\Conversation::installed()` before each page.
 
-**G154 (2.23.0). `Route::snap()` needs `Auth::authentication(...)` above it.** `/assistant` and `/assistant/noticed` are `signedIn` pages: without sign-in the address throws `LogicException: 'signedIn', 'level' and 'visitorsOnly' need Auth::authentication(...) in web.php`. Visitors are sent to `/login?return=/assistant` (`comeBack`). The cards gallery (`/snap`) works for visitors, showing only the public capabilities.
+**G154 (2.23.0). `Route::snap()` needs `Auth::authentication(...)` (or `Auth::accounts(...)`, 2.39.0) above it.** `/assistant` and `/assistant/noticed` are `signedIn` pages: without sign-in the address throws `LogicException: 'signedIn', 'level' and 'visitorsOnly' need Auth::authentication(...) or Auth::accounts(...) in web.php`. Visitors are sent to `/login?return=/assistant` (`comeBack`). The cards gallery (`/snap`) works for visitors, showing only the public capabilities.
 
 **G155 (2.23.0). `#[Capability(..., async: true)]` only changes Snap.** A Snap card runs it in the background as a Track card: Task (a `caligrafy_snap_tasks` row and a `snap_task_run` job, run as the person); REST, MCP, `Route::page`, `Route::form`, `$this->call()` and `php caligrafer.php call` still run it in the request. Tasks need the queue: `queue_work` in `schedule.php` (or `php caligrafer.php queue work`), else they stay `Waiting to start`.
 
@@ -1012,3 +1013,13 @@ classes those capabilities call keep nothing between calls (no static property, 
 `async check` reads the capability's own class, not its helpers. Its processes keep the code, so restart
 `php caligrafer.php async start` to see a change on your computer. It needs Workerman 5.2.4+
 (`composer require workerman/workerman:^5.2.4`).
+
+**G200 (2.39.0). When a site signs people in with another site's accounts, it keeps no copy of them.** A site next to
+Caligrafy Cloud (caligrafy.com) used to keep a row of `users` per Cloud account, linked by a table: deleting that row on
+its Users page left the Cloud account, so the person signed in again and got a new row, or, with the link left behind,
+was sent between the sign-in and the first page. Use `Auth::accounts('User', ['check' => fn ($user) => ...])` instead of
+`Auth::authentication('User', 'users')`: no users table, the person is the account the other site gives
+(`authorize(['id' => ..., 'username' => ..., 'permissions' => ...])`), and `check` asks that site every 5 minutes whether
+the account still exists (false signs them out; null, when it cannot tell, does not). Delete people on the site that has
+their account (Caligrafy Cloud's `delete_account`), never a local copy. `Route::auth` is refused with it. Proof:
+`qa/unit/AuthAccountsTest.php`.

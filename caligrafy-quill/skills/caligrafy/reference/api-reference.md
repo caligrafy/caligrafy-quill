@@ -50,16 +50,22 @@ Route::$currentBind                // ['id' => '12', ...] (+ query string params
 ```php
 Auth::activateAPI()                                   // allow Bearer access (tokens, legacy key) to controller routes; pages need none (X-CSRF-Token)
 Auth::authentication(string $modelname, string $tablename)   // e.g. Auth::authentication('User', 'users')
-Auth::authorize($user): bool                          // $user must be an instance of the auth model; stores encrypted user in session '__authorization'
+Auth::accounts(string $modelname, array $options = [])       // 2.39.0: accounts on another site, no users table here (G200)
+    // options: 'check' => fn ($user): true (still there) | false (signed out) | null (cannot tell, stays signed in; an exception too),
+    //          'every' => 300 (seconds between two checks), 'find' => fn ($id): array|Model|null (tokens and phone apps of a person)
+Auth::external(): bool                                // 2.39.0: Auth::accounts is on
+Auth::authorize($user): bool                          // $user an instance of the auth model (with Auth::accounts also an array with 'id'); stores encrypted user in session '__authorization'
 Auth::unauthorize()
-Auth::authorized(): bool                              // re-reads the user by id from the DB and compares with the session copy
+Auth::authorized(): bool                              // re-reads the user by id from the DB and compares with the session copy; with Auth::accounts: the session, and 'check' every 'every' seconds
+Auth::find($id): ?Model                               // the user by id (Auth::accounts: its 'find', null without it)
 Auth::guard($permissionAttribute, $acceptedPermission, $loginUrl = "/login", $notAuthorized = '/notAuthorized')
 Auth::logout($redirectUrl = '/')                      // unauthorize + session_destroy + redirect + exit
 Auth::user(): ?Model                                  // user model rebuilt from the session (not re-read from DB)
 Auth::api(): bool
 ```
 - `guard()` redirects (and exits) to `$loginUrl` when not logged in, to `$notAuthorized` when `$user->$permissionAttribute < $acceptedPermission`.
-- `Auth::authentication()` must run in `web.php` before any `authorize/authorized/user/guard` call.
+- `Auth::authentication()` (or `Auth::accounts()`) must run in `web.php` before any `authorize/authorized/user/guard` call.
+- `Auth::accounts()` (2.39.0): the session is the person; `Auth::CHECKED` (`__authorization_checked`) holds the time of the last check, set by `authorize()`. `Route::auth()` throws `LogicException` with it. Without `find`, `Context::forToken()` of a token with a `user_id` has no user and `allows()` refuses it.
 - API key check (`Request::authorizeApiRequest`): header `Authorization: Bearer <API_KEY>`; valid when `encryptDecrypt('decrypt', <API_KEY>) == APP_KEY`. So any key produced by `caligrafer generateapikey` for the current `APP_KEY` works.
 
 ## Request (`Caligrafy\Request`)

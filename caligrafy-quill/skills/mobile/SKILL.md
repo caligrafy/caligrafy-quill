@@ -30,7 +30,8 @@ node -v                             # v22+ on this computer (the Docker dev-box 
 grep -n "Route::auth\|Route::capabilities\|Route::mobile" application/config/routing/web.php
 ```
 The project needs `Route::capabilities('/capabilities')` (what the app calls). With `Auth::authentication(...)` and
-`Route::auth()`, people sign in to the app with their site account; without accounts (2.27.2+), `Route::mobile` only
+`Route::auth()`, people sign in to the app with their site account (with `Auth::accounts`, accounts on another site, the
+site's own sign-in page and a `find` option, G200); without accounts (2.27.2+), `Route::mobile` only
 lets the apps call the public capabilities (CORS). When the site's pages already exist and are not a Vue app (a game),
 the app can bundle them instead of the template's `src/` (G183).
 

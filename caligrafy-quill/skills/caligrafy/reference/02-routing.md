@@ -383,7 +383,7 @@ Route::page('/books', 'Bookshelf/books', ['data' => ['books' => 'list_books'], '
 | `notFound` | none | a view shown with a `404` when a `data` capability refuses (not found, or inputs it refuses). It gets the route variables, the `with` values, `$message`, `$authorized` and `$user` |
 | `cache` | none | seconds (2.26.0, at most 86400) that shared caches (the production image's own cache, a CDN) may keep the page for a visitor without a session cookie. It is ignored with `signedIn`, `level` or `visitorsOnly`, and a page that starts a session (a form's CSRF token) or holds a form's `=human()` token is never shared |
 
-`signedIn`, `level` and `visitorsOnly` need `Auth::authentication('User', 'users');` in `web.php`. Without it, opening
+`signedIn`, `level` and `visitorsOnly` need `Auth::authentication('User', 'users');` (or `Auth::accounts`, 2.39.0) in `web.php`. Without it, opening
 the page stops with an error that says so.
 
 **What the view receives.** The view gets the route variables, the names listed in `query`, the `with` values, the `data`
@@ -449,7 +449,7 @@ All are static methods of `Caligrafy\Route` (`use Caligrafy\Route;` at the top o
 | --- | --- | --- |
 | `page($route, $view, $options = [])` | GET | a Pug view with data from read-only capabilities ([above](#pageroutes)) |
 | `form($route, $capability, $options = [])` | POST (or PUT, DELETE) | a form's post calls a capability, then redirects |
-| `auth($options = [])` | several | adds `/login`, `/logout`, `/register`, `/notAuthorized` (needs `Auth::authentication(...)` before it) |
+| `auth($options = [])` | several | adds `/login`, `/logout`, `/register`, `/notAuthorized` (needs `Auth::authentication(...)` before it, and is refused with `Auth::accounts`) |
 | `webhook($route, $capability, $options)` | POST | events another service posts, signature checked, no CSRF token |
 | `download($route, $capability, $options = [])` | GET | a read-only capability's result as a CSV or JSON file |
 | `redirect($from, $to, $status = 302, $options = [])` | GET | sends the visitor to `$to` (`301`, `302`, `303`, `307` or `308`), and `['keepQuery' => true]` takes the query string along |
