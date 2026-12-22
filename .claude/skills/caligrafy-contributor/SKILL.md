@@ -96,7 +96,9 @@ what the change makes wrong or incomplete; no rewrite for its own sake.
    (Anthropic's Claude plugin directory reads it: guidance only, the three prose skills of `qa/directory-edition/`
    (caligrafy, plan, review), with none of the words its automated check flags, which the builder refuses; projects keep
    the full plugin). A change to the framework's rules goes into those three files too:
-   `python3 qa/build-directory-plugin.py --branch && git push origin claude-plugin`. Every release, whatever changed.
+   `python3 qa/build-directory-plugin.py --branch && git push origin claude-plugin`, and the complete plugin's own listing:
+   `python3 qa/build-directory-plugin.py --full && git push origin claude-plugin-full` (master's export rules must stay, so
+   the directory reads the plugin from that branch). Every release, whatever changed.
    The plugin is published in Anthropic's directory (21 December 2026): after the push, tell the maintainer that the
    submission must be refreshed at claude.ai/directory/manage with the new commit of `claude-plugin` (its short hash),
    and keep every web address out of the edition's skills (only its README and the manifest's link fields may have

@@ -13,6 +13,7 @@ and check() refuses every word the directory's automated check is known to flag.
     python3 qa/build-directory-plugin.py <out folder>          # writes the edition, then checks it
     python3 qa/build-directory-plugin.py <out folder> --check  # checks an edition already written
     python3 qa/build-directory-plugin.py --branch               # commits it on the branch claude-plugin (no push)
+    python3 qa/build-directory-plugin.py --full                 # commits the complete plugin on claude-plugin-full (no push)
 
 Contributors only (qa/ never reaches a project). The release process commits it to the branch `claude-plugin`.
 """
@@ -192,12 +193,51 @@ def branch():
         git('worktree', 'remove', '--force', work)
 
 
+def full_branch():
+    """The complete plugin for its own listing in the directory: claude-plugin/ copied, as it is, to the root of the
+    branch `claude-plugin-full`. Master's .gitattributes export rules would make the directory's archive differ from
+    what people install, and they must stay, so that branch has the plugin alone (no push)"""
+    import subprocess
+    import tempfile
+    git = lambda *a: subprocess.run(['git', '-C', ROOT] + list(a), check=True, capture_output=True, text=True).stdout.strip()
+    version = json.load(open(os.path.join(SOURCE, '.claude-plugin/plugin.json')))['version']
+    work = tempfile.mkdtemp(prefix='caligrafy-full-')
+    exists = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--verify', '-q', 'refs/heads/claude-plugin-full'],
+                            capture_output=True).returncode == 0
+    if exists:
+        git('worktree', 'add', '-q', work, 'claude-plugin-full')
+    else:
+        git('worktree', 'add', '-q', '--detach', work)
+        subprocess.run(['git', '-C', work, 'checkout', '-q', '--orphan', 'claude-plugin-full'], check=True)
+    try:
+        for entry in os.listdir(work):
+            if entry != '.git':
+                p = os.path.join(work, entry)
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        for entry in os.listdir(SOURCE):
+            src = os.path.join(SOURCE, entry)
+            (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, os.path.join(work, entry))
+        wgit = lambda *a: subprocess.run(['git', '-C', work] + list(a), check=True, capture_output=True, text=True).stdout.strip()
+        wgit('add', '-A')
+        if not wgit('status', '--porcelain'):
+            print('The branch claude-plugin-full already holds this plugin: ' + wgit('rev-parse', '--short', 'HEAD'))
+            return 0
+        wgit('commit', '-q', '-m', 'The complete plugin %s for the directory (qa/build-directory-plugin.py --full, from master %s)'
+             % (version, git('rev-parse', '--short', 'HEAD')))
+        print('Committed on claude-plugin-full: %s. Push it with: git push origin claude-plugin-full' % wgit('rev-parse', '--short', 'HEAD'))
+        return 0
+    finally:
+        git('worktree', 'remove', '--force', work)
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
     if sys.argv[1] == '--branch':
         sys.exit(branch())
+    if sys.argv[1] == '--full':
+        sys.exit(full_branch())
     if '--check' not in sys.argv:
         build(sys.argv[1])
     sys.exit(check(sys.argv[1]))
