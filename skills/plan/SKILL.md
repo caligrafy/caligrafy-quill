@@ -28,7 +28,7 @@ Show the plan as tables, with these parts.
 | Capabilities | One per action: list, get, create, update and delete for each table, plus the actions the idea needs (mark as read, rate, invite). For each one: what it does, whether it only reads or deletes, and its scope, such as `books:read` or `books:write`. |
 | Who may do what | By default anyone can read and people who signed up change things. Making everything public suits a demo only: say that online anyone could then change or delete the data. |
 | How people sign in | A username by default. When the app is for the public, or the person asks, their email address. |
-| Pages | One page per main table: a form, the list with its actions, and an empty state. The home page opens the main one. |
+| Pages | One page per main table: a form, the list with its actions, and an empty state. The home page opens the main one. A list that can pass 20 records gets a search, quick filters and pages of 20. |
 | Sample data | 3 to 6 invented rows, so the app is not empty. Never a real person's data. |
 
 Add these parts only when the idea asks for them:

@@ -18,7 +18,8 @@ finds as it says, and spend the review on what it cannot judge.
 ## What to look for
 
 1. **Queries built from input.** Values from a request joined into SQL text instead of bound. Lists, filters, sorting
-   and paging written by hand where the query builder fits. A query run once per row in a loop instead of loading the
+   and paging written by hand where the query builder fits, or a page's search, filter tabs and pager written by hand
+   where `DataList` and `+datalist` fit. A query run once per row in a loop instead of loading the
    related rows together.
 2. **Who touches data.** A controller, a route, a view or a page script that reads or writes a model directly. Only
    capabilities touch models, so that pages, REST and AI assistants follow the same rules.

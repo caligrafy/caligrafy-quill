@@ -44,7 +44,9 @@ the same capability, every channel follows the same rules.
    which alone may read the session and sign people in.
 4. Data is read with the query builder: a model's where, its sorting and its paging, with related rows loaded together
    in one query per relation instead of one query per row. Values from a request are always bound, never joined into
-   SQL text. Several writes that belong together go in one transaction.
+   SQL text. Several writes that belong together go in one transaction. A page that lists records which can pass 20
+   returns its list from `DataList::of` and shows it with the `+datalist` mixin: a search, quick filters with their
+   counts and pages of 20, nothing written by hand.
 5. A change to a table that already holds data is a new migration. The first script of a table only ever creates it if
    it does not exist, and never drops or deletes.
 6. Pug views in Caligrafy are compiled to PHP, so strings join with a dot, never with a plus sign. Buffered lines and
