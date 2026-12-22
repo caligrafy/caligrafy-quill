@@ -110,6 +110,7 @@ PAGES = {
     '64-support-and-release-policy.md': ('Support-and-Release-Policy.md', 'Support and release policy'),
     '63-why-caligrafy.md': ('Why-Caligrafy.md', 'Why Caligrafy: the benefits for developers'),
     '65-errors.md': ('Errors.md', 'Errors: every code, its cause and its fix'),
+    '66-lists-of-records.md': ('Lists-of-Records.md', 'Lists of records: search, quick filters and pages past 20'),
     'wiki-sidebar.md': ('_Sidebar.md', 'Wiki sidebar (table of contents)'),
 }
 

@@ -49,7 +49,7 @@ You'll only approve sign-ins in your browser; I'll ask before spending any credi
 | Capabilities | `list_<things>`, `get_<thing>`, `create_<thing>`, `update_<thing>`, `delete_<thing>` per table, plus the actions the idea needs (`mark_read`, `rate_book`...); for each: what it does, read-only or destructive, its scope `<things>:read` / `<things>:write` |
 | Who may do what | **Default: anyone can read, people who signed up change** (sign-in pages on; writes are not `public`). The other choice, everything `public` like the Tasks example, is for a demo only: say that online, anyone could change or delete the data |
 | How people sign in | a username (letters and digits) by default; when the idea is for the public, or the user says so, their **email**, kept in the `username` column. Say which in the plan |
-| Pages | one page per main table at `/<things>`: a form, the list with its actions, an empty state; `/` opens the main page |
+| Pages | one page per main table at `/<things>`: a form, the list with its actions, an empty state; `/` opens the main page. A list that can pass 20 records is a `DataList` (2.40.0+): past 20, a search, quick filters with counts and pages of 20 (G201) |
 | Sample data | 3 to 6 rows so the app is not empty, online too |
 | Slow work | only when the idea has work that is slow or may fail (an AI call, an email to many, a report): the capability the page calls pushes a **background job** (`Caligrafy\Queue::push`) on a second capability, and a `queue_work` job runs it |
 | Optional features | since 2.26.0 each of these is added to the project once, before its code: `php caligrafer.php add payments` (Stripe), `add ai` (Agent with Groq), `add push` (web push), `add passkeys`, `add snap` (the assistant with Claude), `add facedetect`; commit `composer.json` and `composer.lock` (G166) |
@@ -216,7 +216,9 @@ calls pushes a background job (`Caligrafy\Queue::push`, reference/47-background-
 classes of Caligrafy's look only (a title band `section.cq-hero.cq-hero--page`, `section.cq-band > .cq-inner`, a
 `.cq-form-grid` of `.cq-field`, `ul.cq-rows > li.cq-row` with `.cq-row-actions`, `.cq-empty-state`, `.cq-field-error`), the JS client
 for every call (never `fetch` by hand, never a key in the page), like the Tasks example; every `form` has `method='POST'`, also when a script sends it (a form with no method falls back to a GET with its fields in the address when the script does not run, G104), and the page loads that script. Tabs with counts are
-optional: keep them only when the list capability gives what they need. No `style` block, no
+optional: keep them only when the list capability gives what they need. A list that can pass 20 records (2.40.0+):
+the page's capability returns `DataList::of(...)` and the view wraps its rows in `+datalist($list, $home . '<things>')`
+(`include ../default/modules/datalist`): search, quick filters with counts and pages of 20, nothing to write by hand (G201). No `style` block, no
 Bootstrap colors. **Field messages**: a refused input comes back with a message per field (`CapabilityError`'s
 `fields`): show each one in a `p.cq-field-error` right under its own field, never as one list under the button, and
 clear them on the next submit.

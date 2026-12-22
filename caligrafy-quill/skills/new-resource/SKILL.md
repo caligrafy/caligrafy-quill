@@ -116,6 +116,10 @@ and return `Book::find($input['id'])`; before 2.19.0 `(new Book('books'))->creat
 `$q = Book::query()->latest(); if (!empty($input['search'])) $q->search(['title', 'author'], $input['search']); return $q->paginate(20, $input['page'] ?? 1);`
 (a page: `data`, `total`, `page`, `pages`; for a CSV export a second read-only capability returns `->get()`), before
 2.19.0 `->all(['order' => 'ORDER BY created_at DESC'])` (values in `'bindings'`, G8); `delete_book`: `Book::where('id', $input['id'])->delete()` (0 rows -> `notFound`; before 2.19.0 `(new Book('books'))->delete($input['id'])`), return `['deleted' => (int) $input['id']]`.
+The page of the list (2.40.0+): a read-only capability `books_page` (`$rules = ['q' => '', 'show' => '', 'page' => '']`)
+returns `DataList::of(Book::query()->latest(), $input, ['search' => ['title', 'author'], 'filters' => [...], 'noun' => ['book', 'books']])`
+and the view wraps its rows in `+datalist($page, $home . 'books')` (`include ../default/modules/datalist`): past 20 books, a
+search, quick filters with their counts and pages of 20 (G201).
 A list of a few columns is `Book::query()->select('id', 'title')->arrays()->paginate(...)` (or `Database::table('books')`):
 without `arrays()` the rows are `Book` models whose other columns show as `null` in REST and CSV (G138). Several
 writes that belong together: `Database::transaction(fn () => ...)` (G128). GUMP rules with several parameters take `;`
