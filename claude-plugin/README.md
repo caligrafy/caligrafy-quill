@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.52.4** - Behind a proxy (Caligrafy Cloud, Coolify), the production image gives every visitor their own address: limits per address no longer count everyone as one (G204).
 - **1.52.3** - Caligrafy Cloud lets through what a page asks of its own address: a trial of the marketplace counts the pages opened, and a game already open plays to its end (G203).
 - **1.52.2** - Caligrafy Quill 2.40.2: every page follows a gate that refuses its calls (`X-Caligrafy-Location`): a trial of the marketplace that ends while a game is open says so (G203).
 - **1.52.1** - Caligrafy Quill 2.40.1: a SessionStart hook (`scripts/plugin-source.sh`) gives a fresh clone of the framework its own plugin source name at once, so it never takes `caligrafy` from the framework's own repository; `plugin --framework` and `--if-needed` in the API reference, the gotchas (G202) and the contributor steps.

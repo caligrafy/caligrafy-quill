@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.40.3] - 2026-12-23
+
+### Fixed
+- Behind a proxy, every visitor had the same address. Caligrafy Cloud, Coolify and most hosts put Traefik in front of the app, so `REMOTE_ADDR` (and `$context->ip`, `AuthRoutes::ip()`) was the proxy's, and every limit per address counted all visitors as one: a game's limit of seats or new rounds per address stopped everyone at once, and sign-in's failure count was shared. The production image now turns on Apache's `mod_remoteip` (`docker/production/remoteip.conf`): the address comes from `X-Forwarded-For` when the connection comes from a private network, where the proxy runs, so a visitor who reaches the app directly cannot choose it. Nothing to change in the code: `update` adds the file and the new `Dockerfile` (a `Dockerfile` changed by hand gets `Dockerfile.caligrafy-new`: add `remoteip` to its `a2enmod` line and the two lines that copy and enable the file), then deploy again (G204).
+
 ## [2.40.2] - 2026-12-22
 
 ### Fixed

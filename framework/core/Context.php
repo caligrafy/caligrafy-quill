@@ -41,7 +41,7 @@ class Context
     /** @var bool the Human fields were already checked for this call (Route::auth 'human'): a token counts once */
     public $humanChecked = false;
 
-    /** @var string the address of the request (REMOTE_ADDR), '' outside a request */
+    /** @var string the address of the request (REMOTE_ADDR: the visitor's, also behind a proxy in the production image), '' outside a request */
     public $ip = '';
 
     /** @var object|null the user model (signed in, or the owner of the token) */

@@ -964,7 +964,7 @@ a few seconds passes them all, and only Turnstile (`TURNSTILE_SITE_KEY` and `TUR
 printed by `=human()`) stops it. A Turnstile answer serves once: a form sent with JavaScript calls
 `turnstile.reset()` after each answer, or the second try is refused with `challenge`. Also send one email per address per window whatever asks:
 `if (Human::once('reset-mail', $email, 3600)) { (new Mail())->sendMail(...); }`, and answer the same either way so the form never
-says whether an address exists. The address is never used to decide (behind a proxy `REMOTE_ADDR` is the proxy's). A page that prints `=human()` is never kept by
+says whether an address exists. The address is never used to decide (before 2.40.3, behind a proxy `REMOTE_ADDR` was the proxy's, G204). A page that prints `=human()` is never kept by
 a shared cache (`HttpCache::keepPrivate()`, even with `Route::page` `'cache'`): its token is the visitor's own.
 
 ## 2.37.0: `php caligrafer.php check`
@@ -1057,3 +1057,13 @@ with a small script (`View::GATE_SCRIPT`): a `401` that carries the header `X-Ca
 or a path) sends the page there; Cloud names its `/try/<app>`, which renews an owner's pass or opens the Buy panel. A
 `401` without that header is left to the page. A page that is not a Caligrafy view (a static file, a client app's own
 `index.html`) has no script: it reloads itself on a `401`, and the gate then sends the page on. Proof: `qa/unit/ViewGateTest.php`.
+
+**G204 (2.40.3). Behind a proxy, every visitor had the proxy's address.**
+Caligrafy Cloud, Coolify and most hosts put Traefik in front of the app: the connection comes from the proxy, so
+`REMOTE_ADDR`, `$context->ip` and `AuthRoutes::ip()` were the same for everyone, and a limit per address counted all
+visitors as one (a game refused every seat after 60 in 10 minutes, the whole site shared sign-in's failure count). Since
+2.40.3 the production image turns on Apache's `mod_remoteip` (`docker/production/remoteip.conf`): `REMOTE_ADDR` is the
+visitor's, taken from `X-Forwarded-For` only when the connection comes from a private network (10/8, 172.16/12,
+192.168/16, loopback, fc00::/7). Never read `X-Forwarded-For` in PHP: anyone can write it; read `REMOTE_ADDR`. A
+project with its own `Dockerfile` merges `Dockerfile.caligrafy-new` after `update` (the `remoteip` module and the two
+lines of the file), then deploys again. The development image has no proxy and is unchanged.

@@ -10,7 +10,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     && apt-get update \
     && apt-get install -y --no-install-recommends libfreetype6-dev libjpeg62-turbo-dev libpng-dev libzip-dev libicu-dev unzip git \
     && rm -rf /var/lib/apt/lists/* \
-    && a2enmod rewrite headers cache cache_socache socache_shmcb \
+    && a2enmod rewrite headers cache cache_socache socache_shmcb remoteip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-configure mbstring --disable-mbregex \
     && docker-php-ext-install -j2 bcmath exif gd intl mbstring mysqli pdo_mysql zip pcntl \
@@ -19,6 +19,9 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
 COPY docker/production/php.ini /usr/local/etc/php/conf.d/zz-caligrafy.ini
 # response cache (2.26.0): public answers served from memory before PHP (docker/production/cache.conf, CACHE=off)
 COPY docker/production/cache.conf /etc/apache2/conf-available/caligrafy-cache.conf
+# the visitor's address behind the proxy (2.40.3): X-Forwarded-For from a private network (docker/production/remoteip.conf)
+COPY docker/production/remoteip.conf /etc/apache2/conf-available/caligrafy-remoteip.conf
+RUN a2enconf caligrafy-remoteip
 
 # sessions in their own folder: mount a volume there and a new deploy does not sign everyone out
 RUN mkdir -p /var/lib/php/sessions && chown www-data:www-data /var/lib/php/sessions \

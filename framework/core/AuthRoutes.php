@@ -334,7 +334,7 @@ class AuthRoutes
     }
 
     /**
-     * The address of the request (REMOTE_ADDR: a forwarded header can be written by anyone)
+     * The address of the request (REMOTE_ADDR, never a header PHP reads: behind a proxy, the production image sets it from X-Forwarded-For when the connection comes from a private network, docker/production/remoteip.conf)
      */
     public static function ip()
     {

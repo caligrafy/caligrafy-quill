@@ -269,6 +269,9 @@ so accounts cannot be created in bulk over REST or MCP.
 
 - `Dockerfile` is the production image. It holds PHP 8.6 and Apache, the extensions Caligrafy uses, `composer.lock`
   without the development packages, the production `php.ini`, and PHP sessions in `/var/lib/php/sessions`.
+  Behind a proxy (Traefik on Caligrafy Cloud and Coolify), Apache takes the visitor's address from `X-Forwarded-For`
+  when the connection comes from a private network (`docker/production/remoteip.conf`, 2.40.3), so `REMOTE_ADDR` is
+  the visitor's.
   `Dockerfile.dockerignore` keeps `.env`, `.git`, tests and backups out. The container gets its `.env` as a mounted
   file and starts with `docker/production/start.sh` (2.26.0). The script sizes Apache to the machine
   (`PHP_PROCESSES`), runs `php caligrafer.php deploy` (which first compiles `.env` to `.env.php`), compiles the views
