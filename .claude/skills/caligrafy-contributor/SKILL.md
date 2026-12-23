@@ -162,7 +162,12 @@ every folder: its `Framework::VERSION` is the release, and Claude Code runs the 
 ```bash
 for d in ~/www/*/; do [ -f "$d/framework/core/Framework.php" ] && (cd "$d" && printf '%s ' "$(basename "$d")" && php caligrafer.php doctor --only project 2>&1 | grep -E 'Quill [0-9]|Claude Code plugin' | tr -s ' ' | tr '\n' ' '; echo); done
 ```
-Any folder behind is not done. Then audit every folder's libraries, all of them, not only the ones the release
+Any folder behind is not done.
+
+When the maintainer keeps a list of every deploy target with a command that deploys them all and checks them (their
+own notes say where), deploy with it rather than by hand, and name its whole list in the deploy question. Its check
+must report every target done before the report: a target it shows behind, or a Caligrafy folder it says is not
+listed, is not done. Then audit every folder's libraries, all of them, not only the ones the release
 changed (`update` leaves a project's own add-ons as they are, G193):
 ```bash
 for d in ~/www/*/; do [ -f "$d/composer.lock" ] && [ -f "$d/framework/core/Framework.php" ] && (cd "$d" && printf '%s ' "$(basename "$d")" && php caligrafer.php doctor --only packages 2>&1 | grep 'Security advisories'); done
