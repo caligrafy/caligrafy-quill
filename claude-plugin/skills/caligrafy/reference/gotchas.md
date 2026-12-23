@@ -1049,7 +1049,10 @@ people add from GitHub is named `caligrafy`. Proof: `qa/unit/PluginSourceTest.ph
 **G203 (2.40.2). A gate in front of an app refuses a page's calls: the page must say so.**
 Caligrafy Cloud lets people try an app of its marketplace for 15 minutes; its gate sees every request. When a trial ended
 while a page was open (a game, a Vue app), the page's calls (`fetch`, `XMLHttpRequest`) got a bare `401` and the app
-stopped working with no message: a host could no longer start a game. Since 2.40.2 every page `view()` prints starts
+stopped working with no message: a host could no longer start a game. Since 2.40.2 the gate lets through what a page asks
+of its own address (`Sec-Fetch-Site: same-origin`, not a navigation): games call without cookies
+(`credentials: 'omit'`), so asking those calls for the trial's cookie refused every call of an open game, its owner's
+too. The trial counts the pages opened; a page already open finishes its game. Since 2.40.2 every page `view()` prints starts
 with a small script (`View::GATE_SCRIPT`): a `401` that carries the header `X-Caligrafy-Location` (an `https://` address
 or a path) sends the page there; Cloud names its `/try/<app>`, which renews an owner's pass or opens the Buy panel. A
 `401` without that header is left to the page. A page that is not a Caligrafy view (a static file, a client app's own

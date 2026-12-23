@@ -215,8 +215,9 @@ it a MySQL database, its keys and the address `https://<name>.caligrafy.com`.
   opens the app, its own users included (G172), unless you give them free access: on the app's page under
   **Listings** on caligrafy.com, **Free access** takes an email and an optional end date, and that person then uses the
   app with no limit until the date or until you remove them. It does not give away the prompt, the code or a managed
-  copy. Webhooks, REST clients and agents are not limited. When a trial ends while the app is open (a game), its pages (Caligrafy Quill 2.40.2+) go to the app's page on
-  caligrafy.com by themselves, rather than stopping in silence (G203). Signed in on caligrafy.com but no longer on Caligrafy
+  copy. Webhooks, REST clients and agents are not limited. The trial counts the pages people open, so a page that is already open, a game in the middle of a round for example,
+  keeps working until it is left. The next page opened after the trial goes to the app's page on caligrafy.com, and so
+  does a page whose call the gate refuses (Caligrafy Quill 2.40.2+, G203). Signed in on caligrafy.com but no longer on Caligrafy
   Cloud, **Try the app** asks you to sign in again before anything is counted, so an owner never gets a trial instead
   of the app.
 + **AI agents.** Caligrafy Cloud is itself a Caligrafy application. An agent connects to
