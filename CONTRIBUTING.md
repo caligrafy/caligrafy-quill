@@ -57,6 +57,8 @@ vendor/bin/phpunit     # unit tests: no web server, database or .env needed
 ./qa/run.sh            # the whole suite: Docker, PHP with curl and Node.js
 ```
 
+In your checkout of the framework, run `php caligrafer.php plugin --framework` once: it keeps the Claude Code plugin source named `caligrafy` there, while every other clone gets its own name (G202). Never commit a renamed `.claude-plugin/marketplace.json`.
+
 Run the QA suite before opening a pull request that touches `framework/`, `caligrafer.php`, `.htaccess` or the client scaffolds, and add a test for your change. A core class gets a PHPUnit test in `qa/unit`, and behavior that needs the database, HTTP or the tooling gets a check in `qa/tests`. Run one QA stack at a time (`docker ps --filter name=quillqa` must be empty). `QA_NO_BUILD=1` reuses an existing image when the Docker image cannot be built on your network, and `QA_WIKI=<wiki clone>` also checks the wiki mirrors of the Claude plugin.
 
 [Testing Caligrafy](https://github.com/caligrafy/caligrafy-quill/wiki/Testing-Caligrafy) explains every phase, the mocks of `qa/fixtures`, how to add a test and why the framework's unit tests are not in `tests/` (since 2.18.0 `tests/` holds an application's own tests, `php caligrafer.php test`).

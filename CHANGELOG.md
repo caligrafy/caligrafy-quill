@@ -6,6 +6,13 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.40.1] - 2026-12-22
+
+### Fixed
+- A fresh clone of the framework no longer takes the Claude Code plugin source of the framework's own repository. A clone has the same files, so opening it in Claude Code pointed the name `caligrafy` at the clone, and the framework's repository (and a plugin added from GitHub) was read from it until the clone was set up or deleted. `PluginSource::isFramework()` now also needs the git-ignored mark `.caligrafy/framework-repository`, written by `php caligrafer.php plugin --framework` and by the QA suite; a plain clone gets its own name.
+- The plugin runs `php caligrafer.php plugin --if-needed` each time Claude Code starts in a Caligrafy folder (a SessionStart hook): it gives a clone its own name, gives `caligrafy` back, refreshes an older copy of the plugin, and prints nothing when all is right.
+- `doctor` warns in the framework's own repository when `caligrafy-quill@caligrafy` is read from another folder, and in a plain clone whose source is still `caligrafy`.
+
 ## [2.40.0] - 2026-12-22
 
 ### Added

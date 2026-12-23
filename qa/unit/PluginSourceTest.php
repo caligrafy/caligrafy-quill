@@ -125,7 +125,7 @@ final class PluginSourceTest extends TestCase
     // Claude Code runs a copy of the plugin made at install time: a newer claude-plugin/ is refreshed into it
     private function installed(string $name, string $version): void
     {
-        mkdir("$this->dir/claude-plugin/.claude-plugin", 0755, true);
+        @mkdir("$this->dir/claude-plugin/.claude-plugin", 0755, true);
         file_put_contents("$this->dir/claude-plugin/.claude-plugin/plugin.json", json_encode(['name' => 'caligrafy-quill', 'version' => '1.25.1']));
         file_put_contents("$this->home/.claude/plugins/known_marketplaces.json", json_encode([$name => ['installLocation' => realpath($this->dir)]]));
         file_put_contents("$this->home/.claude/plugins/installed_plugins.json", json_encode(['version' => 2, 'plugins' => [
@@ -162,6 +162,8 @@ final class PluginSourceTest extends TestCase
     {
         mkdir("$this->dir/qa", 0755, true);
         touch("$this->dir/qa/run.sh");
+        $this->assertFalse(PluginSource::isFramework($this->dir));    // a plain clone has the same files: not marked, not the framework
+        $this->assertTrue(PluginSource::markFramework($this->dir));
         $this->assertTrue(PluginSource::isFramework($this->dir));
         $this->assertNull(PluginSource::ensureOwn($this->dir));
         $this->assertSame('caligrafy', PluginSource::name($this->dir));
@@ -172,6 +174,43 @@ final class PluginSourceTest extends TestCase
         unlink("$this->dir/application/.qa-generated");           // a project, even one with a qa folder, gets its own name
         $this->assertFalse(PluginSource::isFramework($this->dir));
         $this->assertNotNull(PluginSource::ensureOwn($this->dir));
+    }
+
+    public function testAPlainCloneOfTheFrameworkGetsItsOwnName(): void
+    {
+        mkdir("$this->dir/qa", 0755, true);
+        touch("$this->dir/qa/run.sh");                            // a fresh clone: the framework's files, no mark
+        $this->assertTrue(PluginSource::needsWork($this->dir));
+        $name = PluginSource::ensureOwn($this->dir);
+        $this->assertMatchesRegularExpression('/^caligrafy-myapp-[0-9a-f]{4}$/', $name);
+    }
+
+    public function testMarkingTheFrameworkGivesARenamedSourceItsSharedNameBack(): void
+    {
+        mkdir("$this->dir/qa", 0755, true);
+        touch("$this->dir/qa/run.sh");
+        $name = PluginSource::ensureOwn($this->dir);                  // renamed by the hook before the repository was marked
+        $this->assertTrue(PluginSource::markFramework($this->dir));
+        $this->assertSame('caligrafy', PluginSource::name($this->dir));
+        $settings = json_decode(file_get_contents("$this->dir/.claude/settings.json"), true);
+        $this->assertSame(['caligrafy'], array_keys($settings['extraKnownMarketplaces']));
+        $this->assertSame(['caligrafy-quill@caligrafy' => true], $settings['enabledPlugins']);
+        $this->assertSame(['allow' => ['Bash(php -l:*)']], $settings['permissions']);
+        $this->assertFalse(PluginSource::restoreShared($this->dir));   // once only
+        mkdir("$this->dir/application");                                // an application is never marked
+        $this->assertFalse(PluginSource::markFramework($this->dir));
+    }
+
+    public function testNeedsWorkWhenTheSourceIsReadFromAnotherFolderOrItsCopyIsOlder(): void
+    {
+        $name = PluginSource::ensureOwn($this->dir);
+        $this->assertTrue(PluginSource::needsWork($this->dir));        // not registered yet
+        $this->installed($name, '1.25.1');
+        $this->assertFalse(PluginSource::needsWork($this->dir));       // all right: the hook says nothing
+        $this->installed($name, '1.24.4');
+        $this->assertTrue(PluginSource::needsWork($this->dir));        // an older copy
+        file_put_contents("$this->home/.claude/plugins/known_marketplaces.json", json_encode([$name => ['installLocation' => '/elsewhere']]));
+        $this->assertTrue(PluginSource::needsWork($this->dir));        // read from another folder
     }
 
     public function testAnotherProjectsInstallWithALongerNameIsNotThisOne(): void

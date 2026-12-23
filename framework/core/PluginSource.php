@@ -15,7 +15,10 @@ namespace Caligrafy;
  * Claude Code keeps one source per name for the whole computer: when every project calls it "caligrafy", the first
  * project opened wins, every other project gets that project's plugin (an older one), and none gets any once that
  * folder is deleted. initialize and update give the project its own name: caligrafy-<folder>-<4 hex>.
- * The framework's own repository keeps "caligrafy": it is the source people add from GitHub.
+ * The framework's own repository keeps "caligrafy": it is the source people add from GitHub. A plain clone of the
+ * framework looks exactly like it, so the repository is marked once (.caligrafy/framework-repository, never in git:
+ * php caligrafer.php plugin --framework, or the QA suite); every other folder still named "caligrafy" is renamed by
+ * the plugin's SessionStart hook (php caligrafer.php plugin --if-needed), quickstart, initialize and update.
  * Claude Code runs a copy of the plugin it makes at install time (~/.claude/plugins/cache), not the project's folder:
  * after an update brings a newer claude-plugin/, connect() refreshes that copy, and doctor warns while it is older.
  */
@@ -26,6 +29,7 @@ class PluginSource
     const SETTINGS = '.claude/settings.json';
     const MARKETPLACE = '.claude-plugin/marketplace.json';
     const MANIFEST = 'claude-plugin/.claude-plugin/plugin.json';
+    const FRAMEWORK_MARK = '.caligrafy/framework-repository';
 
     /**
      * The name of the project's plugin source, or null when the project has no plugin source files
@@ -91,6 +95,74 @@ class PluginSource
         $settings['enabledPlugins'] = $plugins;
         self::write("$root/" . self::SETTINGS, $settings);
         return true;
+    }
+
+    /**
+     * Marks this folder as the framework's own repository (a git-ignored file): its source stays "caligrafy", and a
+     * source renamed before it was marked (a SessionStart hook in a fresh clone) gets the shared name back
+     * @return bool false when the folder is not a checkout of the framework (no qa/run.sh, or an application/)
+     */
+    public static function markFramework($root = '.')
+    {
+        $root = rtrim($root, '/');
+        if (!is_file("$root/qa/run.sh") || (is_dir("$root/application") && !is_file("$root/application/.qa-generated"))) {
+            return false;
+        }
+        if (!is_dir("$root/.caligrafy")) {
+            mkdir("$root/.caligrafy", 0755, true);
+        }
+        file_put_contents("$root/" . self::FRAMEWORK_MARK, "The framework's own repository: its Claude Code plugin source stays \"caligrafy\" (php caligrafer.php plugin --framework)\n");
+        self::restoreShared($root);
+        return true;
+    }
+
+    /**
+     * Gives a renamed source its shared name back, in both files (the inverse of ensureOwn)
+     * @return bool true when the files changed
+     */
+    public static function restoreShared($root = '.')
+    {
+        $root = rtrim($root, '/');
+        $marketplace = self::read("$root/" . self::MARKETPLACE);
+        $settings = self::read("$root/" . self::SETTINGS);
+        $name = $marketplace['name'] ?? null;
+        if (!is_string($name) || $name === self::SHARED || $settings === null) {
+            return false;
+        }
+        $marketplace['name'] = self::SHARED;
+        $sources = (array) ($settings['extraKnownMarketplaces'] ?? array());
+        $source = $sources[$name] ?? array('source' => array('source' => 'directory', 'path' => './'));
+        unset($sources[$name]);
+        $settings['extraKnownMarketplaces'] = array(self::SHARED => $source) + $sources;
+        $plugins = (array) ($settings['enabledPlugins'] ?? array());
+        unset($plugins[self::PLUGIN . '@' . $name], $plugins[self::PLUGIN . '@' . self::SHARED]);
+        $settings['enabledPlugins'] = array(self::PLUGIN . '@' . self::SHARED => true) + $plugins;
+        self::write("$root/" . self::MARKETPLACE, $marketplace);
+        self::write("$root/" . self::SETTINGS, $settings);
+        return true;
+    }
+
+    /**
+     * Whether the project's plugin source needs work: still the shared name outside the framework's repository, read
+     * by Claude Code from another folder, or an older copy of the plugin installed. Reads two JSON files only, so the
+     * SessionStart hook can ask it at every start
+     */
+    public static function needsWork($root = '.', $home = null)
+    {
+        $name = self::name($root);
+        if ($name === null) {
+            return false;
+        }
+        if ($name === self::SHARED && !self::isFramework($root)) {
+            return true;
+        }
+        $where = self::registeredPath($name, $home);
+        if ($where === null || realpath($where) !== (realpath($root) ?: $root)) {
+            return true;
+        }
+        $installed = self::installedVersion($name, $root, $home);
+        $version = self::projectVersion($root);
+        return $installed !== null && $version !== null && $installed !== $version;
     }
 
     /**
@@ -204,12 +276,17 @@ class PluginSource
         return 0;
     }
 
-    // the framework's own repository (its QA suite, no application/): its source stays "caligrafy", the name people add from GitHub
+    /**
+     * Whether this folder is the framework's own repository (its QA suite, no application/, and marked by markFramework()):
+     * its source stays "caligrafy", the name people add from GitHub. A plain clone has the same files: without the mark
+     * it is a project to be, and gets its own name
+     */
     public static function isFramework($root = '.')
     {
         $root = rtrim($root, '/');
-        // the framework's own repository: no application/, or only the one the QA suite generates there
-        return is_file("$root/qa/run.sh") && (!is_dir("$root/application") || is_file("$root/application/.qa-generated"));
+        // no application/, or only the one the QA suite generates there; and the git-ignored mark of markFramework()
+        return is_file("$root/qa/run.sh") && (!is_dir("$root/application") || is_file("$root/application/.qa-generated"))
+            && is_file("$root/" . self::FRAMEWORK_MARK);
     }
 
     // caligrafy-<folder>-<4 hex>: readable, and unique even for projects with the same folder name (or "html" in Docker)

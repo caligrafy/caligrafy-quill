@@ -51,7 +51,7 @@ $defaultMsg = "\n Available Functions:
 				\n - initialize: Initializes and signs your project
 				\n - update [<version>] [--check] [--yes] [--no-composer]: moves the project to another release of Caligrafy Quill (the latest by default) and applies everything: framework/, the release's other files (untouched ones replaced, changed ones kept with a .caligrafy-new), composer.json, .gitignore and new .env settings merged, then upgrade --apply; backups in backups/
 				\n - add [<payments | ai | push | passkeys | snap | async | facedetect> ...]: adds an optional feature: composer require of its SDK at the pinned version (Stripe, Groq, web push, passkeys, Claude for the Snap assistant, Workerman for the async server), or the FaceDetect models (downloaded, SHA-256 checked); no feature lists them
-				\n - plugin: gives this project's Claude Code plugin its own source name and says where Claude Code reads it
+				\n - plugin: gives this project's Claude Code plugin its own source name and says where Claude Code reads it (--framework: the framework's own repository keeps \"caligrafy\"; --if-needed: silent when all is right)
 				\n - upgrade [--apply] [--local] [--force <application/path>] [--keep <application/path>]: brings the project up to date (dry run by default). When a newer release of Caligrafy Quill is out, it moves the project to it like update; otherwise (or with --local) it compares application/ with the framework templates and updates the untouched files; also reports .env settings and Bootstrap 3 classes
 				\n - async <check | start>: experimental async server in front of Apache: answers declared public with cache handed out from memory (2.38.0), and with ASYNC_CAPABILITIES=on the capabilities channel run in processes that keep the app in memory (2.26.0); check lists which capabilities it may run
 				\n - optimize: compiles every Pug view and builds the class map now (the production image runs it at start), so the first page of a new container compiles nothing
@@ -929,7 +929,18 @@ switch(strtolower($argv[1])) {
 		exit((new Caligrafy\Updater('.'))->run($target, in_array('--check', $argv), in_array('--yes', $argv), !in_array('--no-composer', $argv)));
 
 	case 'plugin':
-		// The Claude Code plugin of this project: its own source name, and where Claude Code reads it on this computer
+		// The Claude Code plugin of this project: its own source name, and where Claude Code reads it on this computer.
+		// --framework marks the framework's own repository (its source stays "caligrafy"); --if-needed (the plugin's
+		// SessionStart hook) does nothing, and prints nothing, while the source, where it is read and its copy are right
+		if (in_array('--framework', $argv, true)) {
+			if (!Caligrafy\PluginSource::markFramework('.')) {
+				print("\n Not a checkout of the framework (no qa/run.sh, or an application/): projects get their own source name\n\n");
+				exit(1);
+			}
+			print("\n This folder is marked as the framework's own repository: its plugin source stays \"caligrafy\"\n");
+		} elseif (in_array('--if-needed', $argv, true) && !Caligrafy\PluginSource::needsWork('.')) {
+			exit(0);
+		}
 		$renamed = Caligrafy\PluginSource::ensureOwn('.');
 		Caligrafy\PluginSource::quietShared('.');
 		$name = Caligrafy\PluginSource::name('.');

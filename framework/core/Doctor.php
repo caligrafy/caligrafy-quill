@@ -136,10 +136,15 @@ class Doctor
         $source = class_exists('Caligrafy\\PluginSource') ? PluginSource::name($this->root) : null;
         $frameworkRepository = PluginSource::isFramework($this->root);   // the source people add from GitHub keeps its name
         if ($source === PluginSource::SHARED && $frameworkRepository) {
-            // the framework's own repository is never updated: its plugin changes with every release, so compare too
+            // the framework's own repository is never updated: its plugin changes with every release, so compare too;
+            // and a clone opened in Claude Code may have taken the name "caligrafy" for its own folder
             $installed = PluginSource::installedVersion($source, $this->root);
             $version = PluginSource::projectVersion($this->root);
-            if ($installed !== null && $version !== null && $installed !== $version) {
+            $where = PluginSource::registeredPath($source);
+            if ($where !== null && realpath($where) !== realpath($this->root)) {
+                $this->add('project', 'Claude Code plugin', 'WARN', "caligrafy-quill@caligrafy is read from $where, not this repository: another clone of the framework took the name",
+                    'php caligrafer.php plugin (registers this repository again), then restart claude here');
+            } elseif ($installed !== null && $version !== null && $installed !== $version) {
                 $this->add('project', 'Claude Code plugin', 'WARN', "Claude Code runs caligrafy-quill $installed, this repository has $version: its newer skills are missing",
                     'php caligrafer.php plugin (refreshes Claude Code\'s copy), then restart claude here');
             } else {
@@ -148,6 +153,10 @@ class Doctor
         } elseif ($source === PluginSource::SHARED && is_dir($this->root . '/application')) {
             $this->add('project', 'Claude Code plugin', 'WARN', 'its source is named "caligrafy", like every other project: Claude Code may load another project\'s plugin, or none',
                 'php caligrafer.php plugin (gives it its own name and registers it)');
+        } elseif ($source === PluginSource::SHARED) {
+            // a plain clone of the framework: opened in Claude Code, it takes the name of the framework's own source
+            $this->add('project', 'Claude Code plugin', 'WARN', 'a clone of the framework whose plugin source is still "caligrafy": Claude Code reads every project\'s caligrafy-quill@caligrafy from here',
+                'php caligrafer.php plugin (gives it its own name); in the framework\'s own repository: php caligrafer.php plugin --framework');
         } elseif ($source !== null && $source !== PluginSource::SHARED) {
             $where = PluginSource::registeredPath($source);
             if ($where !== null && realpath($where) !== realpath($this->root)) {

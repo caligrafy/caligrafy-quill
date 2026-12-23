@@ -5,7 +5,7 @@
 
 This page is for contributors to Caligrafy Quill, the open-source framework itself. It explains how the framework is tested, how to run all or part of the tests, how to add a test and how a release is prepared. You do not need any of it to build an application with Caligrafy. How the framework itself is built (the request lifecycle, capabilities, the `Context`, the design decisions) is described in [ARCHITECTURE.md](https://github.com/caligrafy/caligrafy-quill/blob/master/ARCHITECTURE.md).
 
-Run every command from the root of a **clean checkout of the framework** (`git clone https://github.com/caligrafy/caligrafy-quill.git`), not from one of your projects.
+Run every command from the root of a **clean checkout of the framework** (`git clone https://github.com/caligrafy/caligrafy-quill.git`), not from one of your projects. Mark the checkout once with `php caligrafer.php plugin --framework`, so that its Claude Code plugin source keeps the name `caligrafy` while every other clone gets its own ([A fresh clone](https://github.com/caligrafy/caligrafy-quill/wiki/10.-Claude-Code-Plugin#clone)). The QA suite marks it too.
 
 ## Two kinds of tests
 
@@ -235,7 +235,7 @@ The wiki clone is `../caligrafy-quill.wiki`, next to the framework checkout (`gi
     ```bash
     claude plugin validate ./claude-plugin --strict
     claude plugin validate . --strict             # the marketplace
-    php caligrafer.php plugin                     # refreshes Claude Code's copy of the plugin in this checkout
+    php caligrafer.php plugin --framework         # keeps the name caligrafy here and refreshes Claude Code's copy of the plugin
     ```
     The tooling phase fails while Claude Code runs an older copy than the checkout's plugin.
 5. **Framework version.** Set `Caligrafy\Framework::VERSION` in `framework/core/Framework.php` ([semantic versioning](https://semver.org), which means major when projects can break, minor for features and patch for fixes) and add its section at the top of `CHANGELOG.md`. The `VersionTest` unit test checks the format and the changelog.

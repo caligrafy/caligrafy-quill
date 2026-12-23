@@ -5,13 +5,13 @@
 
 Caligrafy Quill ships with its own **[Claude Code](https://code.claude.com) plugin**, `caligrafy-quill`, in the [`claude-plugin/`](https://github.com/caligrafy/caligrafy-quill/tree/master/claude-plugin) folder of every project. The plugin is a way to build with the framework, and it is not the framework itself. When you open a project in Claude Code, Claude knows the framework from its source. It knows capabilities, the declarative routes, the query builder, models, Pug views, authentication, payments, Vue apps, bots, face detection, machine learning and the AI integrations. It builds the Caligrafy way, **build once, experience everywhere**, so a feature becomes a capability and every experience (pages, Vue apps, REST, AI agents) calls it. With `/caligrafy-quill:idea` it goes from your idea to an app online. **Describe it. Approve it. Ship it.**
 
-Current version: **1.52.0**, for Caligrafy Quill v2.40.0.
+Current version: **1.52.1**, for Caligrafy Quill v2.40.1.
 
 ## What the plugin gives Claude
 
 | Component | Name | What it does |
 | --- | --- | --- |
-| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 197 verified gotchas (G1-G197) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
+| Skill (automatic) | `caligrafy` | The framework knowledge, with every page of this wiki, an API reference and 202 verified gotchas (G1-G202) written from the framework source, UI guidelines for every new page, and recipes for AI chat apps and face login. Claude Code loads it whenever it works in a Caligrafy project |
 | Command | `/caligrafy-quill:idea` | Your idea turned into a complete app online, with one confirmation, through the plan, the project, every feature as a capability, the checks, then GitHub and Caligrafy Cloud |
 | Command | `/caligrafy-quill:new-capability` | One capability, served to the channels you need (REST, the JavaScript client, pages and forms, MCP), with a token and tests |
 | Command | `/caligrafy-quill:new-resource` | A table, its model, its five CRUD capabilities, their REST routes, pages and forms |
@@ -71,6 +71,16 @@ Claude Code keeps one plugin source per name for the whole computer. Projects ma
 php caligrafer.php plugin
 ```
 It gives the source the project's own name, registers it (`claude plugin marketplace add`), installs the plugin for the project (`claude plugin install ... --scope project`), and prints `Plugin source: caligrafy-<name>, plugin caligrafy-quill@caligrafy-<name>`. Restart `claude` in the folder. `doctor` warns when a project still shares the name or its plugin is read from another folder.
+
+### A fresh clone and the framework's own repository
+
+A fresh clone has the same files as the framework's own repository, including its source named `caligrafy`. Before 2.40.1, opening a fresh clone in Claude Code took that name for the clone's folder, so the framework's repository, and a plugin added from GitHub, were read from the clone until it was set up or deleted. Since 2.40.1 the plugin checks this each time Claude Code starts. In a clone it gives the source the folder's own name at once, gives `caligrafy` back and prints one line about it. When everything is right it says nothing. It needs PHP on your computer; with Docker only, `quickstart` does the same.
+
+The framework's own repository is marked once, so that its source keeps the name `caligrafy`:
+```bash
+php caligrafer.php plugin --framework
+```
+The mark is the git-ignored file `.caligrafy/framework-repository`, and the QA suite writes it too. `doctor` warns there when `caligrafy-quill@caligrafy` is read from another folder.
 
 ### When a new skill is missing after an update
 

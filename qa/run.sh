@@ -39,6 +39,10 @@ fail() { echo "qa: $*" >&2; exit 2; }
 [ -d vendor ] || fail "run 'composer install' first"
 if [ -d application ] && [ ! -f application/.qa-generated ]; then fail "application/ exists and is not QA-generated; run the suite on a clean checkout"; fi
 if [ -f .env ] && ! grep -q '^# QA-GENERATED' .env; then fail ".env exists and is not QA-generated; move it aside first"; fi
+# the suite runs in the framework's own repository: mark it (git-ignored), so that its plugin source stays "caligrafy"
+# while a plain clone gets its own name (PluginSource::isFramework); a source renamed before the mark is named back
+grep -q '"name": *"caligrafy"' .claude-plugin/marketplace.json || fail ".claude-plugin/marketplace.json is not named caligrafy (renamed in a clone?): run php caligrafer.php plugin --framework"
+mkdir -p .caligrafy && [ -f .caligrafy/framework-repository ] || echo "The framework's own repository: its Claude Code plugin source stays \"caligrafy\" (php caligrafer.php plugin --framework)" > .caligrafy/framework-repository
 
 cleanup() {
     if [ "$KEEP" = 1 ]; then echo "qa: --keep: stack and generated files left in place"; return; fi

@@ -225,6 +225,23 @@ if echo "$SOURCE" | grep -qE '^caligrafy-initgit-[0-9a-f]{4}$' && grep -q "\"cal
 else
     ko "initialize and the plugin source" "source: $SOURCE; settings: $(tr -d '\n ' < .claude/settings.json)"
 fi
+# a plain clone of the framework, opened in Claude Code: the plugin's SessionStart hook gives it its own source name at
+# once (it would otherwise take "caligrafy", the framework's own source, for its folder), and says so in one line
+mkdir -p "$TMP/plainclone/qa" "$TMP/plainclone/home/.claude/plugins" "$TMP/plainclone/bin" && cd "$TMP/plainclone"
+cp -r "$ROOT/framework" "$ROOT/caligrafer.php" "$ROOT/.claude" "$ROOT/.claude-plugin" "$ROOT/claude-plugin" . && ln -s "$ROOT/vendor" vendor && touch qa/run.sh
+ln -s "$(command -v php)" bin/php    # PHP only: no claude command, so the test never touches this computer's Claude Code
+HOOKOUT=$(HOME="$TMP/plainclone/home" PATH="$TMP/plainclone/bin:/usr/bin:/bin" CLAUDE_PROJECT_DIR="$TMP/plainclone" sh claude-plugin/scripts/plugin-source.sh 2>&1)
+SOURCE=$(sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' .claude-plugin/marketplace.json | head -1)
+mkdir -p .caligrafy && touch .caligrafy/framework-repository && cp "$ROOT/.claude-plugin/marketplace.json" .claude-plugin/ && cp "$ROOT/.claude/settings.json" .claude/
+QUIET=$(HOME="$TMP/plainclone/home" PATH="$TMP/plainclone/bin:/usr/bin:/bin" php caligrafer.php plugin --if-needed 2>&1; echo "exit $?")
+KEPT=$(sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' .claude-plugin/marketplace.json | head -1)
+if echo "$SOURCE" | grep -qE '^caligrafy-plainclone-[0-9a-f]{4}$' && echo "$HOOKOUT" | grep -q "renamed from the shared" && [ "$KEPT" = caligrafy ] \
+    && echo "$QUIET" | grep -q 'Plugin source: caligrafy,'; then
+    ok "a plain clone gets its own plugin source name from the SessionStart hook; a marked framework repository keeps caligrafy"
+else
+    ko "the plugin source of a plain clone" "source: $SOURCE; hook: $HOOKOUT; marked: $KEPT $QUIET"
+fi
+cd "$TMP/initgit"
 # the contributor skill stays in the framework repository and out of projects: initialize deletes it, archives leave it out
 if [ -f "$ROOT/.claude/skills/caligrafy-contributor/SKILL.md" ] && [ ! -e .claude/skills/caligrafy-contributor ] && [ -f .claude/settings.json ] \
     && grep -q '^/.claude/skills/caligrafy-contributor export-ignore$' "$ROOT/.gitattributes"; then

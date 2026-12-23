@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.52.1** - Caligrafy Quill 2.40.1: a SessionStart hook (`scripts/plugin-source.sh`) gives a fresh clone of the framework its own plugin source name at once, so it never takes `caligrafy` from the framework's own repository; `plugin --framework` and `--if-needed` in the API reference, the gotchas (G202) and the contributor steps.
 - **1.52.0** - Caligrafy Quill 2.40.0: lists of records (`Caligrafy\DataList` and `+datalist`): past 20 records a search, quick filters with their counts and pages of 20, in the API reference, the UI guidelines, the idea, new-resource and new-capability skills and the reviewer (G201).
 - **1.51.2** - Caligrafy Quill 2.39.2: the check of `Auth::accounts` no longer starts itself again when its own code asks whether someone is signed in (G200).
 - **1.51.1** - Caligrafy Quill 2.39.1: `update` keeps the users files out of a project with `Auth::accounts` (G200).

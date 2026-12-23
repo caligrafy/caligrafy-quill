@@ -1034,3 +1034,14 @@ capability's `$rules` (`'q' => '', 'show' => '', 'page' => ''`: REST, MCP and th
 tabs a page already had with `'always' => true`, and put the page's own rows in the mixin's block (its empty state too:
 the block shows when the list has no record at all). A Pug line `- if (...) $a[] = ...` does not compile (Phug opens a
 block): build the array in one expression. Proof: `qa/unit/DataListTest.php`.
+
+**G202 (2.40.1). A fresh clone of the framework gets its own plugin source name, or it takes the framework's.**
+Claude Code keeps one plugin source per name for the whole computer, and a clone has the same files as the framework's
+own repository, including its source named `caligrafy`. Opened in Claude Code, a clone pointed that name at its folder:
+the framework's repository, and a plugin added from GitHub, were then read from the clone, and lost it once the clone
+became an app or was deleted. The plugin's SessionStart hook (`scripts/plugin-source.sh`) runs
+`php caligrafer.php plugin --if-needed`, which gives a clone its own name at once and gives `caligrafy` back; it prints
+nothing when all is right, and does nothing without PHP on the computer (`quickstart` renames then). Only a folder
+marked with `php caligrafer.php plugin --framework` (`.caligrafy/framework-repository`, git-ignored; the QA suite
+writes it) keeps `caligrafy`. Never commit a renamed `.claude-plugin/marketplace.json` in the framework: the source
+people add from GitHub is named `caligrafy`. Proof: `qa/unit/PluginSourceTest.php`, `qa/tests/tooling_tests.sh`.

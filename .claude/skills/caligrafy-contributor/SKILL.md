@@ -42,8 +42,9 @@ What projects' Claude knows comes from here, so it must describe the change:
 - the version: `claude-plugin/.claude-plugin/plugin.json` (minor with a framework minor, patch otherwise) and a line at
   the top of the changelog in `claude-plugin/README.md`. `claude plugin validate ./claude-plugin --strict`.
 - **Claude Code's copy, every time the plugin changes**: Claude Code runs a copy of the plugin made at install time,
-  not `claude-plugin/`. Run `php caligrafer.php plugin` in this repository right after changing the plugin (it
-  refreshes the copy and keeps the source name `caligrafy`); `doctor` must say `the framework's own repository
+  not `claude-plugin/`. Run `php caligrafer.php plugin --framework` in this repository right after changing the plugin
+  (it marks this folder as the framework's own, refreshes the copy and keeps the source name `caligrafy`, which a fresh
+  clone opened in Claude Code would otherwise take, G202); `doctor` must say `the framework's own repository
   <plugin version>`, and the tooling tests fail while the copy is older. Never call a release done while any folder's
   copy is behind (step 6).
 
