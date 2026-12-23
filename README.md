@@ -14,4 +14,4 @@ Every Caligrafy project carries the complete plugin, which builds the plan, chec
 one. The [wiki](https://github.com/caligrafy/caligrafy-quill/wiki) has the documentation, and the
 [course](https://github.com/caligrafy/caligrafy-quill-course/wiki) teaches it one lesson at a time.
 
-Version 1.52.0. License: MIT.
+Version 1.52.1. License: MIT.
