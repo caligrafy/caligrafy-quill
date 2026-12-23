@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.40.2] - 2026-12-22
+
+### Fixed
+- A page whose calls a gate in front of the app refuses now says so. Caligrafy Cloud lets people try an app of its marketplace for 15 minutes; when a trial ended while a page was open (a game), its calls got a bare `401` and the app stopped with no message. Every page `view()` prints now starts with a small script (`View::GATE_SCRIPT`, `View::withGate()`): a `401` with the header `X-Caligrafy-Location` sends the page there, which Caligrafy Cloud uses to renew an owner's pass or to open the app's Buy panel on caligrafy.com. A `401` without that header is left to the page (G203).
+
 ## [2.40.1] - 2026-12-22
 
 ### Fixed

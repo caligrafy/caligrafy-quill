@@ -37,8 +37,30 @@ class View extends \stdClass {
             echo json_encode($viewData, JSON_UNESCAPED_SLASHES);
             exit;
         }
-        // Otherwise render view
-        self::display($this->viewPath, $this->viewData);
+        // Otherwise render view, with the script that follows a gate in front of the app (2.40.2)
+        ob_start();
+        try {
+            self::display($this->viewPath, $this->viewData);
+        } finally {
+            $html = (string) ob_get_clean();
+        }
+        echo self::withGate($html);
+    }
+
+    /**
+     * What a page does when a gate in front of the app refuses one of its calls (2.40.2). Caligrafy Cloud lets people
+     * try an app of its marketplace for a few minutes: when the trial ends while a page is open (a game), the calls of
+     * that page are refused with a 401 that carries the header X-Caligrafy-Location, and the page goes there (Cloud
+     * says the trial is over and offers the app). Calls answered without that header are left to the page.
+     */
+    const GATE_SCRIPT = '<script>(function(){var go=function(s,u){if(s===401&&u&&(/^https:\\/\\//.test(u)||/^\\/[^\\/\\\\]/.test(u)))location.href=u;};'
+        . 'if(window.fetch){var f=window.fetch;window.fetch=function(){return f.apply(this,arguments).then(function(r){go(r.status,r.headers.get("X-Caligrafy-Location"));return r;});};}'
+        . 'if(window.XMLHttpRequest){var o=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(){this.addEventListener("load",function(){go(this.status,this.getResponseHeader("X-Caligrafy-Location"));});return o.apply(this,arguments);};}})();</script>';
+
+    /** The page with GATE_SCRIPT first in its head, before the page's own scripts (a page with no head is left as it is) */
+    public static function withGate($html)
+    {
+        return preg_replace_callback('/<head\b[^>]*>/i', function ($m) { return $m[0] . self::GATE_SCRIPT; }, (string) $html, 1);
     }
 
     /**
