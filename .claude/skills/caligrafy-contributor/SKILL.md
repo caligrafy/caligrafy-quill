@@ -149,6 +149,10 @@ which run on Caligrafy themselves (do nothing without a yes). For each one, in i
 4. deploy through Coolify with the maintainer's own access (its address, token and app ids live outside this
    repository), wait for the deployment to finish, and check the live pages. Coolify is for these two sites only.
 
+The maintainer's apps that run in production outside Caligrafy Cloud (their own server, named in the maintainer's notes)
+are deployed in the same pass, right after their Cloud copy: a yes to deploying the apps covers them, and the deploy
+question and the report name each one.
+
 Do the same update for the maintainer's other Caligrafy apps in `~/www` (every folder with
 `framework/core/Framework.php`), push each one, and deploy them on Caligrafy Cloud with the maintainer's OK: from each
 app's folder, `php caligrafer.php cloud deploy <name>` (its `.caligrafy/cloud.json` holds the owner's sign-in), never
