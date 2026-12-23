@@ -13,7 +13,8 @@ App: `$ARGUMENTS` (its name on Caligrafy Cloud; empty: the one `cloud apps` list
 folder's name). The maker offered it on its page on Caligrafy Cloud (Marketplace section, which asks them to accept the
 terms); Caligrafy will sell the prompt that recreates it and the maker earns 25% of every sale. Offering it removed its
 password if it had one (G114). Once published, the app's address is limited to 15-minute trials for everyone but its
-owner, its maker, its buyers and the administrators, its own users included (G172): say so to the user when they offer
+owner, its maker, its buyers and the administrators, its own users included (G172); players joining a game (`/join`, `/play`,
+`/results`, with or without a code) are never limited: say so to the user when they offer
 an app people already use, and that they can give those people free access by email on the app's page under Listings
 on caligrafy.com (Free access, no trial limit, an optional end date).
 

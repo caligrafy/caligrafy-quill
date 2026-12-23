@@ -77,7 +77,10 @@ production image's Apache keeps the answer in memory. The next visitors get it w
   turns into `Cache-Control: private, no-store` just before the headers go out;
 - a page that prints `=human()` (2.36.0), because its token belongs to one visitor. `Human::fields()` calls
   `HttpCache::keepPrivate()`, so the page is never kept even with `'cache'` on its `Route::page`;
-- any answer other than a 200.
+- any answer other than a 200;
+- the files Apache serves itself (`public/`, `favicon.ico`, `robots.txt`): they come straight from disk, which is as
+  fast. Before 2.40.4 the cache kept them too and could serve an empty file once its copy was stale (G205);
+- an answer to a request for part of it (`Range`).
 
 `cache` needs `readOnly: true` and `public: true`, and a capability cannot declare both `cache` and `human` (2.36.0). Choose a few seconds for data that changes, because a cached answer is
 not cleared when the data changes. It expires.

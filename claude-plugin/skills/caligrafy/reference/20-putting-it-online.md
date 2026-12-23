@@ -212,7 +212,8 @@ it a MySQL database, its keys and the address `https://<name>.caligrafy.com`.
 + **Trials of 15 minutes on the marketplace.** Once its listing is published, visitors try the app for 15 minutes (one
   try per browser without an account, 3 per account, then the app's page on caligrafy.com with its Buy panel open).
   Its owner, its maker, its buyers and the administrators are never limited. The limit applies to everyone else who
-  opens the app, its own users included (G172), unless you give them free access: on the app's page under
+  opens the app, its own users included (G172). Joining a game is free: the players' pages `/join`, `/play` and
+  `/results` (with or without a code) open with no trial and no account. You can also give people free access: on the app's page under
   **Listings** on caligrafy.com, **Free access** takes an email and an optional end date, and that person then uses the
   app with no limit until the date or until you remove them. It does not give away the prompt, the code or a managed
   copy. Webhooks, REST clients and agents are not limited. The trial counts the pages people open, so a page that is already open, a game in the middle of a round for example,
@@ -242,7 +243,7 @@ Caligrafy sells a prompt that recreates it with Caligrafy, using Claude, and you
    sales and your payouts (from 50 USD, once a month, 14 days after each sale), and **Tasks** what waits for you.
 4. Once published, the app's own address is limited to 15-minute trials for everyone but you, its buyers, the
    administrators and the people you give free access (its page under **Listings**, Free access). **Try the app
-   free · 15 min** on its page starts one (G172).
+   free · 15 min** on its page starts one (G172). Players joining a game (`/join`, `/play`, `/results`) are never limited.
 
 Each app on Explore comes three ways. Its **prompt** recreates it with Caligrafy, using Claude. Its **code** is
 reproduced from the prompt into a private GitHub repository of the buyer. Or it is **managed for you**, online at

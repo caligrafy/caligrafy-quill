@@ -6,6 +6,12 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.40.4] - 2026-12-23
+
+### Fixed
+- The response cache of the production image could serve an empty file to every visitor. A file Apache serves itself (a stylesheet, a script, an image) carries a `Last-Modified`, so `mod_cache` kept it for a lifetime it guessed from that date; once that copy was stale, the next request checked it again with the file, the check answered `304`, and the cache stored an empty body in its place, which every visitor then got until it expired again (a page without its stylesheet). `docker/production/cache.conf` now keeps only the app's own answers (the ones Caligrafy marks public, as it always meant to): `CacheDisable /public`, `/favicon.ico` and `/robots.txt`, and a request for part of an answer (`Range`) never stores one. Files are served straight from disk, which is as fast. Nothing to change in the code: `update` replaces the file, then deploy again; a `Dockerfile` changed by hand copies the same file and needs nothing more (G205).
+- `qa/tests/cache_tests.sh <image>` runs the production image and asks for a file the ways browsers do (whole, part of it, compressed, revalidated) across several expiries of its cached copy: every answer must be whole.
+
 ## [2.40.3] - 2026-12-23
 
 ### Fixed
