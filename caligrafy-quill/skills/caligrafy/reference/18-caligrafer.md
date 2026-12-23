@@ -600,7 +600,7 @@ It also reports, without changing them, client apps in `public/` that differ fro
 
 ### `plugin`
 ```text
-plugin: gives this project's Claude Code plugin its own source name and says where Claude Code reads it
+plugin: gives this project's Claude Code plugin its own source name and says where Claude Code reads it (--framework: the framework's own repository keeps "caligrafy"; --if-needed: silent when all is right)
 ```
 ```bash
 php caligrafer.php plugin
@@ -608,7 +608,7 @@ php caligrafer.php plugin
 ```text
  Plugin source: caligrafy-7df2, plugin caligrafy-quill@caligrafy-7df2
 ```
-It renames the plugin source of `.claude-plugin/marketplace.json` and `.claude/settings.json` from the shared `caligrafy` to the project's own name, then, when the `claude` command is on this computer, registers the source (`claude plugin marketplace add`), installs the plugin for the project, and refreshes Claude Code's copy when the project's plugin is newer. In Docker, where there is no `claude`, it says to run it on your computer. Restart `claude` in the folder afterwards. Run it when a `/caligrafy-quill:...` command is unknown.
+It renames the plugin source of `.claude-plugin/marketplace.json` and `.claude/settings.json` from the shared `caligrafy` to the project's own name, then, when the `claude` command is on this computer, registers the source (`claude plugin marketplace add`), installs the plugin for the project, and refreshes Claude Code's copy when the project's plugin is newer. In Docker, where there is no `claude`, it says to run it on your computer. Restart `claude` in the folder afterwards. Run it when a `/caligrafy-quill:...` command is unknown. The plugin runs `plugin --if-needed` each time Claude Code starts, so a fresh clone gets its own name at once (2.40.1). In the framework's own repository, run `php caligrafer.php plugin --framework` once.
 
 ## Put it online
 

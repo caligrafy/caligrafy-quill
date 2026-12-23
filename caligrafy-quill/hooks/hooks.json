@@ -1,5 +1,5 @@
 {
-  "description": "Caligrafy Quill: syntax-check PHP files after Claude edits them",
+  "description": "Caligrafy Quill: syntax-check PHP files after Claude edits them, and keep each project's plugin source its own at start",
   "hooks": {
     "PostToolUse": [
       {
@@ -9,6 +9,17 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/php-lint.sh\"",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-source.sh\"",
+            "timeout": 60
           }
         ]
       }
