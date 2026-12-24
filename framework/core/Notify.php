@@ -603,10 +603,19 @@ class Notify
 
     /**
      * An email in the app's look: the colors, font and corners of its design style (DESIGN_STYLE), else Caligrafy's,
-     * written inline since email clients ignore stylesheets. $code: a code to type (shown large), $footer: the last line
+     * written inline since email clients ignore stylesheets. $paragraphs: HTML (escape what people typed), $button:
+     * [label, url] or ['label' => ..., 'url' => ...] (2.41.1), null for none; $code: a code to type (shown large),
+     * $footer: the last line (HTML)
      */
     public static function html($title, array $paragraphs, $button, $footer, $code = null)
     {
+        // either shape of the button (G207): before 2.41.1 a ['label', 'url'] array gave an empty button and address
+        if (is_array($button) && (isset($button['label']) || isset($button['url']))) {
+            $button = array((string) ($button['label'] ?? ''), (string) ($button['url'] ?? ''));
+        }
+        if (is_array($button) && (trim((string) ($button[0] ?? '')) === '' || trim((string) ($button[1] ?? '')) === '')) {
+            $button = null;   // never an empty button: no label or no address, no button
+        }
         // tables and inline styles: what every mail app (Gmail, Outlook, Apple Mail) renders the same
         $t = self::theme();
         $e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES); };

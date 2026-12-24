@@ -1079,3 +1079,12 @@ on `localhost` and `<app>.caligrafy.com`. Turn it on together with a new `SESSIO
 the same name, and PHP reads only one of them. The new name signs everyone out once. Never set it to a domain others
 control (a shared hosting domain): every subdomain of it would receive the session.
 
+**G207 (2.41.1). An email shows "Karimâ€™s", or an empty button.** Before 2.41.1, `Caligrafy\Mail` sent every email
+as ISO-8859-1 (PHPMailer's default) while pages and templates are UTF-8: mail apps showed a curly apostrophe as `â€™`
+and broke accents and Arabic, in the subject and the body. 2.41.1 sends UTF-8: update, nothing to change in the code.
+`Notify::html($title, $paragraphs, $button, $footer)` reads `$button` as `[label, url]`; an app that passed
+`['label' => ..., 'url' => ...]` got an empty colored button and a blank "Or open this address" line. 2.41.1 accepts
+both shapes and draws no button when the label or the address is empty. Check an email by sending it to yourself and
+opening it in Gmail, not only by rendering its HTML in a browser (a browser reads the page's own `charset`; a mail app
+reads the message's header).
+

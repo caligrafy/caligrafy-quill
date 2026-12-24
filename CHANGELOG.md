@@ -6,6 +6,12 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.41.1] - 2026-12-24
+
+### Fixed
+- Emails are UTF-8. `Caligrafy\Mail` left PHPMailer's default, ISO-8859-1, while every page and template is UTF-8: mail apps showed a curly apostrophe as `â€™` ("Karimâ€™s table") and broke accents and Arabic, in the subject and the body of every email an app sent (notifications, sign-up and password emails, `sendMail()`). The mailer now sends UTF-8, quoted-printable. Nothing to change in the code: update, then deploy again (G207).
+- `Notify::html($title, $paragraphs, $button, $footer)` also takes the button as `['label' => ..., 'url' => ...]`, besides `[label, url]`. Given the first shape, it drew an empty colored button and a blank "Or open this address" line; it now draws the button, and draws none when the label or the address is empty. Its doc comment says what each parameter takes. `qa/unit/MailUtf8Test.php` tests both (G207).
+
 ## [2.41.0] - 2026-12-23
 
 ### Added

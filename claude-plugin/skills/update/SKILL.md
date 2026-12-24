@@ -64,6 +64,8 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.41.1: nothing to change; the plugin is 1.53.1. Emails are UTF-8 (curly quotes, accents and Arabic arrive as
+  written), and `Notify::html()` also takes the button as `['label' => ..., 'url' => ...]` (G207).
 + 2.41.0: nothing to change; the plugin is 1.53.0. An app reached at several subdomains (example.com and
   shop.example.com) shares one sign-in with `SESSION_DOMAIN=<domain>` and a new `SESSION_NAME` (G206).
 + 2.38.2: nothing to change in the project's code; the plugin is 1.50.2 (free access on the marketplace, G172).

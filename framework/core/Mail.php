@@ -47,6 +47,11 @@ class Mail extends \stdClass {
             exit;
         }
         
+        // UTF-8, as every page and template is (2.41.1): PHPMailer's default is ISO-8859-1, which mail apps showed as
+        // "Karimâ€™s" for a curly apostrophe, and broke accents and Arabic, in the subject and the body (G207)
+        $this->mailer->CharSet = PHPMailer::CHARSET_UTF8;
+        $this->mailer->Encoding = PHPMailer::ENCODING_QUOTED_PRINTABLE;
+
         //Server settings
 		$this->mailer->isSMTP();
 		$this->mailer->Mailer = "smtp";
