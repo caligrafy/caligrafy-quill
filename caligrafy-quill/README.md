@@ -59,6 +59,11 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.53.1** - Caligrafy Quill 2.41.1: emails are UTF-8, and `Notify::html()` takes the button as `[label, url]` or `['label', 'url']`, in the API reference and the reviewer (G207).
+- **1.53.0** - Caligrafy Quill 2.41.0: `SESSION_DOMAIN`, one sign-in across the subdomains of an app, in the API reference, the security defaults, the update skill and the reviewer (G206).
+- **1.52.5** - The production image's response cache keeps only the app's own answers: a stale copy of a file Apache served could come back empty to every visitor (G205). Caligrafy Cloud lets everyone join a game of a marketplace app free (`/join`, `/play`, `/results`), G172.
+- **1.52.4** - Behind a proxy (Caligrafy Cloud, Coolify), the production image gives every visitor their own address: limits per address no longer count everyone as one (G204).
+- **1.52.3** - Caligrafy Cloud lets through what a page asks of its own address: a trial of the marketplace counts the pages opened, and a game already open plays to its end (G203).
 - **1.52.2** - Caligrafy Quill 2.40.2: every page follows a gate that refuses its calls (`X-Caligrafy-Location`): a trial of the marketplace that ends while a game is open says so (G203).
 - **1.52.1** - Caligrafy Quill 2.40.1: a SessionStart hook (`scripts/plugin-source.sh`) gives a fresh clone of the framework its own plugin source name at once, so it never takes `caligrafy` from the framework's own repository; `plugin --framework` and `--if-needed` in the API reference, the gotchas (G202) and the contributor steps.
 - **1.52.0** - Caligrafy Quill 2.40.0: lists of records (`Caligrafy\DataList` and `+datalist`): past 20 records a search, quick filters with their counts and pages of 20, in the API reference, the UI guidelines, the idea, new-resource and new-capability skills and the reviewer (G201).

@@ -270,7 +270,7 @@ Global functions of `framework/helpers/corehelpers.php`, available everywhere in
 | --- | --- |
 | `httpRequest($url, $method, $data, $headers, $username = null, $password = null)` | a cURL request that sends `$data` as JSON for every method but `GET` and returns the decoded JSON |
 | `httpFile($url, $filepath, $headers, $username = null, $password = null, $purpose = 'assistants')` | posts a file (multipart) |
-| `sendMail($recipients, $emailContent, $from)` | sends an email through `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, with the arguments `['email' => ..., 'name' => ...]`, `['subject' => ..., 'body' => '<p>html</p>']` and `['email' => ..., 'name' => ...]`, and returns `true` or `false`. Once the app has sent `MAIL_RATE_PER_HOUR` emails this hour (2.30.0), it sends nothing, logs it and returns `false`. `Mail::limited()` then says the limit held it back, `Mail::rate()` is the limit and `Mail::sentThisHour()` the count |
+| `sendMail($recipients, $emailContent, $from)` | sends an email through `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, with the arguments `['email' => ..., 'name' => ...]`, `['subject' => ..., 'body' => '<p>html</p>']` and `['email' => ..., 'name' => ...]`, and returns `true` or `false`. The email is UTF-8 (2.41.1), so every character arrives as written. Once the app has sent `MAIL_RATE_PER_HOUR` emails this hour (2.30.0), it sends nothing, logs it and returns `false`. `Mail::limited()` then says the limit held it back, `Mail::rate()` is the limit and `Mail::sentThisHour()` the count |
 
 **Authentication** (need `Auth::authentication('User', 'users');` or `Auth::accounts(...)` in `web.php`)
 

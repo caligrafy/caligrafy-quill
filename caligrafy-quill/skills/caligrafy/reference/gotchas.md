@@ -850,7 +850,7 @@ the element's attributes or `offsetWidth`, and give it the video's `object-fit`.
 
 **G171 (2.26.1). A duplicate capability name declared outside the capability files shows up on listing, not on the call.** Since 2.26.1 a call by name (`Capabilities::get()`, REST, a page's data) reads a cached registry and loads only that capability's file. A second class with the same `name` declared somewhere the class map does not list as a capability file (a class written inline in `web.php`, a file required by hand) is not seen by that call: the "duplicate capability name" error appears on `GET /capabilities`, MCP's `tools/list`, `php caligrafer.php capabilities` and `doctor` instead. Keep every capability in `application/services/` (one class per file) and run `php caligrafer.php capabilities` after adding one.
 
-**G172 (changed on Caligrafy Cloud with 2.26.2 and 2.38.2). An app on the marketplace gives its visitors 15-minute trials, its own users included unless they are given free access.** Once a listing is published, Caligrafy Cloud puts a trial gate in front of the app's address: a browser without a trial is sent to `https://deploy.caligrafy.com/try/<name>`, which gives one 15-minute try per browser without an account and 3 per account, then sends the visitor to the app's page on caligrafy.com with its Buy panel open. The owner, the maker, the buyers (prompt, code or managed app) and the administrators are never limited; webhooks, REST clients and agents (no `Sec-Fetch-*` headers) pass. Everyone else who opens the app is limited too, the people the maker already shares it with included: a multiplayer app (players joining from their phones) runs into it within one session. Since 2.38.2 the owner and the maker give people free access by email, on the app's page under Listings on caligrafy.com (Free access): they use it with no trial limit, until an optional end date or until removed (at their next page), and an account created later with that email counts. It covers using the app, not its prompt, code or a managed copy. Before offering an app people use, say so and point to Free access; taking it off the marketplace removes the limit for everyone.
+**G172 (changed on Caligrafy Cloud with 2.26.2 and 2.38.2). An app on the marketplace gives its visitors 15-minute trials, its own users included unless they are given free access.** Once a listing is published, Caligrafy Cloud puts a trial gate in front of the app's address: a browser without a trial is sent to `https://deploy.caligrafy.com/try/<name>`, which gives one 15-minute try per browser without an account and 3 per account, then sends the visitor to the app's page on caligrafy.com with its Buy panel open. The owner, the maker, the buyers (prompt, code or managed app) and the administrators are never limited; webhooks, REST clients and agents (no `Sec-Fetch-*` headers) pass. Everyone else who opens the app is limited too, the people the maker already shares it with included. Joining a game is free for everyone (Caligrafy Cloud, 2026-12-23): the players' pages `/join`, `/play` and `/results`, with or without a code after them (`/play/ABCD`), open with no trial and no account; a trial is for hosting, so give a multiplayer app those addresses for its players and keep hosting elsewhere (`/`, `/host/<code>`). Since 2.38.2 the owner and the maker give people free access by email, on the app's page under Listings on caligrafy.com (Free access): they use it with no trial limit, until an optional end date or until removed (at their next page), and an account created later with that email counts. It covers using the app, not its prompt, code or a managed copy. Before offering an app people use, say so and point to Free access; taking it off the marketplace removes the limit for everyone.
 
 **G173 (2.26.2). Two Caligrafy apps on one host sign each other out.** Every app named its session cookie `PHPSESSID`, and browsers share cookies between the ports of a host: with Caligrafy Cloud on `localhost:8102` and caligrafy.com on `localhost:8101`, signing in through one replaced the session of the other, and the return of the sign-in failed with "This sign-in expired or did not start here". Since 2.26.2 `SESSION_NAME` names the cookie (letters, digits, underscores, at least one letter): give each app its own, or open them on different hosts (`localhost` and `127.0.0.1`). Empty keeps `PHPSESSID`; changing it signs everyone out once. `doctor` warns about a name PHP refuses.
 
@@ -964,7 +964,7 @@ a few seconds passes them all, and only Turnstile (`TURNSTILE_SITE_KEY` and `TUR
 printed by `=human()`) stops it. A Turnstile answer serves once: a form sent with JavaScript calls
 `turnstile.reset()` after each answer, or the second try is refused with `challenge`. Also send one email per address per window whatever asks:
 `if (Human::once('reset-mail', $email, 3600)) { (new Mail())->sendMail(...); }`, and answer the same either way so the form never
-says whether an address exists. The address is never used to decide (behind a proxy `REMOTE_ADDR` is the proxy's). A page that prints `=human()` is never kept by
+says whether an address exists. The address is never used to decide (before 2.40.3, behind a proxy `REMOTE_ADDR` was the proxy's, G204). A page that prints `=human()` is never kept by
 a shared cache (`HttpCache::keepPrivate()`, even with `Route::page` `'cache'`): its token is the visitor's own.
 
 ## 2.37.0: `php caligrafer.php check`
@@ -1049,8 +1049,42 @@ people add from GitHub is named `caligrafy`. Proof: `qa/unit/PluginSourceTest.ph
 **G203 (2.40.2). A gate in front of an app refuses a page's calls: the page must say so.**
 Caligrafy Cloud lets people try an app of its marketplace for 15 minutes; its gate sees every request. When a trial ended
 while a page was open (a game, a Vue app), the page's calls (`fetch`, `XMLHttpRequest`) got a bare `401` and the app
-stopped working with no message: a host could no longer start a game. Since 2.40.2 every page `view()` prints starts
+stopped working with no message: a host could no longer start a game. Since 2.40.2 the gate lets through what a page asks
+of its own address (`Sec-Fetch-Site: same-origin`, not a navigation): games call without cookies
+(`credentials: 'omit'`), so asking those calls for the trial's cookie refused every call of an open game, its owner's
+too. The trial counts the pages opened; a page already open finishes its game. Since 2.40.2 every page `view()` prints starts
 with a small script (`View::GATE_SCRIPT`): a `401` that carries the header `X-Caligrafy-Location` (an `https://` address
 or a path) sends the page there; Cloud names its `/try/<app>`, which renews an owner's pass or opens the Buy panel. A
 `401` without that header is left to the page. A page that is not a Caligrafy view (a static file, a client app's own
 `index.html`) has no script: it reloads itself on a `401`, and the gate then sends the page on. Proof: `qa/unit/ViewGateTest.php`.
+
+**G204 (2.40.3). Behind a proxy, every visitor had the proxy's address.**
+Caligrafy Cloud, Coolify and most hosts put Traefik in front of the app: the connection comes from the proxy, so
+`REMOTE_ADDR`, `$context->ip` and `AuthRoutes::ip()` were the same for everyone, and a limit per address counted all
+visitors as one (a game refused every seat after 60 in 10 minutes, the whole site shared sign-in's failure count). Since
+2.40.3 the production image turns on Apache's `mod_remoteip` (`docker/production/remoteip.conf`): `REMOTE_ADDR` is the
+visitor's, taken from `X-Forwarded-For` only when the connection comes from a private network (10/8, 172.16/12,
+192.168/16, loopback, fc00::/7). Never read `X-Forwarded-For` in PHP: anyone can write it; read `REMOTE_ADDR`. A
+project with its own `Dockerfile` merges `Dockerfile.caligrafy-new` after `update` (the `remoteip` module and the two
+lines of the file), then deploys again. The development image has no proxy and is unchanged.
+
+**G205 (2.40.4). The production image's response cache could serve an empty file to everyone.** Before 2.40.4 the cache (`docker/production/cache.conf`, on unless `CACHE=off`) also kept the files Apache serves itself, for a lifetime it guessed from their `Last-Modified`. Once a copy was stale, the next request checked it again, the file answered `304`, and the cache stored an empty body instead: every visitor got a blank stylesheet, script or image until it expired again, at random and more often on files changed recently (a fresh deploy). Since 2.40.4 the cache keeps only the app's own answers marked public (`'cache'` on a page or a capability), and never stores an answer to a request for part of it (`Range`). Update and deploy again; a project whose own `Dockerfile` copies `docker/production/cache.conf` gets the fix with the file. Symptom on an older version: a page loads without its style for some visitors, and `curl -s -o /dev/null -w '%{size_download}' <file address>` prints `0` while the file is whole on disk.
+
+**G206 (2.41.0). An app at two subdomains signs people in twice.** A browser keeps the session cookie for the host
+that set it, so `example.com` and `shop.example.com` (one app, one database) each had their own session: signing in on
+one left the other signed out. Set `SESSION_DOMAIN=example.com` in the settings of the address that uses both: the
+cookie then belongs to the domain and every subdomain. It is ignored on any other host, so the same code keeps working
+on `localhost` and `<app>.caligrafy.com`. Turn it on together with a new `SESSION_NAME` (for example
+`SESSION_NAME=shop_session`): a browser that still holds the old cookie of one host would otherwise send two cookies of
+the same name, and PHP reads only one of them. The new name signs everyone out once. Never set it to a domain others
+control (a shared hosting domain): every subdomain of it would receive the session.
+
+**G207 (2.41.1). An email shows "Karimâ€™s", or an empty button.** Before 2.41.1, `Caligrafy\Mail` sent every email
+as ISO-8859-1 (PHPMailer's default) while pages and templates are UTF-8: mail apps showed a curly apostrophe as `â€™`
+and broke accents and Arabic, in the subject and the body. 2.41.1 sends UTF-8: update, nothing to change in the code.
+`Notify::html($title, $paragraphs, $button, $footer)` reads `$button` as `[label, url]`; an app that passed
+`['label' => ..., 'url' => ...]` got an empty colored button and a blank "Or open this address" line. 2.41.1 accepts
+both shapes and draws no button when the label or the address is empty. Check an email by sending it to yourself and
+opening it in Gmail, not only by rendering its HTML in a browser (a browser reads the page's own `charset`; a mail app
+reads the message's header).
+
