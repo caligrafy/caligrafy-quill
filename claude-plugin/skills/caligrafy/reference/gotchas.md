@@ -1069,3 +1069,13 @@ project with its own `Dockerfile` merges `Dockerfile.caligrafy-new` after `updat
 lines of the file), then deploys again. The development image has no proxy and is unchanged.
 
 **G205 (2.40.4). The production image's response cache could serve an empty file to everyone.** Before 2.40.4 the cache (`docker/production/cache.conf`, on unless `CACHE=off`) also kept the files Apache serves itself, for a lifetime it guessed from their `Last-Modified`. Once a copy was stale, the next request checked it again, the file answered `304`, and the cache stored an empty body instead: every visitor got a blank stylesheet, script or image until it expired again, at random and more often on files changed recently (a fresh deploy). Since 2.40.4 the cache keeps only the app's own answers marked public (`'cache'` on a page or a capability), and never stores an answer to a request for part of it (`Range`). Update and deploy again; a project whose own `Dockerfile` copies `docker/production/cache.conf` gets the fix with the file. Symptom on an older version: a page loads without its style for some visitors, and `curl -s -o /dev/null -w '%{size_download}' <file address>` prints `0` while the file is whole on disk.
+
+**G206 (2.41.0). An app at two subdomains signs people in twice.** A browser keeps the session cookie for the host
+that set it, so `example.com` and `shop.example.com` (one app, one database) each had their own session: signing in on
+one left the other signed out. Set `SESSION_DOMAIN=example.com` in the settings of the address that uses both: the
+cookie then belongs to the domain and every subdomain. It is ignored on any other host, so the same code keeps working
+on `localhost` and `<app>.caligrafy.com`. Turn it on together with a new `SESSION_NAME` (for example
+`SESSION_NAME=shop_session`): a browser that still holds the old cookie of one host would otherwise send two cookies of
+the same name, and PHP reads only one of them. The new name signs everyone out once. Never set it to a domain others
+control (a shared hosting domain): every subdomain of it would receive the session.
+

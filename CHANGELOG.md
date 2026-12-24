@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.41.0] - 2026-12-23
+
+### Added
+- `SESSION_DOMAIN`: one sign-in for an app reached at several subdomains. With `SESSION_DOMAIN=example.com`, the session cookie belongs to `example.com` and all its subdomains, so signing in at `example.com` also signs in at `shop.example.com` (same accounts, same session, signing out signs out of both). It is used only when the request's host is that domain or one of its subdomains: a copy of the app at another address (`localhost`, `<app>.caligrafy.com`) keeps a cookie of its own host. Empty, the default, changes nothing. `doctor` warns when the value is not a domain name (Session cookie). The `.env` template has it, `framework/helpers/session.php` holds the rule (`caligrafySessionDomain()`), and `qa/unit/DoctorSettingsTrapsTest.php` tests it (G206).
+
 ## [2.40.4] - 2026-12-23
 
 ### Fixed

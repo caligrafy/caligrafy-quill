@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.53.0** - Caligrafy Quill 2.41.0: `SESSION_DOMAIN`, one sign-in across the subdomains of an app, in the API reference, the security defaults, the update skill and the reviewer (G206).
 - **1.52.5** - The production image's response cache keeps only the app's own answers: a stale copy of a file Apache served could come back empty to every visitor (G205). Caligrafy Cloud lets everyone join a game of a marketplace app free (`/join`, `/play`, `/results`), G172.
 - **1.52.4** - Behind a proxy (Caligrafy Cloud, Coolify), the production image gives every visitor their own address: limits per address no longer count everyone as one (G204).
 - **1.52.3** - Caligrafy Cloud lets through what a page asks of its own address: a trial of the marketplace counts the pages opened, and a game already open plays to its end (G203).

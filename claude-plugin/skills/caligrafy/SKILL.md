@@ -24,7 +24,7 @@ Signatures in [api-reference.md](reference/api-reference.md) are copied from the
 | Learning Caligrafy from zero (a user asks for a tutorial or course): the Caligrafy course builds Bookshelf capabilities first in 18 lessons, up to putting it online and in the app stores (lesson 18: its iOS and Android app), each with a manual track and a With Claude track (point the user to it; its lessons match these docs) | https://github.com/caligrafy/caligrafy-quill-course/wiki |
 | Every Caligrafer command for a user (what it does, options, examples): quickstart, initialize, server, service, client, apps, sql, token, mcp, audit, doctor, check, upgrade, deploy, cloud | [18-caligrafer.md](reference/18-caligrafer.md) (exact behavior: the CLI table of api-reference.md) |
 | Exact class/helper signatures, lifecycle, CLI, Docker | [api-reference.md](reference/api-reference.md) |
-| Verified pitfalls and wiki errata (G1-G205) | [gotchas.md](reference/gotchas.md) |
+| Verified pitfalls and wiki errata (G1-G206) | [gotchas.md](reference/gotchas.md) |
 | A page that lists records: the search, quick filters and pages past 20 (`DataList`, `+datalist`, 2.40.0) | [66-lists-of-records.md](reference/66-lists-of-records.md) |
 | An error code or message (`[ERROR 1004]`, `This needs the scope`, `Lazy loading prevented`, `FeatureMissing`): its cause and its fix | [65-errors.md](reference/65-errors.md) |
 | Overview / README | [00-home-overview.md](reference/00-home-overview.md) |

@@ -86,7 +86,8 @@ their names must be unique (the user capabilities are named `Caligrafy...` for t
    `Framework::run()`.
 2. `Framework::run()` buffers the output (with no fixed chunk size since 2.19.0), registers the error handlers and
    calls `init()`. In `init()`, `initialize.php` starts the PHP session when the request has a session cookie, is a
-   POST, PUT or DELETE, or `SESSION_LAZY=false`. Otherwise (a GET or HEAD without a cookie) `$_SESSION` is kept in
+   POST, PUT or DELETE, or `SESSION_LAZY=false` (the cookie is named by `SESSION_NAME` and, since 2.41.0, shared by a
+   domain and its subdomains with `SESSION_DOMAIN`). Otherwise (a GET or HEAD without a cookie) `$_SESSION` is kept in
    memory, and the session starts only when the CSRF token is read (`session('token')`), when the session is written
    after `config.php` (`caligrafySessionSnapshot()`), or at shutdown when the page carries the token (2.19.0).
    `initialize.php` also creates the CSRF token (`$_SESSION['token']`) and writes the application URLs into the

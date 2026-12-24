@@ -44,6 +44,16 @@ if ($sessionName !== '' && preg_match('/^(?=.*[A-Za-z])[A-Za-z0-9_]{1,64}$/', $s
     session_name($sessionName);
 }
 unset($sessionName);
+// SESSION_DOMAIN (2.41.0): one sign-in for an app reached at several subdomains (example.com and stakes.example.com):
+// the session cookie is set for the domain and all its subdomains. Used only when the request's host is that domain or
+// one of its subdomains, so a copy of the app at another address (localhost, <app>.caligrafy.com) keeps a cookie of
+// its own host. Empty: the cookie belongs to the host that set it, as before
+require_once __DIR__ . '/session.php';
+$sessionDomain = caligrafySessionDomain((string) getenv('SESSION_DOMAIN'), (string) ($_SERVER['HTTP_HOST'] ?? ''));
+if ($sessionDomain !== '') {
+    ini_set('session.cookie_domain', $sessionDomain);
+}
+unset($sessionDomain);
 ini_set('session.cookie_httponly', '1');
 if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https' || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')) {
     ini_set('session.cookie_secure', '1');

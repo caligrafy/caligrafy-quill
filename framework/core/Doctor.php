@@ -285,6 +285,12 @@ class Doctor
             $this->add('project', 'Session cookie', 'WARN', "SESSION_NAME=$session is not a cookie name PHP accepts: the session cookie stays PHPSESSID",
                 'letters, digits and underscores, with at least one letter, like SESSION_NAME=myapp_session');
         }
+        $domain = $this->env('SESSION_DOMAIN');
+        require_once dirname(__DIR__) . '/helpers/session.php';
+        if ($domain !== '' && caligrafySessionDomain($domain, trim($domain, '.')) === '') {
+            $this->add('project', 'Session cookie', 'WARN', "SESSION_DOMAIN=$domain is not a domain name: the session cookie stays on each host",
+                'a domain name without a scheme or a path, like SESSION_DOMAIN=example.com');
+        }
         $tag = $this->env('GOOGLE_ANALYTICS_ID');
         if ($tag === '') return;
         if (stripos($tag, 'UA-') === 0) {
