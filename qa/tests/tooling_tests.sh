@@ -424,7 +424,8 @@ foreach ($t[0] as $f) if (!is_file($f)) echo "touch icon not found: $f\n";
 ' 2>&1)
 [ -z "$OUT" ] && ok "public/manifest.webmanifest is valid JSON, its icons exist with the declared sizes (192, 512) and the touch icons exist" || ko "web app manifest" "$OUT"
 L=framework/settings/application/views/default/master/layoutblocks.pug
-grep -qF "link(rel='manifest', href=\"{\$home}public/manifest.webmanifest\")" $L && grep -qF 'include ../modules/serviceworker' $L \
+grep -qF '!= manifest_link()' $L && grep -qF '!= manifest_link()' framework/settings/application/views/default/master/site.pug \
+    && grep -qF '!= manifest_link()' framework/settings/application/views/default/modules/metadata.pug && grep -qF 'include ../modules/serviceworker' $L \
     && grep -qF 'include ../modules/install' $L && [ -f framework/settings/application/views/default/modules/install.pug ] \
     && ok "the layout links the manifest and includes the service worker and install modules" || ko "layoutblocks.pug does not link the manifest or the PWA modules"
 SW=public/sw.js

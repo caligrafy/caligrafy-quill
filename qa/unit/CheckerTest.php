@@ -132,6 +132,22 @@ final class CheckerTest extends TestCase
         $this->assertSame([], $this->found(['importmap-missing']));
     }
 
+    public function testALayoutOfItsOwnLinksTheManifestOrIncludesMetadata(): void
+    {
+        @mkdir("$this->dir/public", 0777, true);
+        @mkdir("$this->dir/application/views/Game", 0777, true);
+        $this->write('application/views/Game/master.pug', "doctype html\nhtml\n  head\n    title Game\n");
+        $this->write('application/views/Game/home.pug', "extends master\nblock content\n  p Hi\n");
+        $this->assertSame([], $this->found(['manifest-missing']), 'no manifest in the project: nothing to link');
+        $this->write('public/manifest.webmanifest', '{"name": "Game"}');
+        $this->assertSame(['manifest-missing' => ['application/views/Game/master.pug:1']], $this->found(['manifest-missing']));
+        foreach (["    != manifest_link()\n", "    include ../default/modules/metadata\n", "    link(rel='manifest', href='/public/manifest.webmanifest')\n", "    include head\n"] as $line) {
+            $this->write('application/views/Game/head.pug', "!= manifest_link()\n");
+            $this->write('application/views/Game/master.pug', "doctype html\nhtml\n  head\n" . $line . "    title Game\n");
+            $this->assertSame([], $this->found(['manifest-missing']), trim($line));
+        }
+    }
+
     public function testSyntaxErrorsPathsAndTheTemplateAreHandled(): void
     {
         $this->write('application/services/Books/Broken.php', "<?php\nclass Broken {\n");

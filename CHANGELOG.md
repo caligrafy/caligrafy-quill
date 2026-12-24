@@ -6,6 +6,16 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.42.0] - 2026-12-24
+
+### Added
+- `manifest_link()`: the link to the web app manifest (`public/manifest.webmanifest`), printed once per page whatever prints it. `site.pug` and `layoutblocks.pug` use it, and the shared module `modules/metadata.pug` (the social card) prints it too, so a layout of the project's own that includes it can be installed and, on an iPhone, added to the Home Screen, where web push works. `qa/unit/ManifestLinkTest.php` tests it (G208).
+- `php caligrafer.php check` warns `manifest-missing` about a layout of the project's own (a view starting with `doctype`) that neither prints `manifest_link()`, links `rel='manifest'` nor includes the metadata module (G208).
+- `Notify.guide({ name, text })` in `public/js/notify.js`: a dialog with the three steps to add the site to the Home Screen of an iPhone or iPad, the only place Apple lets a site send alerts. `Notify.enable()` shows it when the status is `install-needed`; `Notify.enable({ guide: false })` keeps the page's own message (G208).
+
+### Changed
+- The templates `site.pug` and `layoutblocks.pug` print `!= manifest_link()` instead of their own `link(rel='manifest')`. A project that changed them keeps its version (`update` writes a `.caligrafy-new` next to it); its own link still works, and the metadata module then adds a second one, which browsers ignore: replace the line with `!= manifest_link()` to keep one.
+
 ## [2.41.1] - 2026-12-24
 
 ### Fixed

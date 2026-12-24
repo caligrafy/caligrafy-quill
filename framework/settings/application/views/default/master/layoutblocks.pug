@@ -8,7 +8,7 @@ block headers
         meta(name='apple-mobile-web-app-capable', content='yes')
         meta(name='apple-mobile-web-app-status-bar-style', content='black')/
         meta(name='theme-color', content='#ffffff')
-        link(rel='manifest', href="{$home}public/manifest.webmanifest")
+        != manifest_link()
         if $metadata
             include ../modules/metadata
         link(rel='shortcut icon', href=scripts('favicon'), type='image/x-icon')

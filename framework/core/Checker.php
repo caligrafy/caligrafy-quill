@@ -38,6 +38,7 @@ class Checker
         'service-renders' => array(self::ERROR, 'G52', 'Capability-Attribute', 'a capability that renders, redirects, prints or reads the session'),
         'human-missing' => array(self::ERROR, 'G194', 'How-To-Build-a-Sign-Up-Page', 'a public form that sends email without human: true'),
         'importmap-missing' => array(self::ERROR, 'G190', '7.-Views', 'a layout of its own without the import map'),
+        'manifest-missing' => array(self::WARN, 'G208', '7.-Views', 'a layout of its own without the web app manifest'),
         'pug-plus' => array(self::ERROR, 'G98', '7.-Views', '+ joining strings in Pug'),
         'secret-in-client' => array(self::ERROR, 'G50', 'Personal-Access-Tokens', 'a key or a token in a page or a bundle'),
         'query-in-loop' => array(self::WARN, 'G165', 'Query-Builder-Eager-Loading', 'a query for each row of a loop'),
@@ -162,6 +163,7 @@ class Checker
             }
         }
         $this->checkLayouts();
+        $this->checkManifest();
         usort($this->findings, function ($a, $b) {
             return array($a['level'] === self::ERROR ? 0 : 1, $a['file'], $a['line']) <=> array($b['level'] === self::ERROR ? 0 : 1, $b['file'], $b['line']);
         });
@@ -653,6 +655,35 @@ class Checker
      * importmap-missing: a layout of the project's own (a Pug file with doctype) that loads module scripts, or whose
      * pages do, without != importmap() before them; a client app's index.php that imports capabilities.js without it
      */
+    /**
+     * manifest-missing (2.42.0): a layout of the project's own (a view with doctype) that neither links the web app
+     * manifest nor includes a file that does (../modules/metadata prints it): browsers cannot install those pages, and
+     * an iPhone cannot add them to the Home Screen, where web push works (G208)
+     */
+    private function checkManifest()
+    {
+        if (!$this->wanted('manifest-missing') || !is_file($this->root . '/public/manifest.webmanifest')) return;
+        $links = function ($text) { return strpos($text, 'manifest_link(') !== false || preg_match('/rel\s*=\s*[\'"]manifest[\'"]/', $text) || preg_match('#include\s+\S*modules/metadata\b#', $text); };
+        foreach (array_filter($this->walk('application/views'), function ($f) { return substr($f, -4) === '.pug'; }) as $view) {
+            if ($this->isTemplate($view) || !$this->inScope($view)) continue;
+            $text = (string) @file_get_contents($this->root . '/' . $view);
+            if (!preg_match('/^\s*doctype\b/mi', $text) || $links($text)) continue;
+            $found = false;
+            if (preg_match_all('/^\s*include\s+(\S+)/m', $text, $includes)) {
+                foreach ($includes[1] as $include) {
+                    $path = dirname($this->root . '/' . $view) . '/' . $include;
+                    if (!is_file($path)) $path .= '.pug';
+                    if (is_file($path) && $links((string) file_get_contents($path))) { $found = true; break; }
+                }
+            }
+            if (!$found) {
+                $this->add('manifest-missing', $view, 1,
+                    'a layout of its own without the web app manifest: browsers cannot install these pages, and an iPhone cannot add them to the Home Screen, where alerts (web push) work',
+                    'print != manifest_link() in its head, or include ../modules/metadata (which prints it)');
+            }
+        }
+    }
+
     private function checkLayouts()
     {
         if (!$this->wanted('importmap-missing')) return;

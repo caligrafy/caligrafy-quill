@@ -186,6 +186,7 @@
     "views/default/master/layoutblocks.pug": [
         "0021db47a1780b64e21a4f5439355672ae0a6973e8e1c4b17c917c4b10a508a4",
         "09d9e729f75b5e68500f1b1ab4f9747acc62a0e0e14ab4527bb491dc6a7e18e4",
+        "1ffad22b0f4ce27654a24283937174a0e4a593bcdf9442778582b605d4e2cc15",
         "23565b594b137e5a862c218d626b4395bc39bf30af7b4f24a46aa2a51ba906cc",
         "2e7cf6ac778949bf9105469b82a2febaf4da586ce01e4d7701e3f68bd2d8a37d",
         "33f43d710ece4af4841a458c7f3c72ce8608162730b44338fd2a37fcca2f9ff5",
@@ -201,6 +202,7 @@
     ],
     "views/default/master/site.pug": [
         "07263d4c8d60d5d6e6eb4a70ef91c24f87c8b2aae426d271767b1fd0c658d2cf",
+        "12f8c8ffabe96584dedf592ac0a83a46adfca1392b8da69799190f7d7b17c13e",
         "3e32bbf9e02cd1cdd9b720f1a1379c83140c7a762fbed0dee0f04612758b279e",
         "7363e6a39c94e4bed3560bc863c06f9504b70f6b02e0aa019041ed85e1e11c39",
         "bcb5466ef3b8d9f2787ec50f914d74dabe558c3efccffe1f07c0c3ccccc8f0fc",
@@ -234,7 +236,8 @@
     ],
     "views/default/modules/metadata.pug": [
         "4dc37449485282f316919c1facb3f18aab483ec4cb8bf9559b0467e970a7928f",
-        "d08821cf08062ed9f945147f0ddf5512ef1c9b6d239b625b790bba253133d8ef"
+        "d08821cf08062ed9f945147f0ddf5512ef1c9b6d239b625b790bba253133d8ef",
+        "f28ba27ad6e209f9d8a3ddac56bcc96f22d790a56cf4630a5dd397e02d0032ea"
     ],
     "views/default/modules/metadata_body.pug": [
         "311ef350d4e4c620106298bbbaae42ff622543d2d57858c9b279e4dd9b273565",

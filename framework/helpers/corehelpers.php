@@ -133,6 +133,22 @@ function scripts($key, $value = null)
 }
 
 /**
+ * The link to the web app manifest (public/manifest.webmanifest), printed once per page whatever prints it (2.42.0):
+ * site.pug, layoutblocks.pug and the shared module metadata.pug all call it, so a layout of the project's own that
+ * includes ../modules/metadata gets it too. Without it a browser cannot install the site nor, on an iPhone, add it to
+ * the Home Screen as an app, which web push needs there (G208). '' when the file does not exist or it was printed
+ */
+function manifest_link()
+{
+    static $printed = false;
+    if ($printed || !is_file((defined('PUBLIC_PATH') ? PUBLIC_PATH : 'public/') . 'manifest.webmanifest')) {
+        return '';
+    }
+    $printed = true;
+    return '<link rel="manifest" href="' . htmlspecialchars((session('home') ?? '/') . 'public/manifest.webmanifest', ENT_QUOTES) . '">';
+}
+
+/**
  * URL of the override stylesheet of the design style selected in .env (DESIGN_STYLE), loaded after the Caligrafy
  * stylesheets; '' for Caligrafy's own look (empty setting, unknown style or stylesheet not written yet)
  */

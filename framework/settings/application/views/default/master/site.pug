@@ -13,7 +13,8 @@ html(lang=locale(), dir=lang_dir())
     title
       block title
         | Caligrafy
-    link(rel='manifest', href="{$home}public/manifest.webmanifest")
+    //- the web app manifest, once per page (2.42.0): metadata below would print it too
+    != manifest_link()
     //- the social card of every page (metadata() in application/config/config.php)
     include ../modules/metadata
     link(rel='shortcut icon', href=scripts('favicon') . '?v=' . @filemtime(PUBLIC_PATH . 'images/' . getenv('FAVICON')), type='image/x-icon')

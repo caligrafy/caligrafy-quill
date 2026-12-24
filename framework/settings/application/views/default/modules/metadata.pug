@@ -1,6 +1,9 @@
 //- The social card of every page: what Facebook, LinkedIn, X, Slack, iMessage... show when its address is shared.
 //- From metadata() in application/config/config.php (or the 'metadata' a controller passes to its view): title,
 //- description, image (1200x630), image_alt, site_name, site_url (APP_URL by default). Nothing is printed before a title.
+//- 2.42.0: also the link to the web app manifest, once per page, so a layout of its own that includes this module can
+//- be installed and, on an iPhone, added to the Home Screen (where web push works)
+!= manifest_link()
 - $card = !empty($metadata) ? (array) $metadata : (array) metadata()
 if !empty($card['title'])
   - $cardBase = rtrim((string) ($card['site_url'] ?? (getenv('APP_URL') ?: '')), '/')
