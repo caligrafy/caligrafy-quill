@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.42.1] - 2026-12-24
+
+### Fixed
+- The iPhone steps of `Notify.guide()` follow the browser they run in. Safari on iOS 26 hides Share under the round ⋯ button next to the address and asks whether to open the site as a web app (which alerts need), older Safari shows Share in its bar, Chrome, Edge and Firefox have their own Share, and the browser inside another app (Gmail, Instagram) cannot add to the Home Screen at all: the page has to be opened in Safari first, with a Copy the link button. Add to Home Screen can hide behind + or View More. The icons are Apple's (the ⋯ button, Share, the square with +), the title says iPhone or iPad, and the words take `{device}`; new text keys `more`, `other`, `webapp`, `inapp`, `copy`, `copied`, and `browser` shows one case (G208).
+
 ## [2.42.0] - 2026-12-24
 
 ### Added

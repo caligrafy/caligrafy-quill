@@ -1095,8 +1095,10 @@ project's own (a game's `master.pug`, a page that starts with `doctype html`) ha
 on an iPhone, where web push works only in the app on the Home Screen (G109), "Turn on alerts" led nowhere. Since 2.42.0
 `!= manifest_link()` prints the link once per page, and `include ../default/modules/metadata` (the social card, which
 layouts of their own usually include) prints it too. A layout that does neither: add `!= manifest_link()` to its head.
-`php caligrafer.php check` warns about such a layout (`manifest-missing`). `Notify.enable()` now shows the three steps to
-the Home Screen on an iPhone (`Notify.guide()`) instead of only returning `install-needed`: a page that showed its own
+`php caligrafer.php check` warns about such a layout (`manifest-missing`). `Notify.enable()` now shows the steps to
+the Home Screen on an iPhone (`Notify.guide()`) instead of only returning `install-needed`, in the words of its browser
+(2.42.1: Safari 26 hides Share under the round ⋯ button and asks to keep Open as Web App on; the browser inside Gmail or
+Instagram cannot add to the Home Screen, so the steps say to open the page in Safari): a page that showed its own
 message for that status shows nothing more, or calls `Notify.enable({ guide: false })` to keep its own. A button
 disabled on `install-needed` must stay enabled, so that its click shows the steps.
 
