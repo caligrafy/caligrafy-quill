@@ -64,6 +64,9 @@ php caligrafer.php check                    # 2.37.0+: the framework's rules in 
 php caligrafer.php upgrade --local  # should report nothing outdated in application/
 php caligrafer.php platform install # the framework tables of the new release (2.18.0: jobs, cache, migrations; 2.23.0: Snap); safe to run again
 ```
++ 2.42.0: the plugin is 1.54.0. `php caligrafer.php check` may warn `manifest-missing` on a layout of the project's own:
+  add `!= manifest_link()` to its head (G208). A page that shows its own message when `Notify.enable()` returns
+  `install-needed`, or disables its alerts button then, lets the new iPhone steps show instead (`Notify.guide()`).
 + 2.41.1: nothing to change; the plugin is 1.53.1. Emails are UTF-8 (curly quotes, accents and Arabic arrive as
   written), and `Notify::html()` also takes the button as `['label' => ..., 'url' => ...]` (G207).
 + 2.41.0: nothing to change; the plugin is 1.53.0. An app reached at several subdomains (example.com and

@@ -1088,3 +1088,15 @@ both shapes and draws no button when the label or the address is empty. Check an
 opening it in Gmail, not only by rendering its HTML in a browser (a browser reads the page's own `charset`; a mail app
 reads the message's header).
 
+**G208 (2.42.0). A page that cannot be installed, and alerts an iPhone never turns on.** Browsers install a site, and
+an iPhone adds it to the Home Screen as an app, only from a page that links the web app manifest
+(`public/manifest.webmanifest`). Before 2.42.0 only `site.pug` and `layoutblocks.pug` linked it: a layout of the
+project's own (a game's `master.pug`, a page that starts with `doctype html`) had no install icon in the address bar, and
+on an iPhone, where web push works only in the app on the Home Screen (G109), "Turn on alerts" led nowhere. Since 2.42.0
+`!= manifest_link()` prints the link once per page, and `include ../default/modules/metadata` (the social card, which
+layouts of their own usually include) prints it too. A layout that does neither: add `!= manifest_link()` to its head.
+`php caligrafer.php check` warns about such a layout (`manifest-missing`). `Notify.enable()` now shows the three steps to
+the Home Screen on an iPhone (`Notify.guide()`) instead of only returning `install-needed`: a page that showed its own
+message for that status shows nothing more, or calls `Notify.enable({ guide: false })` to keep its own. A button
+disabled on `install-needed` must stay enabled, so that its click shows the steps.
+

@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.54.0** - Caligrafy Quill 2.42.0: `manifest_link()` and the `manifest-missing` check, so layouts of their own can be installed; `Notify.guide()`, the iPhone steps to the Home Screen that `Notify.enable()` shows (G208).
 - **1.53.1** - Caligrafy Quill 2.41.1: emails are UTF-8, and `Notify::html()` takes the button as `[label, url]` or `['label', 'url']`, in the API reference and the reviewer (G207).
 - **1.53.0** - Caligrafy Quill 2.41.0: `SESSION_DOMAIN`, one sign-in across the subdomains of an app, in the API reference, the security defaults, the update skill and the reviewer (G206).
 - **1.52.5** - The production image's response cache keeps only the app's own answers: a stale copy of a file Apache served could come back empty to every visitor (G205). Caligrafy Cloud lets everyone join a game of a marketplace app free (`/join`, `/play`, `/results`), G172.

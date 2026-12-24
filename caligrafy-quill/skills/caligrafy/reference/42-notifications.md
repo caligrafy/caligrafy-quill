@@ -124,8 +124,7 @@ the course, `application/views/Loans/index.pug`, at the end of `block content`.
     script(src=$home . 'public/js/notify.js')
     script.
       document.getElementById('alerts').addEventListener('click', async () => {
-        const status = await Notify.enable()
-        if (status === 'install-needed') alert('On iPhone and iPad, add the app to your Home Screen first')
+        await Notify.enable()          // on an iPhone, it shows the steps to the Home Screen itself (2.42.0)
       })
 ```
 
@@ -235,7 +234,8 @@ On **Caligrafy Cloud** each app gets its web push keys at its first deploy, kept
 | | |
 |---|---|
 | `Notify.status()` | `unsupported`, `install-needed` (iPhone and iPad outside the Home Screen app), `denied`, `off` or `on` |
-| `Notify.enable()` | asks permission, subscribes this browser, saves it and returns the new status. Call it from a click |
+| `Notify.enable()` | asks permission, subscribes this browser, saves it and returns the new status. Call it from a click. On an iPhone or iPad outside the Home Screen app (2.42.0), it shows the steps to add the app there and returns `install-needed`; `Notify.enable({ guide: false })` shows nothing |
+| `Notify.guide({ name, text })` | the dialog with the three steps to the Home Screen, where Apple allows alerts (2.42.0). `name` is the app's name in the last step; `text` replaces the words (`title`, `lead`, `share`, `add`, `open`, `close`) |
 | `Notify.disable()` | unsubscribes this browser |
 | `Notify.test()` | sends a test message to the signed-in user |
 | `Notify.email(address)` | sets the address and emails a link to confirm it (24 hours) |
