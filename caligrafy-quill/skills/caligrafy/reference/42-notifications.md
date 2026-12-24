@@ -235,7 +235,7 @@ On **Caligrafy Cloud** each app gets its web push keys at its first deploy, kept
 |---|---|
 | `Notify.status()` | `unsupported`, `install-needed` (iPhone and iPad outside the Home Screen app), `denied`, `off` or `on` |
 | `Notify.enable()` | asks permission, subscribes this browser, saves it and returns the new status. Call it from a click. On an iPhone or iPad outside the Home Screen app (2.42.0), it shows the steps to add the app there and returns `install-needed`; `Notify.enable({ guide: false })` shows nothing |
-| `Notify.guide({ name, text })` | the dialog with the three steps to the Home Screen, where Apple allows alerts (2.42.0). `name` is the app's name in the last step; `text` replaces the words (`title`, `lead`, `share`, `add`, `open`, `close`) |
+| `Notify.guide({ name, text })` | the dialog with the steps to the Home Screen, where Apple allows alerts (2.42.0), in the words of the browser it runs in (2.42.1): Safari on iOS 26 (the round ⋯ button, then Share, and Open as Web App kept on), older Safari, Chrome, Edge or Firefox, or the browser inside another app such as Gmail, which cannot add to the Home Screen (open the page in Safari first, with a Copy the link button). `name` is the app's name in the last step; `text` replaces the words (`title`, `lead`, `more`, `share`, `other`, `add`, `webapp`, `open`, `inapp`, `copy`, `copied`, `close`; `{device}` is iPhone or iPad) |
 | `Notify.disable()` | unsubscribes this browser |
 | `Notify.test()` | sends a test message to the signed-in user |
 | `Notify.email(address)` | sets the address and emails a link to confirm it (24 hours) |
