@@ -36,7 +36,8 @@ the same capability, every channel follows the same rules.
 2. Every request is declared in the routing file. A page with data from capabilities is a page route; a form that
    calls one capability is a form route; sign-in, sign-out and sign-up come from the auth routes; a service's events
    arrive through a webhook route; an export is an export route; REST is a capability route; AI assistants reach the
-   app through the MCP route; cards and the assistant come from the snap route; the phone apps sign in through the mobile
+   app through the MCP route, and since 2.43.0 its answers show as Snap cards in their chats, in their own look, unless
+   the route turns cards off, and in an app with accounts people connect those assistants with their own sign-in; cards and the assistant come from the snap route; the phone apps sign in through the mobile
    route. Whatever a page or a form cannot say goes through an action route on a capability marked web only. A new
    controller is never needed, and existing controllers keep working.
 3. A capability declares every input it reads in its rules, returns plain data, and refuses with a service error. It
