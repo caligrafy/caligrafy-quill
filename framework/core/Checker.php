@@ -639,7 +639,13 @@ class Checker
             }
             $attributes = $code[0] === '-' ? '' : self::pugAttributes($code);
             $plainAttributes = preg_replace('/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/', 'S', $attributes);
-            if (preg_match('/\(\s*(string|int|integer|bool|boolean|float|double|array|object)\s*\)/i', $plainAttributes, $cast)) {
+            // only a cast at the list's own level breaks it: inside a call or parentheses of its own it compiles (2.43.3)
+            $casts = '/\(\s*(string|int|integer|bool|boolean|float|double|array|object)\s*\)/i';
+            $level = preg_replace_callback($casts, function ($m) { return '@' . strtolower($m[1]) . '@'; }, $plainAttributes);
+            do {
+                $level = preg_replace('/\([^()]*\)/', '_', $level, -1, $count);
+            } while ($count > 0);
+            if (preg_match('/@(\w+)@/', $level, $cast)) {
                 $this->add('pug-cast', $file, $line, "($cast[1]) inside a tag's attributes: Phug ends the attribute list there and the view fails to compile",
                     'call a function instead: strval($b), intval($b), !empty($b), or set a variable on a - line above');
             }

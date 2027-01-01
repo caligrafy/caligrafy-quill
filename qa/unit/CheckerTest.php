@@ -134,8 +134,9 @@ final class CheckerTest extends TestCase
 
     public function testACastInsideAPugAttributeIsAnError(): void
     {
-        // Phug ends the attribute list at the cast: the view fails with "unexpected token )" (G211, 2.43.2)
-        $this->write('application/views/Books/form.pug', "block content\n  input(type='radio', checked=\$a === (string) \$b)\n  a(href=url('/books'), data-n=(int) \$n) Books\n  - \$c = (string) \$b\n  p= (int) \$n\n  p #{(string) \$b}\n  input(checked=\$a === strval(\$b), title='(string) in a text')\n  a(href='/x') a (string) in the text\n");
+        // Phug ends the attribute list at the cast: the view fails with "unexpected token )" (G211, 2.43.2); a cast inside a call
+        // or parentheses of its own compiles, so it is not reported (2.43.3)
+        $this->write('application/views/Books/form.pug', "block content\n  input(type='radio', checked=\$a === (string) \$b)\n  a(href=url('/books'), data-n=(int) \$n) Books\n  - \$c = (string) \$b\n  p= (int) \$n\n  p #{(string) \$b}\n  input(checked=\$a === strval(\$b), title='(string) in a text')\n  a(href='/x') a (string) in the text\n  input(value=number_format((int) \$p / 100, 2, '.', ''), selected=((int) \$n === 1))\n  input(value=substr(trim((string) (\$q ?? '')), 0, 80))\n");
         $this->assertSame(['pug-cast' => ['application/views/Books/form.pug:2', 'application/views/Books/form.pug:3']], $this->found(['pug-cast']));
     }
 

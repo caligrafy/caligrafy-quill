@@ -6,6 +6,14 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.43.3] - 2027-01-01
+
+### Fixed
+- `php caligrafer.php check` reported every cast inside a Pug tag's attributes (`pug-cast`, G211), also those that
+  compile: a cast inside a call or parentheses of its own, such as `value=number_format((int) $p / 100, 2)` or
+  `selected=((int) $n === 1)`. It now reports only a cast directly in the attribute list, the one that breaks the
+  page. Found when the apps moved to 2.43.2: caligrafy.com, Call the Table and YumHour had four such lines, all working.
+
 ## [2.43.2] - 2027-01-01
 
 ### Fixed
