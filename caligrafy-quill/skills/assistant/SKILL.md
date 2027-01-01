@@ -29,6 +29,11 @@ Route::snap();
 
 Other addresses only when the user asks: `Route::snap(['assistant' => '/help', 'cards' => '/cards'])`.
 
+The same cards reach AI agents' chats with no more code (2.43.0, G209): `Route::mcp('/mcp')` sends each answer's card to
+Claude, ChatGPT and VS Code, which draw it in their own look. They are built from the capabilities, not the card views of
+step 3 (those stay the app's own look, in the app). Say so to the user, and mention `Route::mcp('/mcp', ['cards' =>
+false])` when they do not want them.
+
 ## 2. The tables
 
 ```bash

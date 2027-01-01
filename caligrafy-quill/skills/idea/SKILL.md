@@ -166,7 +166,9 @@ It still appears in the MCP `tools/list` of a token with `tokens:write` or `*`: 
 Add a small card **AI agents** to the main page, for signed-in people: a name field, a *Create a token* button that
 calls it, then shows the token once and the line to paste:
 `claude mcp add --transport http <name> <origin>/mcp --header "Authorization: Bearer <token>"` (the page fills in
-`location.origin`). Skip it only when everything is public and the user does not want agents.
+`location.origin`). Skip it only when everything is public and the user does not want agents. Since 2.43.0 the card
+also says, in one line, that Claude and ChatGPT connect without a token: add `<origin>/mcp` as a custom connector, then
+sign in and Allow (`Route::mcp` does it in an app with accounts, G210); the token is for Claude Code and programs.
 
 **Experiences** in `application/config/routing/web.php`, before `Route::run()`:
 - the page: `Route::page('/<things>', '<Folder>/index');` and `Route::page('/', '<Folder>/index');` (a page that shows one
