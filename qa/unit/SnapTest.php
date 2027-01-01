@@ -235,6 +235,15 @@ final class SnapTest extends TestCase
         $this->assertSame('danger', $blocks[0]['badges'][0]['tone'], 'a state is a badge with a tone');
         $this->assertContains('text', $types, 'a long text reads as text');
         $this->assertStringNotContainsString('"id"', json_encode($blocks), 'no ids');
+
+        // a record without a title key (a loan, an undo): designed without a null array offset (2.43.1)
+        set_error_handler(function ($no, $message) { throw new \ErrorException($message, 0, $no); }, E_DEPRECATED);
+        try {
+            $blocks = Designer::record('qa_loan', array('id' => 7, 'book_id' => 3, 'due_on' => '2027-01-15', 'returned' => 0));
+            $this->assertNotEmpty($blocks);
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function testClaudeDesignsItWithTheDataOwnFieldsOnly(): void

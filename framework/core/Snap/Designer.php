@@ -250,7 +250,7 @@ class Designer
         foreach ($titleKeys as $k) {
             if (array_key_exists($k, $paths) && is_scalar($paths[$k]) && $paths[$k] !== '') { $title = $k; break; }
         }
-        $used = array($title => true);
+        $used = $title !== null ? array($title => true) : array();   // a record with no title key (2.43.1: no null array offset)
         $subtitle = null;
         foreach ($paths as $p => $v) {
             if (!isset($used[$p]) && strpos($p, '.') !== false && preg_match('/\.(name|title|label)$/', $p) && is_scalar($v)) { $subtitle = $p; break; }

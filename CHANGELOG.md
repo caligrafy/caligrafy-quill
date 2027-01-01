@@ -6,6 +6,11 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.43.1] - 2026-12-31
+
+### Fixed
+- A Snap card designed for a record with no title field (a loan, a row of numbers) no longer raises PHP 8.5's "Using null as an array offset is deprecated", which showed in `php caligrafer.php test` as `OK, but there were issues!` (`Snap\Designer`, the same fix 2.43.0 made for the subtitle). Apps never showed it. `qa/unit/SnapTest.php` covers it.
+
 ## [2.43.0] - 2026-12-31
 
 ### Added

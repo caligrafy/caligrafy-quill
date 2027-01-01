@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.55.1** - Caligrafy Quill 2.43.1: a Snap card for a record with no title field no longer prints a PHP deprecation in `php caligrafer.php test`.
 - **1.55.0** - Caligrafy Quill 2.43.0: Snap cards inside Claude, ChatGPT and VS Code chats through MCP Apps, in the agent's own look (opt-out `['cards' => false]`, `card: false`), MCP 2026-07-28 next to 2025-11-25 on the same address (G209), and agents connect with the person's sign-in and Allow (OAuth, `Mcp\OAuth`, G210).
 - **1.54.1** - Caligrafy Quill 2.42.1: the iPhone steps of `Notify.guide()` follow the browser (Safari 26, older Safari, Chrome, an app's own browser) with Apple's icons (G208).
 - **1.54.0** - Caligrafy Quill 2.42.0: `manifest_link()` and the `manifest-missing` check, so layouts of their own can be installed; `Notify.guide()`, the iPhone steps to the Home Screen that `Notify.enable()` shows (G208).
