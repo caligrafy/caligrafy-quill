@@ -149,4 +149,25 @@ final class RequestTest extends TestCase
         $this->assertStringContainsString("'request' => request()->forClient()", $view);
         $this->assertStringNotContainsString("'request' => request(),", $view);
     }
+
+    public function testBearerUnderCgiReadsTheHeaderApacheHandsOver(): void
+    {
+        // PHP as CGI or FastCGI (MAMP) has no Authorization among the headers: the .htaccess passes it as
+        // REDIRECT_HTTP_AUTHORIZATION (HTTP_AUTHORIZATION without a redirect) (2.43.2)
+        $saved = $_SERVER;
+        unset($_SERVER['HTTP_AUTHORIZATION']);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] = 'Bearer cq_abc';
+        try {
+            $this->assertSame('cq_abc', (new Request())->bearer());
+            unset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']);
+            $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer cq_def';
+            $this->assertSame('cq_def', (new Request())->bearer());
+            unset($_SERVER['HTTP_AUTHORIZATION']);
+            $this->assertNull((new Request())->bearer());
+        } finally {
+            $_SERVER = $saved;
+        }
+        $this->assertStringContainsString('RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]', file_get_contents(__DIR__ . '/../../.htaccess'));
+    }
 }

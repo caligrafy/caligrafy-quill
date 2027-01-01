@@ -78,7 +78,7 @@ final class FeaturesTest extends TestCase
     {
         Features::$absent = ['stripe/stripe-php'];
         $this->assertFalse(Features::installed('payments'));
-        $this->assertSame(['stripe/stripe-php' => '^23.0'], Features::missing('payments'));
+        $this->assertSame(['stripe/stripe-php' => '^24.0'], Features::missing('payments'));
         // a package whose class loads is installed (phpdotenv is a dependency of the framework)
         $this->assertTrue(Features::installedPackage('vlucas/phpdotenv'));
     }
@@ -162,7 +162,7 @@ final class FeaturesTest extends TestCase
         $this->absent('payments', 'snap');
         [$code, $out] = $this->add(['payments', 'snap']);
         $this->assertSame(0, $code, $out);
-        $this->assertSame(["composer require --no-interaction 'stripe/stripe-php:^23.0' 'anthropic-ai/sdk:^1.8' 'guzzlehttp/guzzle:^7.9'"], $this->commands);
+        $this->assertSame(["composer require --no-interaction 'stripe/stripe-php:^24.0' 'anthropic-ai/sdk:^1.8' 'guzzlehttp/guzzle:^7.9 || ^8.0'"], $this->commands);
         $this->assertStringContainsString('Added payments, snap.', $out);
     }
 
@@ -258,12 +258,12 @@ final class FeaturesTest extends TestCase
         $out = (string) ob_get_clean();
         $this->assertSame(0, $code, $out);
         $require = json_decode(file_get_contents("$this->dir/project/composer.json"), true)['require'];
-        $this->assertSame('^23.0', $require['stripe/stripe-php']);     // added back: the project uses payments
+        $this->assertSame('^24.0', $require['stripe/stripe-php']);     // added back: the project uses payments
         $this->assertSame('^1.8', $require['anthropic-ai/sdk']);       // never removed although the release dropped it
         $this->assertArrayNotHasKey('lucianotonet/groq-php', $require); // not used: not added
-        $this->assertStringContainsString('kept        composer.json stripe/stripe-php ^23.0: the project uses payments (application/services/Shop.php uses it)', $out);
+        $this->assertStringContainsString('kept        composer.json stripe/stripe-php ^24.0: the project uses payments (application/services/Shop.php uses it)', $out);
         // snap (ANTHROPIC_API_KEY) also needs Guzzle, which the project's composer.json does not list
-        $this->assertSame('^7.9', $require['guzzlehttp/guzzle']);
+        $this->assertSame('^7.9 || ^8.0', $require['guzzlehttp/guzzle']);
         $this->assertSame("composer update --no-interaction 'stripe/stripe-php' 'guzzlehttp/guzzle'", $this->commands[0]);
     }
 

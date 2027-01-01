@@ -7,6 +7,11 @@
     Header always edit Set-Cookie ^(.*)$ $1;HttpOnly;Secure;SameSite=none
     RewriteEngine On
 
+    # The Authorization header (personal access tokens, phone apps, AI agents over MCP): PHP run as CGI or FastCGI
+    # (MAMP, some shared hosts) never receives it, so Apache hands it over (2.43.2)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     #RewriteBase /mvc
 
     # Never serve server-side files: dotfiles (.env, .git, .claude...), the server-side folders and the tooling files.

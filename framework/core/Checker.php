@@ -40,6 +40,7 @@ class Checker
         'importmap-missing' => array(self::ERROR, 'G190', '7.-Views', 'a layout of its own without the import map'),
         'manifest-missing' => array(self::WARN, 'G208', '7.-Views', 'a layout of its own without the web app manifest'),
         'pug-plus' => array(self::ERROR, 'G98', '7.-Views', '+ joining strings in Pug'),
+        'pug-cast' => array(self::ERROR, 'G211', '7.-Views', 'a cast inside a Pug attribute'),
         'secret-in-client' => array(self::ERROR, 'G50', 'Personal-Access-Tokens', 'a key or a token in a page or a bundle'),
         'query-in-loop' => array(self::WARN, 'G165', 'Query-Builder-Eager-Loading', 'a query for each row of a loop'),
         'paginate-without-page' => array(self::WARN, 'G195', 'Query-Builder-Pagination', 'paginate() in a capability without the page'),
@@ -636,7 +637,40 @@ class Checker
             if (preg_match('/\b(new|[A-Z][A-Za-z0-9_]*)\s*(::|\()/', $expr)) {
                 $this->pugModels($file, $line, $expr);
             }
+            $attributes = $code[0] === '-' ? '' : self::pugAttributes($code);
+            $plainAttributes = preg_replace('/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/', 'S', $attributes);
+            if (preg_match('/\(\s*(string|int|integer|bool|boolean|float|double|array|object)\s*\)/i', $plainAttributes, $cast)) {
+                $this->add('pug-cast', $file, $line, "($cast[1]) inside a tag's attributes: Phug ends the attribute list there and the view fails to compile",
+                    'call a function instead: strval($b), intval($b), !empty($b), or set a variable on a - line above');
+            }
         }
+    }
+
+    /**
+     * The text between the parentheses of a Pug tag's attributes (a(href=...) text): balanced, quotes skipped; '' without
+     */
+    private static function pugAttributes($code)
+    {
+        if (!preg_match('/^[\w#.:-]*\(/', $code, $m)) {
+            return '';
+        }
+        $depth = 0;
+        $quote = null;
+        $start = strlen($m[0]);
+        for ($i = $start - 1, $n = strlen($code); $i < $n; $i++) {
+            $c = $code[$i];
+            if ($quote !== null) {
+                if ($c === '\\') $i++;
+                elseif ($c === $quote) $quote = null;
+            } elseif ($c === '"' || $c === "'") {
+                $quote = $c;
+            } elseif ($c === '(') {
+                $depth++;
+            } elseif ($c === ')' && --$depth === 0) {
+                return substr($code, $start, $i - $start);
+            }
+        }
+        return substr($code, $start);
     }
 
     private function pugModels($file, $line, $expr)

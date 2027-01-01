@@ -36,7 +36,7 @@ class Features
     const FEATURES = array(
         'payments' => array(
             'title' => 'Stripe payments (Caligrafy\\Payment, Stripe webhooks)',
-            'packages' => array('stripe/stripe-php' => '^23.0'),
+            'packages' => array('stripe/stripe-php' => '^24.0'),
             'settings' => array('PAY_PRIVATE_KEY_TEST', 'PAY_PRIVATE_KEY_PRODUCTION', 'STRIPE_WEBHOOK_SECRET'),
             'code' => '/new\s+\\\\?(Caligrafy\\\\)?Payment\s*\(|\\\\?Stripe\\\\[A-Z]|[\'"]verify[\'"]\s*=>\s*[\'"]stripe[\'"]/',
         ),
@@ -50,7 +50,7 @@ class Features
         ),
         'push' => array(
             'title' => 'web push notifications (Caligrafy\\Notify)',
-            'packages' => array('minishlink/web-push' => '^11.0', 'guzzlehttp/guzzle' => '^7.9'),
+            'packages' => array('minishlink/web-push' => '^11.0', 'guzzlehttp/guzzle' => '^7.9 || ^8.0'),
             'settings' => array('VAPID_PRIVATE_KEY'),
             'code' => '/Minishlink\\\\WebPush/',
         ),
@@ -62,7 +62,7 @@ class Features
         ),
         'snap' => array(
             'title' => 'the Snap assistant with Claude (anthropic-ai/sdk)',
-            'packages' => array('anthropic-ai/sdk' => '^1.8', 'guzzlehttp/guzzle' => '^7.9'),
+            'packages' => array('anthropic-ai/sdk' => '^1.8', 'guzzlehttp/guzzle' => '^7.9 || ^8.0'),
             'settings' => array('ANTHROPIC_API_KEY'),
             'code' => '/\\\\?Anthropic\\\\(Client|Messages|Core)\b/',
         ),

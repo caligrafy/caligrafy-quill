@@ -132,6 +132,13 @@ final class CheckerTest extends TestCase
         $this->assertSame([], $this->found(['importmap-missing']));
     }
 
+    public function testACastInsideAPugAttributeIsAnError(): void
+    {
+        // Phug ends the attribute list at the cast: the view fails with "unexpected token )" (G211, 2.43.2)
+        $this->write('application/views/Books/form.pug', "block content\n  input(type='radio', checked=\$a === (string) \$b)\n  a(href=url('/books'), data-n=(int) \$n) Books\n  - \$c = (string) \$b\n  p= (int) \$n\n  p #{(string) \$b}\n  input(checked=\$a === strval(\$b), title='(string) in a text')\n  a(href='/x') a (string) in the text\n");
+        $this->assertSame(['pug-cast' => ['application/views/Books/form.pug:2', 'application/views/Books/form.pug:3']], $this->found(['pug-cast']));
+    }
+
     public function testALayoutOfItsOwnLinksTheManifestOrIncludesMetadata(): void
     {
         @mkdir("$this->dir/public", 0777, true);

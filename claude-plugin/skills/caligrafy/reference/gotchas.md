@@ -1132,3 +1132,26 @@ the `/.well-known` addresses must be at the root of the host), and a deploy that
 tables `caligrafy_oauth_clients` and `caligrafy_oauth_codes`; Caligrafy Cloud and the Docker image run it). The token
 an agent got is a personal access token like any other: `php caligrafer.php token list` shows it and `token revoke`
 disconnects the agent.
+
+**G211 (2.43.2). A cast inside a Pug attribute breaks the page.** Caligrafy's Pug is PHP, but Phug reads the
+parentheses of a tag's attributes itself, and a cast there (`(string)`, `(int)`, `(bool)`, `(float)`, `(array)`) ends
+the attribute list early: `input(type='radio', checked=$a === (string) $b)` makes the whole view a template error,
+"syntax error, unexpected token )". It only shows when that view runs. A cast works on a `-` line, after a tag's `=`
+and inside `#{}`; in an attribute call a function instead: `strval($b)`, `intval($b)`, `!empty($b)`, or set a
+variable on a `-` line above. Since 2.43.2 `php caligrafer.php check` reports it (`pug-cast`). Found in caligrafy.com's
+Rebuild my app page.
+
+**G212 (2.43.2). MAMP and other CGI setups: three things an app in a folder needs.** MAMP (and hosts that run PHP as
+CGI or FastCGI) serve a project from a folder of their web root, `http://localhost:8888/myapp`, which Caligrafy supports
+(`APP_ROOT=myapp`). Three things broke there before 2.43.2. (1) MAMP 7 ships with `mod_rewrite` turned off in
+`/Applications/MAMP/conf/apache/httpd.conf`, so every page but the home page answers Apache's 404: remove the `#` in
+front of `LoadModule rewrite_module modules/mod_rewrite.so` and restart MAMP's servers (`quickstart --local` says so
+since 2.43.2, `Quickstart::modulesOff()`). (2) PHP run as CGI never receives the `Authorization` header, so personal
+access tokens, phone apps and AI agents were refused with 401: the root `.htaccess` now hands it over
+(`RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`) and `Request` reads `HTTP_AUTHORIZATION` or
+`REDIRECT_HTTP_AUTHORIZATION` when `getallheaders()` has none (`Request::headers()` builds the headers from `$_SERVER`
+where `getallheaders()` does not exist). Projects get the `.htaccess` line with `update` unless they changed that file:
+then add the two lines after `RewriteEngine On` by hand. (3) The JS client called `/capabilities` at the root of the
+host: since 2.43.2 it reads the application's root from its own address (everything before `/public/`), so run
+`php caligrafer.php client` again after updating. At the root of a site nothing changes, and `configure({ baseUrl })`
+still wins. Found by running a fresh project on MAMP 7.6 with PHP 8.5.12.

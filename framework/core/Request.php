@@ -128,11 +128,12 @@ class Request extends \stdClass {
     
     public function __construct() 
     {
-        $this->_request = getallheaders();
+        $this->_request = self::headers();
         $this->method = isset($_REQUEST['_method']) && $_REQUEST['_method'] != ''? strtoupper($_REQUEST['_method']) : $_SERVER['REQUEST_METHOD'];
 		
 		$this->host = $this->_request['host']?? ($this->_request['Host']?? '');
-		$this->authorization = $this->_request['authorization']?? ($this->_request['Authorization']?? '');
+		// PHP run as CGI or FastCGI (MAMP) has no Authorization in getallheaders(): the .htaccess hands it over (2.43.2)
+		$this->authorization = $this->_request['authorization']?? ($this->_request['Authorization']?? ($_SERVER['HTTP_AUTHORIZATION']?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION']?? '')));
 		$this->cache = $this->_request['cache']?? ($this->_request['Cache']?? '');
         $this->userAgent = $this->_request['User-Agent']?? '';
 		$this->accept = $this->_request['accept']?? ($this->_request['Accept']?? '');
@@ -207,6 +208,26 @@ class Request extends \stdClass {
             return 'the API is not activated (Auth::activateAPI() in web.php)';
         }
         return 'this API key does not belong to this application (APP_KEY)';
+    }
+
+    /**
+     * The request's headers: getallheaders() where PHP has it (Apache, FPM), else the HTTP_* entries of $_SERVER (the
+     * command line, servers without it), named as sent (Content-Type) (2.43.2)
+     */
+    public static function headers()
+    {
+        if (function_exists('getallheaders')) {
+            return (array) getallheaders();
+        }
+        $headers = array();
+        foreach ($_SERVER as $key => $value) {
+            if (strpos($key, 'HTTP_') === 0) {
+                $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($key, 5)))))] = $value;
+            } elseif (in_array($key, array('CONTENT_TYPE', 'CONTENT_LENGTH'), true)) {
+                $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', $key))))] = $value;
+            }
+        }
+        return $headers;
     }
 
     /**

@@ -35,7 +35,7 @@ finds as it says, and spend the review on what it cannot judge.
 6. **Tables.** A change to a table that holds data written into its first script instead of a new migration. A first
    script that drops or deletes. Several writes that belong together outside one transaction.
 7. **Views.** Strings joined with a plus sign in Pug instead of a dot. An arrow function on a buffered line or in an
-   attribute. A new page that does not extend the site's master layout or that uses fixed colors instead of
+   attribute. A cast such as (string) inside a tag's attributes. A new page that does not extend the site's master layout or that uses fixed colors instead of
    Caligrafy's design variables. Inputs without labels, lists without an empty state, a layout that scrolls sideways on a phone.
 8. **Uploads.** A file name taken from the visitor, a result not checked, a file kept outside the uploads folder.
 9. **Client apps.** Anything private in a page or a bundle. Addresses not built from the app's own base. Vue 2 code in

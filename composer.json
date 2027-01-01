@@ -47,11 +47,11 @@
         "phpmailer/phpmailer": "^7.4"
     },
     "suggest": {
-        "stripe/stripe-php": "^23.0: Stripe payments (Caligrafy\\Payment, Route::webhook 'verify' => 'stripe'): php caligrafer.php add payments",
+        "stripe/stripe-php": "^24.0: Stripe payments (Caligrafy\\Payment, Route::webhook 'verify' => 'stripe'): php caligrafer.php add payments",
         "lucianotonet/groq-php": "^1.4: Caligrafy\\Agent with Groq, the default provider: php caligrafer.php add ai",
-        "minishlink/web-push": "^11.0 (with guzzlehttp/guzzle ^7.9): web push notifications (Caligrafy\\Notify): php caligrafer.php add push",
+        "minishlink/web-push": "^11.0 (with guzzlehttp/guzzle ^7.9 || ^8.0): web push notifications (Caligrafy\\Notify): php caligrafer.php add push",
         "lbuchs/webauthn": "^2.2: passkeys (Caligrafy\\Passkey, Route::auth 'passkeys' => true): php caligrafer.php add passkeys",
-        "anthropic-ai/sdk": "^1.8 (with guzzlehttp/guzzle ^7.9): the Snap assistant with Claude (ANTHROPIC_API_KEY): php caligrafer.php add snap"
+        "anthropic-ai/sdk": "^1.8 (with guzzlehttp/guzzle ^7.9 || ^8.0): the Snap assistant with Claude (ANTHROPIC_API_KEY): php caligrafer.php add snap"
     },
     "config": {
         "allow-plugins": {

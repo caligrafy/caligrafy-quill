@@ -24,7 +24,7 @@ Signatures in [api-reference.md](reference/api-reference.md) are copied from the
 | Learning Caligrafy from zero (a user asks for a tutorial or course): the Caligrafy course builds Bookshelf capabilities first in 18 lessons, up to putting it online and in the app stores (lesson 18: its iOS and Android app), each with a manual track and a With Claude track (point the user to it; its lessons match these docs) | https://github.com/caligrafy/caligrafy-quill-course/wiki |
 | Every Caligrafer command for a user (what it does, options, examples): quickstart, initialize, server, service, client, apps, sql, token, mcp, audit, doctor, check, upgrade, deploy, cloud | [18-caligrafer.md](reference/18-caligrafer.md) (exact behavior: the CLI table of api-reference.md) |
 | Exact class/helper signatures, lifecycle, CLI, Docker | [api-reference.md](reference/api-reference.md) |
-| Verified pitfalls and wiki errata (G1-G210) | [gotchas.md](reference/gotchas.md) |
+| Verified pitfalls and wiki errata (G1-G212) | [gotchas.md](reference/gotchas.md) |
 | A page that lists records: the search, quick filters and pages past 20 (`DataList`, `+datalist`, 2.40.0) | [66-lists-of-records.md](reference/66-lists-of-records.md) |
 | An error code or message (`[ERROR 1004]`, `This needs the scope`, `Lazy loading prevented`, `FeatureMissing`): its cause and its fix | [65-errors.md](reference/65-errors.md) |
 | Overview / README | [00-home-overview.md](reference/00-home-overview.md) |
@@ -34,7 +34,7 @@ Signatures in [api-reference.md](reference/api-reference.md) are copied from the
 | Database activation, SQL schemas, models, CRUD | [04-models.md](reference/04-models.md) |
 | hasOne / hasMany / belongsToMany, pivots | [05-relationships.md](reference/05-relationships.md) |
 | GUMP validators and filters, check/validate/filter | [06-validation.md](reference/06-validation.md) |
-| Pug views | [07-views.md](reference/07-views.md) |
+| Pug views (no `+` between strings, G98; no cast inside a tag's attributes, G211) | [07-views.md](reference/07-views.md) |
 | Existing controllers, moving one to `Route::action`, associate(), built-in CRUD | [08-controllers.md](reference/08-controllers.md) |
 | Helpers, HTML forms, CSRF, REST API + Postman | [09-helpers-forms-rest-api.md](reference/09-helpers-forms-rest-api.md) |
 | Authentication module | [09.1-authentication.md](reference/09.1-authentication.md) |

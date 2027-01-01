@@ -1,4 +1,4 @@
-# Caligrafy Quill 2.43.1: the core documentation
+# Caligrafy Quill 2.43.2: the core documentation
 
 > The pages an agent needs to build a feature with Caligrafy Quill, in one file: how it works, a first capability with
 > its page, the capability's options, the routes that serve it, queries, tokens, REST, the JS client, MCP, tests and
@@ -2721,7 +2721,7 @@ from the app.
 | one function per capability, `createBook(input = {})` | calls it and returns its result (the `data` of the answer) |
 | `call(name, input = {})` | calls any capability by name with `POST <prefix>/<name>` |
 | `capabilities()` | lists what the caller may call, with the input schemas, from `GET <prefix>` |
-| `configure({ baseUrl, token, prefix, credentials })` | sets the application root (default this origin), a personal access token, the prefix and the `fetch` credentials (default `same-origin`) |
+| `configure({ baseUrl, token, prefix, credentials })` | sets the application root (default: where the module is served from, so an app in a folder such as `http://localhost:8888/myapp` calls its own routes; since 2.43.2), a personal access token, the prefix and the `fetch` credentials (default `same-origin`) |
 | `CapabilityError` | is thrown by a refused call, with `status`, `code` (`invalid`, `forbidden`...), `message` and `fields`. Since 2.28.1 a successful answer that is not JSON (often a PHP warning printed before it while you develop) throws `code` `not_json`, with the start of that text in `message` |
 
 Each function carries a comment written from the capability. It gives the description, the flag (`read-only`,

@@ -51,7 +51,8 @@ the same capability, every channel follows the same rules.
 5. A change to a table that already holds data is a new migration. The first script of a table only ever creates it if
    it does not exist, and never drops or deletes.
 6. Pug views in Caligrafy are compiled to PHP, so strings join with a dot, never with a plus sign. Buffered lines and
-   attributes never hold an arrow function: such code goes on its own line.
+   attributes never hold an arrow function: such code goes on its own line. A tag's attributes never hold a cast such as
+   (string) or (int) either, which stops the view from compiling: call strval() or intval() there instead.
 7. Nothing private goes into a page, a client bundle or a capability's answer. Pages call capabilities with the
    person's own session, and programs use the access the person grants them on the site.
 8. Optional features (payments, AI, web push, passkeys, the assistant, the async server) are added to the project

@@ -126,4 +126,16 @@ final class QuickstartTest extends TestCase
         rmdir($dir);
         $this->assertSame('8080', Quickstart::dockerPort($dir), 'without any file: the usual port');
     }
+
+    public function testModulesOffNamesWhatMampLeavesCommentedOut(): void
+    {
+        // MAMP 7 ships with mod_rewrite off: every page but the home page answered 404 (2.43.2)
+        $conf = tempnam(sys_get_temp_dir(), 'httpd');
+        file_put_contents($conf, "LoadModule mime_module modules/mod_mime.so\n#LoadModule rewrite_module modules/mod_rewrite.so\nLoadModule headers_module modules/mod_headers.so\n");
+        $this->assertSame(array('mod_rewrite'), Quickstart::modulesOff($conf));
+        file_put_contents($conf, "LoadModule rewrite_module modules/mod_rewrite.so\n  LoadModule headers_module modules/mod_headers.so\nLoadModule mime_module modules/mod_mime.so\n");
+        $this->assertSame(array(), Quickstart::modulesOff($conf));
+        unlink($conf);
+        $this->assertSame(array(), Quickstart::modulesOff('/nowhere/httpd.conf'), 'no MAMP: nothing to say');
+    }
 }

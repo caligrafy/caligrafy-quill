@@ -44,6 +44,9 @@ class Quickstart
     );
     const DEFAULT_DATABASE = 'caligrafy';
 
+    // MAMP's Apache settings on macOS (quickstart warns when a module Caligrafy needs is off, 2.43.2)
+    const MAMP_HTTPD = '/Applications/MAMP/conf/apache/httpd.conf';
+
     /** @var string the project root */
     protected $root;
 
@@ -289,6 +292,16 @@ class Quickstart
             $env = self::envSet($env, array('APP_ROOT' => $site['appRoot']));
             $base = $site['url'];
             $this->say("  OK    Local server: {$site['name']}, $base (APP_ROOT=" . ($site['appRoot'] === '' ? 'empty' : $site['appRoot']) . ')');
+            $off = $site['name'] === 'MAMP' ? self::modulesOff() : array();
+            if ($off) {
+                // MAMP 7 ships with mod_rewrite off: every page but the home page would answer 404 (2.43.2)
+                $this->say('  WARN  MAMP: Apache does not load ' . implode(', ', $off) . ', which Caligrafy needs (every page but the home page');
+                $this->say('        answers 404). In ' . self::MAMP_HTTPD . ' remove the # in front of');
+                foreach ($off as $module) {
+                    $this->say('        LoadModule ' . substr($module, 4) . "_module modules/$module.so");
+                }
+                $this->say('        then Stop and Start the servers in MAMP.');
+            }
         }
         $configured = strtolower(self::envValue($env, 'DB_ACTIVATE')) === 'true'
             && !in_array(self::envValue($env, 'DB_DATABASE'), array('', 'databasename'), true);
@@ -338,6 +351,27 @@ class Quickstart
             }
         }
         return $stacks;
+    }
+
+    /**
+     * The Apache modules Caligrafy needs (mod_rewrite, mod_headers, mod_mime) that MAMP's httpd.conf leaves commented
+     * out: MAMP 7 ships with mod_rewrite off (2.43.2)
+     * @param string $httpd the path of MAMP's httpd.conf
+     * @return array the module names that are off ('mod_rewrite'...), empty when every one loads or MAMP is not there
+     */
+    public static function modulesOff($httpd = self::MAMP_HTTPD)
+    {
+        $conf = @file_get_contents($httpd);
+        if (!is_string($conf) || $conf === '') {
+            return array();
+        }
+        $off = array();
+        foreach (array('rewrite', 'headers', 'mime') as $name) {
+            if (!preg_match('/^\s*LoadModule\s+' . $name . '_module\s/m', $conf)) {
+                $off[] = 'mod_' . $name;
+            }
+        }
+        return $off;
     }
 
     /**

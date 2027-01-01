@@ -50,7 +50,16 @@ class Client
 // One function per capability. Each returns the result, or throws a CapabilityError (status, code, message, fields).
 // In a page of this application it uses the session (cookie + CSRF token); elsewhere call configure({ baseUrl, token }).
 
-const settings = { baseUrl: '', prefix: '__PREFIX__', token: null, credentials: 'same-origin' }
+// The application's root, read from where this module is served (.../myapp/public/js/capabilities.js), so an app in a
+// folder (APP_ROOT, such as MAMP's localhost:8888/myapp) calls its own routes; at the root of a site it stays '' (2.43.2)
+const root = (() => {
+  try {
+    const url = new URL(import.meta.url)
+    const at = url.pathname.lastIndexOf('/public/')
+    return /^https?:$/.test(url.protocol) && at > 0 ? url.origin + url.pathname.slice(0, at) : ''
+  } catch (e) { return '' }
+})()
+const settings = { baseUrl: root, prefix: '__PREFIX__', token: null, credentials: 'same-origin' }
 let csrf = null
 
 export class CapabilityError extends Error {
@@ -63,7 +72,7 @@ export class CapabilityError extends Error {
   }
 }
 
-// baseUrl: the application root (default: this origin), token: a personal access token, prefix, credentials
+// baseUrl: the application root (default: where this module is served from), token: a personal access token, prefix, credentials
 export function configure (options = {}) {
   Object.assign(settings, options)
   csrf = null

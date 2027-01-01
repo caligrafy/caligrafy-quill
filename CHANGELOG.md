@@ -6,6 +6,20 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.43.2] - 2027-01-01
+
+### Fixed
+- MAMP and other setups that run PHP as CGI or FastCGI: personal access tokens, phone apps and AI agents were refused with 401 because PHP never received the `Authorization` header. The root `.htaccess` now hands it over (`RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`), and `Request` reads `HTTP_AUTHORIZATION` or `REDIRECT_HTTP_AUTHORIZATION` when `getallheaders()` has none. `Request::headers()` builds the headers from `$_SERVER` where `getallheaders()` does not exist (G212).
+- The JS client of an app served from a folder (`APP_ROOT`, such as MAMP's `http://localhost:8888/myapp`) called `/capabilities` at the root of the host. Its `baseUrl` now defaults to the application's root, read from the module's own address (everything before `/public/`); at the root of a site it stays `''`, and `configure({ baseUrl })` still wins. Run `php caligrafer.php client` after updating (G212).
+- `quickstart --local` on MAMP warns when Apache does not load `mod_rewrite`, `mod_headers` or `mod_mime` (MAMP 7 ships with `mod_rewrite` off, so every page but the home page answered 404) and names the line to uncomment (`Quickstart::modulesOff()`, G212).
+
+### Added
+- `php caligrafer.php check` reports a cast such as `(string)` or `(int)` inside a Pug tag's attributes, which Phug cannot compile (`pug-cast`, error, G211).
+
+### Changed
+- `add payments` installs stripe/stripe-php ^24.0 (Stripe API 2026-12-16.endive; only additive changes since 2026-09-30.endive), and `push` and `snap` accept guzzlehttp/guzzle ^7.9 || ^8.0 (Guzzle 8; an app that also uses `add ai` stays on Guzzle 7, which lucianotonet/groq-php needs). `update` leaves a project's installed add-ons as they are (G193): the release notes give the `composer require` lines.
+- Checked on MAMP 7.6 with PHP 8.5.12 (install, quickstart, pages, REST, MCP with a token, sign-up and sign-in) and on PHP 8.6.1. Phug 1.x still prints PHP 8.5 and 8.6 deprecations while compiling a view; pages hide them (`error_reporting` in `index.php`).
+
 ## [2.43.1] - 2026-12-31
 
 ### Fixed
