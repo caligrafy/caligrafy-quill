@@ -635,7 +635,7 @@ Pages written before 2.11.0 extend `default/master/layoutblocks`. It keeps worki
 ## Common mistakes
 
 + **`+` to join strings in a view** turns the page into a template error. Use `.`.
-+ **A cast inside a tag's attributes**, such as `input(checked=$a === (string) $b)`, also turns the page into a template error, because Phug reads those parentheses itself. Call `strval($b)` or `intval($b)` there, or set a variable on a `-` line above. Casts on `-` lines, after `=` and inside `#{}` work. Since 2.43.2, `php caligrafer.php check` reports it.
++ **A cast directly in a tag's attributes**, such as `input(checked=$a === (string) $b)`, also turns the page into a template error, because Phug reads those parentheses itself. Call `strval($b)` or `intval($b)` there, or set a variable on a `-` line above. Casts on `-` lines, after `=`, inside `#{}` and inside a call or parentheses of their own, such as `value=number_format((int) $p / 100, 2)`, work. `php caligrafer.php check` reports the ones that break.
 + **A `data` capability that writes** fails, because `Route::page` accepts only `readOnly` capabilities. Every visit answers `500`.
 + **Reading `$_GET` in a view** does not work. The view gets the query string only through the `query` option of `Route::page`, and a capability gets it through its `$rules`.
 + **A `success` page that redirects again** loses the messages. The flash messages and errors are read by the first page after the post, then gone.

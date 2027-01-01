@@ -1134,12 +1134,13 @@ an agent got is a personal access token like any other: `php caligrafer.php toke
 disconnects the agent.
 
 **G211 (2.43.2). A cast inside a Pug attribute breaks the page.** Caligrafy's Pug is PHP, but Phug reads the
-parentheses of a tag's attributes itself, and a cast there (`(string)`, `(int)`, `(bool)`, `(float)`, `(array)`) ends
-the attribute list early: `input(type='radio', checked=$a === (string) $b)` makes the whole view a template error,
+parentheses of a tag's attributes itself, and a cast directly in that list (`(string)`, `(int)`, `(bool)`, `(float)`,
+`(array)`) ends it early: `input(type='radio', checked=$a === (string) $b)` makes the whole view a template error,
 "syntax error, unexpected token )". It only shows when that view runs. A cast works on a `-` line, after a tag's `=`
 and inside `#{}`; in an attribute call a function instead: `strval($b)`, `intval($b)`, `!empty($b)`, or set a
-variable on a `-` line above. Since 2.43.2 `php caligrafer.php check` reports it (`pug-cast`). Found in caligrafy.com's
-Rebuild my app page.
+variable on a `-` line above. A cast inside a call or parentheses of its own compiles (`value=number_format((int) $p / 100, 2)`,
+`selected=((int) $n === 1)`). Since 2.43.2 `php caligrafer.php check` reports it (`pug-cast`), and since 2.43.3 only
+where it breaks. Found in caligrafy.com's Rebuild my app page.
 
 **G212 (2.43.2). MAMP and other CGI setups: three things an app in a folder needs.** MAMP (and hosts that run PHP as
 CGI or FastCGI) serve a project from a folder of their web root, `http://localhost:8888/myapp`, which Caligrafy supports

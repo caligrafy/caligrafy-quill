@@ -59,6 +59,7 @@ written from the framework source: update them when `framework/` changes (and ru
 `version` in `.claude-plugin/plugin.json`.
 
 ## Changelog
+- **1.55.3** - Caligrafy Quill 2.43.3: `check` reports a cast in a Pug attribute only where it breaks the page, directly in the attribute list, not inside a call or parentheses of its own (G211).
 - **1.55.2** - Caligrafy Quill 2.43.2: Caligrafy on MAMP (tokens through FastCGI, the JS client in a folder, the `mod_rewrite` warning, G212), `check` reports a cast inside a Pug attribute (G211), Stripe 24 and Guzzle 8 for the add-ons.
 - **1.55.1** - Caligrafy Quill 2.43.1: a Snap card for a record with no title field no longer prints a PHP deprecation in `php caligrafer.php test`.
 - **1.55.0** - Caligrafy Quill 2.43.0: Snap cards inside Claude, ChatGPT and VS Code chats through MCP Apps, in the agent's own look (opt-out `['cards' => false]`, `card: false`), MCP 2026-07-28 next to 2025-11-25 on the same address (G209), and agents connect with the person's sign-in and Allow (OAuth, `Mcp\OAuth`, G210).
