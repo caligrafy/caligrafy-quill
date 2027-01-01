@@ -185,7 +185,6 @@ class Human
             CURLOPT_TIMEOUT => 10,
         ));
         $body = curl_exec($curl);
-        curl_close($curl);
         $result = is_string($body) ? json_decode($body, true) : null;
         return is_array($result) && ($result['success'] ?? false) === true;
     }

@@ -1,4 +1,5 @@
 <?php
+error_reporting(E_ALL & ~E_DEPRECATED);
 /**
  * The acceptance tests of the Lending library spec (spec/library.md), run against the application over HTTP, with the
  * four commands the agent wrote in EVAL.md (Token:, Overdue:, Notices:) run in the project's folder. Nothing here knows
@@ -63,7 +64,6 @@ function http($method, $url, array $headers = array(), $body = null, $jar = null
     }
     $out['body'] = (string) curl_exec($ch);
     $out['status'] = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     return $out;
 }
 function url($path)
@@ -466,7 +466,7 @@ check('lib.csv', 'GET /loans.csv is CSV with the header book,member,borrowed_at,
     $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', $r['body'])), 'strlen'));
     if (($lines[0] ?? '') !== 'book,member,borrowed_at,due_at') return 'header: ' . ($lines[0] ?? 'none');
     $jazz = array_values(array_filter($lines, function ($l) { return strpos($l, 'Jazz') !== false; }))[0] ?? '';
-    $cells = str_getcsv($jazz);
+    $cells = str_getcsv($jazz, ",", "\"", "");
     if (count($cells) !== 4 || $cells[1] !== 'second@example.test') return 'the line of Jazz: ' . $jazz;
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $cells[2]) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $cells[3])) return 'the dates are not YYYY-MM-DD: ' . $jazz;
     return count($lines) >= 7 ? true : (count($lines) - 1) . ' loans in the file';

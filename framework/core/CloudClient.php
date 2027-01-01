@@ -448,7 +448,6 @@ class CloudClient
             CURLOPT_POSTFIELDS => $body, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 120));
         $response = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
         return array($response === false ? 0 : $status, (string) $response);
     }
 

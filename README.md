@@ -172,7 +172,9 @@ serves it everywhere:
 + **iOS and Android apps** for the App Store and Google Play, created with `php caligrafer.php mobile` and signed in
   through your site ([phone and tablet apps](https://github.com/caligrafy/caligrafy-quill/wiki/9.9.7-Phone-and-Tablet-Apps)).
 + A **REST API**.
-+ **AI agents** such as Claude or Cursor, over MCP.
++ **AI agents** such as Claude, ChatGPT or Cursor, over MCP. In the chats that can show them (Claude, ChatGPT, VS Code),
+  each answer comes as its Snap card, in the agent's own look, so people act on your app without leaving the conversation.
+  People connect Claude and ChatGPT with their own sign-in on your site and a tap on Allow: no key to paste.
 + **Snap Cards** with an assistant. `Route::snap();` turns every capability into a card a person can use, shown with
   card views in your app's own look, which Claude writes from your pages. It also gives people a Home that shows what
   needs them, and an assistant that answers with those cards

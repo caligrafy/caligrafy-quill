@@ -6,6 +6,27 @@ release is a git tag `v<version>` (on [GitHub](https://github.com/caligrafy/cali
 [Packagist](https://packagist.org/packages/caligrafy/caligrafy-quill)), and `Caligrafy\Framework::VERSION` holds the
 same number. Check the version of a project with `php caligrafer.php version`.
 
+## [2.43.0] - 2026-12-31
+
+### Added
+- Snap cards inside AI agents' chats (MCP Apps, `io.modelcontextprotocol/ui`). Every tool of `Route::mcp()` names one card view, `ui://caligrafy/card` (`resources/list`, `resources/read`, `text/html;profile=mcp-app`, `framework/views/mcp/card.html`), and every `tools/call` answer carries its Snap card in `_meta["caligrafy/card"]`. Claude, ChatGPT and VS Code draw it in the conversation with their own colors, fonts and theme (the host's CSS variables): a list whose rows open their record, a record with Change and Delete, a form to fill when an input is missing or invalid, choices and pages. What the card does goes back through the agent as a tool call, with the same token, scopes, validation and audit log, and the agent is told what the person did. Destructive actions ask once more in the card. The card loads nothing from elsewhere and opens no connection of its own. The text and `structuredContent` of the answers are unchanged, so agents without MCP Apps see no difference (G209).
+- The tool `caligrafy_card` (`visibility: ["app"]`, read-only): the form of a capability the token may call, for the card's Change and Add buttons.
+- `Route::mcp($route, ['cards' => false])` turns the cards off for an endpoint, and `#[Capability(..., card: false)]` for one capability. `Mcp\Server` takes the same option.
+- MCP 2026-07-28, the stateless version, next to 2025-11-25 and older on the same endpoint. A request with `io.modelcontextprotocol/protocolVersion` in its `params._meta` is answered statelessly: `server/discover`, `tools/list`, `tools/call`, `resources/list` and `resources/read`, with `resultType`, the server's name in `_meta`, and cache hints (`ttlMs`, `cacheScope`) on lists and reads. Over HTTP the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers must match the body (`-32020`, 400), an unknown version answers `-32022` with the supported ones (400), and a method of the older era answers 404. Every other request keeps the `initialize` flow, which also gains `resources/list` and `resources/read` (G209).
+- `Cards::$structureOnly`: cards without the app's own card views or page parts, for a screen that gives them its own look.
+- People connect Claude, ChatGPT and other agents to an app with their own sign-in (`Caligrafy\Mcp\OAuth`, MCP authorization with OAuth 2.1 and PKCE). In an application with accounts, `Route::mcp('/mcp')` answers the discovery addresses (`/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`), lets agents register themselves (`/oauth/register`), shows the sign-in and an Allow page that names the agent and the site it goes back to (`/oauth/authorize`), and trades the code once, with its PKCE verifier, for a personal access token of that person, "Agent: <name>" (`/oauth/token`). ChatGPT accepts no other way, and Claude's connectors take a pasted token only for some accounts. `['oauth' => false]` keeps tokens only; `['oauth' => ['scopes' => [...], 'days' => 30, 'view' => 'Auth/agent']]` narrows it. New tables `caligrafy_oauth_clients` and `caligrafy_oauth_codes` (`php caligrafer.php platform install`, run by every deploy). `qa/unit/McpOAuthTest.php` and the QA suite's HTTP tests cover it (G210).
+- `qa/unit/McpAppsTest.php`.
+
+### Changed
+- `Mcp\Http` passes the request headers to the server and answers with the HTTP status it sets.
+- `Mcp\Http`'s 401 names the resource metadata (`WWW-Authenticate: Bearer resource_metadata="..."`) when agents can sign in, and its description says to sign in or send a token.
+- The capability cache is version 2 (the new `card` flag): it is built again once after the update.
+- PHPMailer 7.5.3.
+
+### Fixed
+- `curl_close()` calls are gone (deprecated since PHP 8.5, no effect since 8.0), and a card built from an answer without a subtitle no longer uses null as an array key (deprecated since PHP 8.5). Pages never showed these notices (`index.php` leaves deprecations out).
+- The agent eval's router for PHP's built-in server gives the address in the query string, as Apache's rewrite does, which the framework reads since 2.38.0: every address had answered the home page there. Its acceptance scripts no longer let PHP's deprecation notices spoil their JSON.
+
 ## [2.42.1] - 2026-12-24
 
 ### Fixed

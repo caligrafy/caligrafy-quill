@@ -31,7 +31,7 @@ class Capabilities
     /** @var array|null name => ['class' => ..., 'capability' => Capability] */
     private static $registry = null;
 
-    const CACHE_VERSION = 1;
+    const CACHE_VERSION = 2;   // 2 (2.43.0): the card flag
 
     /** @var array|false|null the registry's cache once read in this request (false: none, or out of date) */
     private static $cache = null;

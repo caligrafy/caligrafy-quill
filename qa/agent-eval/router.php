@@ -11,6 +11,9 @@ if ($path !== '/' && is_file($file) && !$hidden && substr($path, -4) !== '.php')
     return false;   // the built-in server sends the file
 }
 $_GET['uri'] = $_REQUEST['uri'] = ltrim($path, '/');
+// what Apache's rewrite gives (?uri=<path>&<the visitor's query>): since 2.38.0 the framework reads the address there
+$query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+$_SERVER['QUERY_STRING'] = 'uri=' . rawurlencode($_GET['uri']) . ($query !== '' ? '&' . $query : '');
 $_SERVER['SCRIPT_NAME'] = '/index.php';
 $_SERVER['PHP_SELF'] = '/index.php';
 chdir(getcwd());

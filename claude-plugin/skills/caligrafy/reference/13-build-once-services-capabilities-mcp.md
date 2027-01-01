@@ -364,7 +364,8 @@ With the Reader token, the same `POST` answers
 [MCP](https://modelcontextprotocol.io) (the Model Context Protocol) is how AI agents such as Claude use tools. With
 `Route::mcp('/mcp')` every capability is a tool, with its name, its description, its input schema, and hints that say
 whether it only reads (`readOnlyHint`) or destroys data (`destructiveHint`). An agent sees only the tools its token
-allows, and its calls go through the same checks, validation and audit as everyone else's.
+allows, and its calls go through the same checks, validation and audit as everyone else's. In the agents that can
+show them (Claude, ChatGPT, VS Code), each answer comes with its Snap card, drawn in the chat in the agent's own look.
 
 In `web.php`, before `Route::run();`, add:
 ```php
@@ -388,7 +389,7 @@ curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
      http://localhost:8080/mcp
 ```
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"caligrafy-app","title":"caligrafy-app","version":"2.25.0"},"instructions":"Tools are the capabilities of this application that your token allows. Tools marked destructive delete or overwrite data: confirm with the user first."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false},"resources":{"listChanged":false},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}},"serverInfo":{"name":"caligrafy-app","title":"caligrafy-app","version":"2.43.0"},"instructions":"Tools are the capabilities of this application that your token allows. Tools marked destructive delete or overwrite data: confirm with the user first."}}
 ```
 `serverInfo.name` is your `APP_NAME`. Then list the tools:
 ```bash
@@ -406,9 +407,12 @@ the command line). Each tool looks like this one:
     "summary": {"type": "string", "maxLength": 2000, "description": "Optional: one or two sentences about the book"},
     "author_id": {"type": "integer", "description": "The id of its author (list_authors)"}},
   "additionalProperties": false, "required": ["title", "published_year", "author_id"]},
- "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}}
+ "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+ "_meta": {"ui": {"resourceUri": "ui://caligrafy/card"}}}
 ```
-With the Reader token, `create_book` and `delete_book` are not in the list. Call a tool:
+`_meta.ui.resourceUri` (2.43.0) names the card view that agents with MCP Apps draw each answer in. The list also ends
+with `caligrafy_card`, the card view's own tool (`"visibility": ["app"]`, so agents keep it from the model). With the
+Reader token, `create_book` and `delete_book` are not in the list. Call a tool:
 ```bash
 curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
      -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_book","arguments":{"title":"Dune"}}}' \
@@ -419,6 +423,8 @@ curl -s -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
 ```
 A refused call is a tool result with `"isError": true` and the same fields as REST, so the agent can correct itself.
 A successful one has `"isError": false`, the data as JSON in `content[0].text`, and the object in `structuredContent`.
+Since 2.43.0 both also carry `_meta["caligrafy/card"]` (placed first in the result): the Snap card of the answer, or
+for a refused call the form to fill, which agents with MCP Apps draw in the chat.
 
 **Connect Claude Code** to the server with this command:
 ```bash
@@ -623,10 +629,19 @@ that creates their token (G79).
 
 ### MCP over HTTP
 
-+ It takes `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON. The methods are
-  `initialize`, `ping`, `tools/list` and `tools/call`. A notification (no `id`) gets `202` and no body. `GET` and `DELETE` answer `405`.
-+ It speaks the protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05` (another request gets the first).
-+ It takes personal access tokens only. Without one, it answers `401` with `WWW-Authenticate: Bearer error="invalid_token"` and the
++ It takes `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON. A notification (no `id`)
+  gets `202` and no body. `GET` and `DELETE` answer `405`.
++ Since 2.43.0 it speaks two eras of the protocol on the same address. A client of today starts with `initialize`
+  (versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`; another request gets the first) and then calls
+  `ping`, `tools/list`, `tools/call`, `resources/list` and `resources/read`. A client of the stateless version
+  `2026-07-28` sends its version and capabilities in the `_meta` of every request and the headers `MCP-Protocol-Version`,
+  `Mcp-Method` and `Mcp-Name`, which must say the same as the body; it calls `server/discover` instead of `initialize`
+  ([two eras of the protocol](https://github.com/caligrafy/caligrafy-quill/wiki/MCP-for-AI-Agents#versions), G209).
++ Each answer also carries its Snap card, which Claude, ChatGPT and VS Code draw in the chat in their own look
+  ([cards in the chat](https://github.com/caligrafy/caligrafy-quill/wiki/MCP-for-AI-Agents#cards)). `Route::mcp('/mcp',
+  ['cards' => false])` turns them off, and `card: false` keeps one capability's card out.
++ It takes personal access tokens only: one made by hand, or, since 2.43.0, one an agent got from the person's sign-in
+  and Allow ([signing agents in](https://github.com/caligrafy/caligrafy-quill/wiki/MCP-for-AI-Agents#signin), G210). Without one, it answers `401` with `WWW-Authenticate: Bearer resource_metadata="...", error="invalid_token"` and the
   JSON-RPC body `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer
   <personal access token>"}}`, whatever the headers. This is so since 2.19.1, and before it a post with no token and no
   `Accept: application/json` was taken for a form and answered `403` `[ERROR 3000]`. The session is never used there.

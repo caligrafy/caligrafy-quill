@@ -18,10 +18,16 @@ use Caligrafy\Tokens;
  * - Origin: a browser request from another site is refused (403), against DNS rebinding. Allowed: no Origin header
  *   (agents), the application's own host, and the origins listed in MCP_ALLOWED_ORIGINS (comma separated).
  * - Notifications are answered 202 with no body. GET and DELETE answer 405 (no server-initiated stream, no sessions).
+ * - 2.43.0: the request headers go to the Server, which checks MCP-Protocol-Version, Mcp-Method and Mcp-Name of a
+ *   2026-07-28 request against its body and says the HTTP status of its answer (400 for a mismatch, 404 for an unknown
+ *   method of that era).
  */
 class Http
 {
-    public static function respond()
+    /**
+     * @param array $options 'cards' => false: no card view (Route::mcp('/mcp', ['cards' => false]))
+     */
+    public static function respond(array $options = array())
     {
         if (!self::originAllowed($_SERVER['HTTP_ORIGIN'] ?? null, $_SERVER['HTTP_HOST'] ?? '')) {
             self::send(403, Server::error(null, Server::INVALID_REQUEST, 'Origin not allowed'));
@@ -32,20 +38,22 @@ class Http
         $token = $bearer !== null && Tokens::looksLikeToken($bearer) ? self::verify($bearer) : null;
         if ($token === null) {
             if (!headers_sent()) {
-                header('WWW-Authenticate: Bearer error="invalid_token", error_description="Send a personal access token: php caligrafer.php token create"');
+                // 2.43.0: where an agent reads how to sign in (MCP authorization, RFC 9728), when agents can sign in here
+                $metadata = ($options['oauth'] ?? true) !== false && OAuth::active() ? 'resource_metadata="' . OAuth::resourceMetadataUrl($options['route'] ?? '/mcp') . '", ' : '';
+                header('WWW-Authenticate: Bearer ' . $metadata . 'error="invalid_token", error_description="Sign in, or send a personal access token: php caligrafer.php token create"');
             }
             self::send(401, Server::error(null, Server::INVALID_REQUEST, 'Unauthorized: send Authorization: Bearer <personal access token>'));
             return;
         }
-        $server = new Server(Context::forToken($token, 'mcp'));
-        $response = $server->handleJson(file_get_contents('php://input'));
+        $server = new Server(Context::forToken($token, 'mcp'), null, $options);
+        $response = $server->handleJson(file_get_contents('php://input'), self::headers());
         if ($response === null) {
             if (!headers_sent()) {
                 http_response_code(202);
             }
             return;
         }
-        self::send(isset($response['error']) && in_array($response['error']['code'], array(Server::PARSE_ERROR, Server::INVALID_REQUEST), true) ? 400 : 200, $response);
+        self::send(isset($response['error']) && in_array($response['error']['code'], array(Server::PARSE_ERROR, Server::INVALID_REQUEST), true) ? 400 : $server->status, $response);
     }
 
     public static function methodNotAllowed()
@@ -76,6 +84,22 @@ class Http
         $allowed = defined('MCP_ALLOWED_ORIGINS') ? MCP_ALLOWED_ORIGINS : getenv('MCP_ALLOWED_ORIGINS');
         $list = array_filter(array_map(function ($o) { return rtrim(strtolower(trim($o)), '/'); }, explode(',', (string) $allowed)), 'strlen');
         return in_array(rtrim(strtolower($origin), '/'), $list, true);
+    }
+
+    /**
+     * The HTTP request headers, read from the HTTP_* server variables (2.43.0).
+     *
+     * @return array names in lowercase with dashes (mcp-protocol-version, mcp-method, mcp-name, ...) => values
+     */
+    public static function headers()
+    {
+        $headers = array();
+        foreach ($_SERVER as $key => $value) {
+            if (strncmp($key, 'HTTP_', 5) === 0) {
+                $headers[strtolower(str_replace('_', '-', substr($key, 5)))] = $value;
+            }
+        }
+        return $headers;
     }
 
     private static function verify($bearer)

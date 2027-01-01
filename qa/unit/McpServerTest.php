@@ -21,9 +21,12 @@ final class McpServerTest extends TestCase
     {
         $result = $this->call($this->server(), 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 't', 'version' => '1']])['result'];
         $this->assertSame('2025-06-18', $result['protocolVersion']);
-        $this->assertSame(['tools' => ['listChanged' => false]], $result['capabilities']);
+        $this->assertSame(['listChanged' => false], $result['capabilities']['tools']);
+        $this->assertSame(['mimeTypes' => ['text/html;profile=mcp-app']], $result['capabilities']['extensions']['io.modelcontextprotocol/ui']);
         $this->assertSame('qa', $result['serverInfo']['name']);
-        $this->assertSame(Server::PROTOCOL_VERSIONS[0], $this->call($this->server(), 'initialize', ['protocolVersion' => '1999-01-01'])['result']['protocolVersion']);
+        // initialize is the old era: an unknown version gets the newest of the old ones, never the stateless one
+        $this->assertSame('2025-11-25', $this->call($this->server(), 'initialize', ['protocolVersion' => '1999-01-01'])['result']['protocolVersion']);
+        $this->assertSame('2025-11-25', $this->call($this->server(), 'initialize', ['protocolVersion' => '2026-07-28'])['result']['protocolVersion']);
     }
 
     public function testToolsListShowsOnlyWhatTheTokenMayCall(): void
@@ -66,7 +69,7 @@ final class McpServerTest extends TestCase
         $server = $this->server();
         $this->assertSame(Server::PARSE_ERROR, $server->handleJson('{nope')['error']['code']);
         $this->assertSame(Server::INVALID_REQUEST, $server->handle([['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']])['error']['code']);
-        $this->assertSame(Server::METHOD_NOT_FOUND, $this->call($server, 'resources/list')['error']['code']);
+        $this->assertSame(Server::METHOD_NOT_FOUND, $this->call($server, 'prompts/list')['error']['code']);
         $this->assertNull($server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']));
         $this->assertEquals(new stdClass(), $this->call($server, 'ping')['result']);
         $this->assertSame(7, $this->call($server, 'ping', [], 7)['id']);

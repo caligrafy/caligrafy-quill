@@ -25,7 +25,7 @@ foreach (glob($root . '/framework/core/Snap/*.php') as $file) {   // Snap Cards 
 foreach (glob($root . '/framework/core/Async/*.php') as $file) {   // the async server (2.26.0)
     require_once $file;
 }
-foreach (['Rest', 'Mcp/Server', 'Mcp/Http', 'Client'] as $class) {
+foreach (['Rest', 'Mcp/Server', 'Mcp/Http', 'Mcp/OAuth', 'Client'] as $class) {
     require_once $root . "/framework/interfaces/$class.php";
 }
 require_once $root . '/framework/database/Database.php';

@@ -34,6 +34,7 @@ class Capability
      * @param bool $human true (2.36.0): a visitor's call must come from a form of the site with =human() in it (Caligrafy\Human: a
      *                    signed token, a trap field, Turnstile when it is set up); signed-in people, tokens and the command
      *                    line are not asked. For the public forms that send email or create accounts.
+     * @param bool $card false (2.43.0): its Snap card is not shown inside AI agents' chats (MCP Apps); the tool still answers
      */
     public function __construct(
         public string $name,
@@ -47,7 +48,8 @@ class Capability
         public bool $webOnly = false,
         public bool $async = false,
         public int $cache = 0,
-        public bool $human = false
+        public bool $human = false,
+        public bool $card = true
     ) {
         if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $name)) {
             throw new \InvalidArgumentException("Capability name '$name' must be snake_case: letters, digits and _, starting with a letter");

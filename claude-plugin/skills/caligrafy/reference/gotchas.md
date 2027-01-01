@@ -1102,3 +1102,33 @@ Instagram cannot add to the Home Screen, so the steps say to open the page in Sa
 message for that status shows nothing more, or calls `Notify.enable({ guide: false })` to keep its own. A button
 disabled on `install-needed` must stay enabled, so that its click shows the steps.
 
+**G209 (2.43.0). Cards in an agent's chat, and the two eras of MCP.** Since 2.43.0 `Route::mcp()` answers MCP
+2026-07-28 (stateless: each request carries `io.modelcontextprotocol/protocolVersion` and
+`io.modelcontextprotocol/clientCapabilities` in `params._meta`, and over HTTP the `MCP-Protocol-Version`, `Mcp-Method`
+and `Mcp-Name` headers must say the same, else `400` and `-32020`) next to 2025-11-25 and older (`initialize` first).
+A request with the version in its `_meta` is answered in the new era. An agent that sends the new version but not the
+headers, or headers that differ from the body, is refused: that is the client's bug, not the app's. In the new era
+`initialize` and `ping` answer `404`, `resultType` is in every result, and lists carry `ttlMs` and `cacheScope`.
+Each tool now names the card view `ui://caligrafy/card` (MCP Apps) and each `tools/call` result carries its Snap card
+in `_meta["caligrafy/card"]`: Claude, ChatGPT and VS Code draw it in the chat in their own look, and a refused input
+comes back as the Ask card to fill. The text and `structuredContent` are unchanged, so agents that do not show cards
+see no difference. The card never uses the app's own card views (`Cards::$structureOnly`) and never asks Claude to
+design it while answering (`Designer::$model` is off for it). Turn the cards off with `Route::mcp('/mcp', ['cards' =>
+false])`, or for one capability with `card: false` (an answer that reads better as text). It is not a permission: the tool still returns the same data.
+A test that counted the tools of `tools/list` now also sees `caligrafy_card` (the card view's own tool, `visibility:
+["app"]`, which agents do not show the model) when cards are on.
+
+**G210 (2.43.0). Claude and ChatGPT sign in; a pasted token is not enough for them.** ChatGPT connects to an MCP server
+only with OAuth (or no sign-in at all), never with a token typed into it, and Claude's connectors take a token header
+only for some accounts. Since 2.43.0 `Route::mcp('/mcp')` in an application with accounts (`Auth::authentication`) is
+also an OAuth 2.1 server with PKCE (`Caligrafy\Mcp\OAuth`): the 401 names
+`/.well-known/oauth-protected-resource/mcp`, which names `/.well-known/oauth-authorization-server`, and agents register
+themselves (`POST /oauth/register`), send the person to `/oauth/authorize` (the site's sign-in, then an Allow page that
+names the agent and the site it goes back to) and trade the code at `POST /oauth/token` for a personal access token of
+that person ("Agent: <name>", `scopes` `['*']`, 90 `days`, no refresh token). Nothing to write; `['oauth' => false]`
+keeps tokens only, `['oauth' => ['scopes' => [...], 'days' => N, 'view' => 'Auth/agent']]` narrows it. Three things
+break it: an app without accounts (the addresses answer 404: no one to sign in), an app served in a folder (`APP_ROOT`:
+the `/.well-known` addresses must be at the root of the host), and a deploy that did not run `platform install` (the
+tables `caligrafy_oauth_clients` and `caligrafy_oauth_codes`; Caligrafy Cloud and the Docker image run it). The token
+an agent got is a personal access token like any other: `php caligrafer.php token list` shows it and `token revoke`
+disconnects the agent.

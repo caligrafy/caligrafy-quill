@@ -241,6 +241,29 @@ CREATE TABLE IF NOT EXISTS `caligrafy_mobile_codes` (
     KEY `caligrafy_mobile_codes_expiry` (`expires_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
+-- AI agents that connect with a person's sign-in (2.43.0, Caligrafy\Mcp\OAuth): the agents that registered (their name
+-- and the addresses they are sent back to; no secret, they prove themselves with PKCE) and the one-time codes
+CREATE TABLE IF NOT EXISTS `caligrafy_oauth_clients` (
+    `client_id` CHAR(32) NOT NULL,
+    `name` VARCHAR(100) NOT NULL,
+    `redirect_uris` TEXT NOT NULL,
+    `created_at` DATETIME NOT NULL,
+    `used_at` DATETIME NULL,
+    PRIMARY KEY (`client_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `caligrafy_oauth_codes` (
+    `code_hash` CHAR(64) NOT NULL,
+    `client_id` CHAR(32) NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `challenge` VARCHAR(64) NOT NULL,
+    `redirect_uri` VARCHAR(500) NOT NULL,
+    `created_at` DATETIME NOT NULL,
+    `expires_at` DATETIME NOT NULL,
+    PRIMARY KEY (`code_hash`),
+    KEY `caligrafy_oauth_codes_expiry` (`expires_at`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 -- Push to the phone apps (2.27.0, Caligrafy\Notify): a device's token from Apple (apns) or Firebase (fcm), and the
 -- app token it signed in with (signing out forgets it)
 CREATE TABLE IF NOT EXISTS `caligrafy_push_devices` (

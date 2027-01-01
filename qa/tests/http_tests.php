@@ -1727,6 +1727,116 @@ qa_test('Route::mobile: a code is traded once, with its PKCE verifier only, for 
     qa_equals(401, qa_json('POST', '/capabilities/notify_status', [], $token)['status']);
 });
 
+// ---- AI agents that connect with a person's sign-in (2.43.0, Route::mcp, Mcp\OAuth) -------------------------------
+
+// an agent registers itself the way Claude and ChatGPT do: JSON, no session, no CSRF token
+function qa_oauth_client($redirects = ['https://agent.quillqa.example/callback'], $name = 'QA Agent')
+{
+    $r = qa_json('POST', '/oauth/register', ['client_name' => $name, 'redirect_uris' => $redirects, 'token_endpoint_auth_method' => 'none']);
+    qa_equals(201, $r['status'], $r['body']);
+    return $r['json']['client_id'] ?? '';
+}
+
+// the token request as agents send it: form-encoded, from their own server, with no cookie
+function qa_oauth_token(array $fields)
+{
+    $r = (new QaBrowser())->request('POST', '/oauth/token', ['headers' => ['Content-Type: application/x-www-form-urlencoded', 'Accept: */*'], 'form' => http_build_query($fields)]);
+    $r['json'] = json_decode($r['body'], true);
+    return $r;
+}
+
+qa_test('Route::mcp sign-in: a 401 names the resource metadata, which names this site as the authorization server, with PKCE and registration', function () {
+    $r = qa_mcp(null, 'tools/list');
+    qa_equals(401, $r['status']);
+    qa_assert(preg_match('#^WWW-Authenticate: Bearer resource_metadata="(http[^"]+/\.well-known/oauth-protected-resource/mcp)"#mi', $r['headers'], $m) === 1, $r['headers']);
+    $meta = qa_json('GET', parse_url($m[1], PHP_URL_PATH));
+    qa_equals(200, $meta['status'], $meta['body']);
+    qa_assert(preg_match('#/mcp$#', $meta['json']['resource'] ?? '') === 1, 'the MCP address: ' . $meta['body']);
+    $issuer = $meta['json']['authorization_servers'][0] ?? '';
+    qa_assert($issuer !== '', 'an authorization server');
+    qa_equals(200, qa_json('GET', '/.well-known/oauth-protected-resource')['status'], 'also at the root address');
+    $as = qa_json('GET', '/.well-known/oauth-authorization-server');
+    qa_equals(200, $as['status'], $as['body']);
+    qa_equals($issuer, $as['json']['issuer']);
+    qa_equals(['S256'], $as['json']['code_challenge_methods_supported']);
+    qa_equals(['none'], $as['json']['token_endpoint_auth_methods_supported']);
+    foreach (['authorization_endpoint' => '/oauth/authorize', 'token_endpoint' => '/oauth/token', 'registration_endpoint' => '/oauth/register'] as $k => $path) {
+        qa_equals($issuer . $path, $as['json'][$k] ?? null, $k);
+    }
+    qa_assert(stripos($as['headers'], 'Cache-Control: no-store') !== false, 'never kept by a cache');
+});
+
+qa_test('Route::mcp sign-in: registration takes https, this computer or an app scheme, and refuses javascript:, another host over http and fragments', function () {
+    qa_assert(preg_match('/^[a-f0-9]{32}$/', qa_oauth_client(['https://claude.ai/api/mcp/auth_callback', 'http://127.0.0.1:33418/callback', 'cursor://anysphere.cursor-retrieval/oauth/callback'])) === 1, 'a client id');
+    foreach ([['javascript:alert(1)'], ['http://evil.example/cb'], ['https://agent.example/cb#frag'], ['data:text/html,x'], [], ['https://user:pass@agent.example/cb']] as $bad) {
+        $r = qa_json('POST', '/oauth/register', ['client_name' => 'Bad', 'redirect_uris' => $bad]);
+        qa_equals(400, $r['status'], json_encode($bad) . ' ' . $r['body']);
+        qa_equals('invalid_client_metadata', $r['json']['error'] ?? null);
+    }
+});
+
+qa_test('Route::mcp sign-in: the consent page needs a known agent, its own address and PKCE, a signed-in person, and says where it goes back to', function () {
+    $client = qa_oauth_client();
+    list(, $challenge) = qa_pkce();
+    $q = ['response_type' => 'code', 'client_id' => $client, 'redirect_uri' => 'https://agent.quillqa.example/callback', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 'st-1'];
+    $b = new QaBrowser();
+    qa_equals(400, $b->get('/oauth/authorize?' . http_build_query(['client_id' => str_repeat('0', 32)] + $q))['status'], 'an unknown agent');
+    qa_equals(400, $b->get('/oauth/authorize?' . http_build_query(['redirect_uri' => 'https://evil.example/cb'] + $q))['status'], 'an address it did not register');
+    qa_equals(400, $b->get('/oauth/authorize?' . http_build_query(['code_challenge_method' => 'plain'] + $q))['status'], 'no S256');
+    qa_equals(400, $b->get('/oauth/authorize?' . http_build_query(['resource' => 'https://other.example/mcp'] + $q))['status'], 'another site\'s resource');
+    $r = $b->get('/oauth/authorize?' . http_build_query($q));
+    qa_equals(302, $r['status']);
+    qa_contains('/login?return=', $r['location'], 'a visitor signs in, then comes back');
+    $b = qa_auth_user('oauthqa');
+    $r = $b->get('/oauth/authorize?' . http_build_query($q));
+    qa_equals(200, $r['status'], substr(strip_tags($r['body']), 0, 300));
+    qa_contains('Allow QA Agent to use your account?', $r['body']);
+    qa_contains('agent.quillqa.example', $r['body']);
+    qa_contains('(oauthqa)', $r['body']);
+    $r = qa_json('POST', '/oauth/authorize', $q + ['decision' => 'allow'], null, $b);
+    qa_equals(403, $r['status'], 'the answer needs the session\'s CSRF token');
+    $r = $b->post('/oauth/authorize', ['_token' => $b->token('/oauth/authorize?' . http_build_query($q)), 'decision' => 'deny'] + $q);
+    qa_equals(302, $r['status']);
+    qa_contains('https://agent.quillqa.example/callback?error=access_denied&state=st-1&iss=', $r['location'], 'Not now');
+});
+
+qa_test('Route::mcp sign-in: Allow gives a code, traded once by the same agent with its verifier for a token that works on /mcp as that person', function () {
+    $client = qa_oauth_client();
+    $b = qa_auth_user('oauthqa2');
+    list($verifier, $challenge) = qa_pkce();
+    $q = ['response_type' => 'code', 'client_id' => $client, 'redirect_uri' => 'https://agent.quillqa.example/callback', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 'st-2', 'resource' => ''];
+    $allow = function () use ($b, $q) {
+        $r = $b->post('/oauth/authorize', ['_token' => $b->token('/oauth/authorize?' . http_build_query($q)), 'decision' => 'allow'] + $q);
+        qa_equals(302, $r['status'], substr(strip_tags($r['body']), 0, 300));
+        parse_str((string) parse_url($r['location'], PHP_URL_QUERY), $back);
+        qa_equals('st-2', $back['state'] ?? null, 'the state comes back');
+        qa_assert(!empty($back['iss']), 'iss (RFC 9207)');
+        return $back['code'] ?? '';
+    };
+    $code = $allow();
+    qa_equals(1, (int) qa_sql("SELECT COUNT(*) FROM caligrafy_oauth_codes WHERE code_hash = '" . hash('sha256', $code) . "'"), 'only the hash is kept');
+    list($other) = qa_pkce();
+    $fields = ['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $q['redirect_uri'], 'client_id' => $client, 'code_verifier' => $other];
+    $r = qa_oauth_token($fields);
+    qa_equals(400, $r['status'], $r['body']);
+    qa_equals('invalid_grant', $r['json']['error'] ?? null, 'another verifier');
+    qa_equals(400, qa_oauth_token(['code_verifier' => $verifier] + $fields)['status'], 'the code is gone after a wrong try');
+    $code = $allow();
+    qa_equals('invalid_grant', qa_oauth_token(['code' => $code, 'client_id' => qa_oauth_client(), 'code_verifier' => $verifier] + $fields)['json']['error'] ?? null, 'another agent');
+    $code = $allow();
+    $r = qa_oauth_token(['code' => $code, 'code_verifier' => $verifier] + $fields);
+    qa_equals(200, $r['status'], $r['body']);
+    qa_equals('Bearer', $r['json']['token_type'] ?? null);
+    $token = $r['json']['access_token'] ?? '';
+    qa_assert(preg_match('/^cq_\d+_[0-9a-f]{40}$/', $token) === 1, 'a personal access token');
+    qa_equals(90 * 86400, $r['json']['expires_in'] ?? null, '90 days by default');
+    qa_equals('Agent: QA Agent', qa_sql("SELECT name FROM caligrafy_tokens WHERE id = " . (int) explode('_', $token)[1]));
+    qa_equals('unsupported_grant_type', qa_oauth_token(['grant_type' => 'refresh_token'] + $fields)['json']['error'] ?? null);
+    $r = qa_mcp($token, 'tools/list');
+    qa_equals(200, $r['status'], $r['body']);
+    qa_assert(count($r['json']['result']['tools'] ?? []) > 0, 'the agent sees the tools of that person');
+});
+
 qa_test('Notify to phones: a device registers through the app, Apple and Firebase get the message, a gone device is forgotten, signing out forgets it', function () {
     $b = qa_auth_user('pushphoneqa');
     list($verifier, $challenge) = qa_pkce();

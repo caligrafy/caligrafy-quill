@@ -39,6 +39,10 @@ class Cards
     // capabilities that are plumbing, never offered as cards
     const HIDDEN = '/^(snap_|notify_|queue_work$)/';
 
+    /** @var bool true (2.43.0): cards carry only their structure, never the app's own card views or page parts, so that
+     * the one who draws them (an AI agent's chat, MCP Apps) gives them its own look */
+    public static $structureOnly = false;
+
     /**
      * The card that asks for a capability's inputs: Ask: Form, or Ask: Choice when one pick is all that is missing
      * @param array $values inputs already known (prefilled)
@@ -122,8 +126,8 @@ class Cards
             $card['glance'] = $count . ' ' . (isset($hints['noun']) ? ($count === 1 ? self::singular($hints['noun']) : $hints['noun']) : self::noun($name, $count));
             $card['empty'] = $hints['empty'] ?? 'Nothing here yet.';
             // its card view, else the part of its page marked for it (Snap\Views), else each row designed (Snap\Designer)
-            $card['html'] = $rows ? Views::card($name, $whole, $input, array('capability' => $name, 'title' => $title)) : null;
-            $card['embed'] = $rows && $card['html'] === null ? Views::embed($name, $input) : null;
+            $card['html'] = $rows && !self::$structureOnly ? Views::card($name, $whole, $input, array('capability' => $name, 'title' => $title)) : null;
+            $card['embed'] = $rows && $card['html'] === null && !self::$structureOnly ? Views::embed($name, $input) : null;
             $card['design'] = $rows && $card['html'] === null && $card['embed'] === null ? Designer::rows($name, $rows) : null;
             return $card;
         }
@@ -135,8 +139,8 @@ class Cards
             $card['glance'] = $card['heading'];
             $card['actions'] = self::actions($name, $plain, $context);
             // its card view, else the part of its page marked for it (Snap\Views), else designed blocks (Snap\Designer)
-            $card['html'] = Views::card($name, $whole, $input, array('capability' => $name, 'title' => $title));
-            $card['embed'] = $card['html'] === null ? Views::embed($name, $input) : null;
+            $card['html'] = self::$structureOnly ? null : Views::card($name, $whole, $input, array('capability' => $name, 'title' => $title));
+            $card['embed'] = $card['html'] === null && !self::$structureOnly ? Views::embed($name, $input) : null;
             $card['blocks'] = $card['html'] === null && $card['embed'] === null ? Designer::record($name, $plain) : null;
         } else {
             $card['variant'] = 'fact';

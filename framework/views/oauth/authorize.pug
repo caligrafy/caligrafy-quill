@@ -1,0 +1,34 @@
+extends ../../../application/views/default/master/site
+
+//- The consent page of an AI agent (2.43.0, Route::mcp, Caligrafy\Mcp\OAuth): the person signed in on the site's own
+//- page; Allow sends a one-time code back to the agent, at the address it registered, shown here.
+
+block title
+  | Connect #{$agent['name']} · #{$agent['app']}
+
+block content
+  main.cq-auth
+    h1 Allow #{$agent['name']} to use your account?
+    p.cq-lead
+      | #{$agent['name']} asks to use #{$agent['app']} as you
+      if !empty($user['username'])
+        |  (#{$user['username']})
+      | . It can do what you can do in #{$agent['app']} for #{$agent['days']} days, until you revoke it.
+    p.cq-auth-note
+      | After you allow it, you go back to
+      strong  #{$agent['goes_to']}
+      | . If you did not start this from your AI agent, choose Not now.
+    form#oauth_authorize(method='POST', action="{$home}{$agent['action']}")
+      =csrf()
+      input(type='hidden', name='client_id', value=$agent['client_id'])
+      input(type='hidden', name='redirect_uri', value=$agent['redirect_uri'])
+      input(type='hidden', name='response_type', value='code')
+      input(type='hidden', name='code_challenge', value=$agent['challenge'])
+      input(type='hidden', name='code_challenge_method', value='S256')
+      input(type='hidden', name='state', value=$agent['state'])
+      input(type='hidden', name='resource', value=$agent['resource'])
+      input(type='hidden', name='scope', value=$agent['scope'])
+      button.btn.btn-primary.cq-btn-block(type='submit', name='decision', value='allow') Allow
+      .cq-or Or
+      button.btn.btn-secondary.cq-btn-block(type='submit', name='decision', value='deny') Not now
+    p.cq-auth-note Not you? #[a(href="{$home}logout") Sign out] first, then connect again from the agent.

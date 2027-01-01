@@ -399,7 +399,6 @@ class Features
             CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => array('User-Agent: caligrafer')));
         $body = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
         return $body !== false && $status === 200 ? $body : null;
     }
 

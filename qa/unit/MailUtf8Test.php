@@ -14,7 +14,6 @@ final class MailUtf8Test extends TestCase
     private function mailer()
     {
         $property = new ReflectionProperty(Mail::class, 'mailer');
-        $property->setAccessible(true);
         return $property->getValue(new Mail());
     }
 

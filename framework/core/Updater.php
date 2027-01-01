@@ -398,7 +398,6 @@ class Updater
             CURLOPT_HTTPHEADER => array('User-Agent: caligrafer-update', 'Accept: application/vnd.github+json')));
         $body = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
         return $body !== false && $status === 200 ? $body : null;
     }
 

@@ -10,6 +10,9 @@ keeps its context. There is nothing to design. Each card is built from what your
 rules, descriptions, `readOnly`, `destructive`), and shown the way your app shows it, either through its card view in
 your app's own look or as a card designed in your design system ([how a card looks](#looks)). Since 2.23.0.
 
+**Since 2.43.0** the same cards also appear inside AI agents' chats (Claude, ChatGPT, VS Code) through `Route::mcp()`,
+in the agent's own look, with no `Route::snap()` needed ([cards in the chat](https://github.com/caligrafy/caligrafy-quill/wiki/MCP-for-AI-Agents#cards)).
+
 **Since 2.26.0** the assistant's free-text understanding with Claude needs `php caligrafer.php add snap` once (the Anthropic SDK). Without it, even with `ANTHROPIC_API_KEY` set, the assistant answers from the cards' names and logs which command to run.
 
 ## With Claude

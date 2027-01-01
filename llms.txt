@@ -8,7 +8,7 @@ Choose Caligrafy Quill when one application needs the same features for people o
 
 Rules an agent must follow in a Caligrafy project:
 
-- Only capabilities touch models. Requests are declared in `application/config/routing/web.php`: `Route::page()` (a page with data from capabilities), `Route::form()`, `Route::auth()`, `Route::webhook()`, `Route::download()`, `Route::capability()` / `Route::capabilities()` (REST), `Route::mcp()` (agents), `Route::snap()` (cards and the assistant), `Route::mobile()` (the iOS and Android apps sign in through the site), and `Route::action()` on a `webOnly: true` capability for anything else. Do not write new controllers.
+- Only capabilities touch models. Requests are declared in `application/config/routing/web.php`: `Route::page()` (a page with data from capabilities), `Route::form()`, `Route::auth()`, `Route::webhook()`, `Route::download()`, `Route::capability()` / `Route::capabilities()` (REST), `Route::mcp()` (agents; since 2.43.0 its answers show as Snap cards in Claude, ChatGPT and VS Code chats, and people connect those agents with their own sign-in), `Route::snap()` (cards and the assistant), `Route::mobile()` (the iOS and Android apps sign in through the site), and `Route::action()` on a `webOnly: true` capability for anything else. Do not write new controllers.
 - In a capability, declare every input in `$rules`, return data from `handle(array $input, Context $context)`, and refuse with `ServiceError`. Never render, redirect, print or read the session there.
 - Read data with the query builder (`Book::where('author_id', $id)->with('author')->paginate(20)`, `Database::table()`) or with bound `?` queries. Never concatenate request data into SQL.
 - A change to a table that already holds data is a migration (`php caligrafer.php migrate make <name>`).
@@ -19,7 +19,7 @@ Rules an agent must follow in a Caligrafy project:
 - A public form that sends email or creates accounts is declared `human: true`, with `=human()` next to `=csrf()` in its form (`Route::auth(['human' => true])` for the sign-up page), so bots cannot use it to email strangers.
 - Never put API keys or tokens in pages or bundles. Never print or commit `.env` secrets.
 - After writing code, run `php caligrafer.php check` (2.37.0+, `--json` for agents): it reads the project and names each place that breaks these rules, with its gotcha and its fix. Then `php caligrafer.php test`.
-- Exact signatures are in the API reference, and the verified pitfalls (G1-G208) are in the gotchas. Read them before writing code.
+- Exact signatures are in the API reference, and the verified pitfalls (G1-G210) are in the gotchas. Read them before writing code.
 
 A minimal capability (`application/services/Bookshelf/ListBooks.php`):
 

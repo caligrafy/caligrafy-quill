@@ -1,4 +1,4 @@
-# Caligrafy Quill 2.42.1: the core documentation
+# Caligrafy Quill 2.43.0: the core documentation
 
 > The pages an agent needs to build a feature with Caligrafy Quill, in one file: how it works, a first capability with
 > its page, the capability's options, the routes that serve it, queries, tokens, REST, the JS client, MCP, tests and
@@ -986,6 +986,7 @@ The arguments of the attribute's constructor, in their order (`framework/core/Ca
 | `webOnly` | `bool`, `false` | `true` (2.21.0) means only `Route::action()` reaches it, and it may read the session and sign people in | [Web-only capabilities](https://github.com/caligrafy/caligrafy-quill/wiki/Web-Only-Capabilities) |
 | `async` | `bool`, `false` | `true` (2.23.0) marks a slow capability. Snap runs it in the background as a Track card: Task. Other channels call it as before | [Async capabilities](https://github.com/caligrafy/caligrafy-quill/wiki/Async-Capabilities) |
 | `cache` | `int`, `0` | seconds (2.26.0, at most 86400, `HttpCache::MAX`) that shared caches (the production image's own cache, a CDN) may keep the answer to a REST `GET` by a visitor without a session cookie or a token. It needs `readOnly: true` and `public: true`, cannot be `webOnly`, and cannot be combined with `human`. Any other value throws `InvalidArgumentException` | [Performance and deployment](https://github.com/caligrafy/caligrafy-quill/wiki/Performance-and-Deployment) |
+| `card` | `bool`, `true` | `false` (2.43.0) keeps its Snap card out of AI agents' chats. Its tool still answers with text and data | [MCP for AI agents](https://github.com/caligrafy/caligrafy-quill/wiki/MCP-for-AI-Agents#cards) |
 | `human` | `bool`, `false` | `true` (2.36.0) answers a visitor only when a person sent the form from a page of the site, with `=human()` next to `=csrf()`. Signed-in people, tokens and the command line are not asked, and REST or MCP visitors are refused. Use it on public forms that send email or create accounts. It cannot be combined with `cache` | [Public forms and bots](https://github.com/caligrafy/caligrafy-quill/wiki/9.5-Security-and-Upgrading#bots) |
 
 The class itself declares the inputs (`$rules`, `$filters`, `$descriptions`) and `handle()`, as
@@ -993,7 +994,7 @@ The class itself declares the inputs (`$rules`, `$filters`, `$descriptions`) and
 uses from the [container](https://github.com/caligrafy/caligrafy-quill/wiki/Dependency-Injection).
 
 `php caligrafer.php service <Folder>/<Name> [--scope <scope>] [--read-only]` writes `scope` and `readOnly`. There is no
-flag for `destructive`, `level`, `public`, `mcp`, `webOnly`, `async`, `cache` or `human`, so write them in the attribute.
+flag for `destructive`, `level`, `public`, `mcp`, `webOnly`, `async`, `cache`, `human` or `card`, so write them in the attribute.
 ## <a name="registry"></a>How the attribute is found
 
 `Caligrafy\Capabilities::all()` builds the registry once per request. It loads the files of `application/services/`
@@ -2766,6 +2767,14 @@ Reference: [`Client::generate()`](https://github.com/caligrafy/caligrafy-quill/w
 tools. With `Route::mcp('/mcp')` every capability becomes a tool, with its name, its description, its input schema,
 and hints that say whether it only reads or destroys data. An agent sees only the tools its token allows, and its calls go through the
 same checks, validation and audit as everyone else's. Since 2.1.0.
+
+Since 2.43.0 the answers also come as **cards in the chat**. Claude, ChatGPT and VS Code show the Snap card of each
+answer (a list, a record, a form to fill) inside the conversation, in their own colors and fonts, and the person can
+use it there. It needs no code: `Route::mcp('/mcp')` is enough ([Cards in the chat](#cards)).
+
+Since 2.43.0 people also **connect an agent with their own sign-in**. In Claude or ChatGPT they add the app's MCP
+address as a connector, sign in on your site, and tap Allow: no token to create or paste. Your site does the sign-in
+the way those agents expect (OAuth), with the accounts it already has ([Signing agents in](#signin)).
 ## With Claude
 
 ```text
@@ -2782,7 +2791,7 @@ and checks `tools/list` and `tools/call`.
 
 1. **The route.** Add it in `application/config/routing/web.php`, before `Route::run();`.
     ```php
-    Route::mcp('/mcp');   // AI agents: personal access tokens only
+    Route::mcp('/mcp');   // AI agents: their person's sign-in and Allow, or a personal access token
     ```
 2. **A token.** Create one with `docker compose exec dev-box php caligrafer.php token create "Bookshelf agent" --scopes books:read,books:write`
    ([Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/Personal-Access-Tokens)).
@@ -2842,15 +2851,113 @@ token cannot see, or one that does not exist, answers the JSON-RPC error `-32602
 
 <a name="mcpfalse"></a>**`mcp: false`** keeps a capability out of the tools. Use it for a capability only a browser can
 use, such as a push subscription. REST still reaches it.
+## <a name="cards"></a>Cards in the chat (MCP Apps)
+
+Agents that show interactive screens in the conversation (the [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
+extension of MCP, in Claude, ChatGPT and VS Code) show your capabilities as Snap cards. The card is the same one the
+[Snap pages](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Cards-and-the-Assistant) give, built from what the
+capability declares. Its look is the agent's: the card takes the chat's colors, fonts and light or dark theme, so it
+reads as part of the conversation and not as a page of your site.
+
++ **A read** (`list_books`, `get_book`) shows its Show card. A row of a list opens its record, a record offers its
+  Change and Delete buttons, and a list pages on.
++ **An input that is missing or invalid** comes back as the Ask card of the same capability, with the message under
+  each field, so the person fills it in the chat and sends it.
++ **Change** opens the capability's form in the card. **Delete**, and any capability declared `destructive`, asks once
+  more in the card before it runs.
++ Everything the card does goes back through the agent as a tool call, with the same token, scopes, validation and audit
+  log as the agent's own calls. The agent is told what the person did in the card.
+
+How it works, for the curious. Each tool names one card view, `ui://caligrafy/card`, in its `_meta.ui.resourceUri`.
+The agent reads that page once with `resources/read` (`text/html;profile=mcp-app`) and shows it in a sandboxed frame.
+Every answer of `tools/call` carries its card in `_meta["caligrafy/card"]`, next to the same text and
+`structuredContent` as before, so an agent that does not show cards reads the answer as it always did. The page loads
+nothing from elsewhere and opens no connection of its own, which fits the security rules agents put on these screens.
+A small extra tool, `caligrafy_card`, opens a capability's form for the card's Change and Add buttons. It is marked for
+the card only (`visibility: ["app"]`), so agents do not list it to the model.
+
+**Turning it off.** Cards are on by default. Turn them off for the whole endpoint, or keep one capability's card out
+of the chat while its tool still answers. This is about how an answer is shown, not who may see it: the tool returns
+the same data either way, and the token's scopes decide who may call it.
+
+```php
+Route::mcp('/mcp', ['cards' => false]);   // no cards in the chat for this endpoint
+```
+
+```php
+#[Capability(name: 'summarize_week', description: '...', scope: 'reports:read', readOnly: true, card: false)]
+```
+
+Capabilities declared `mcp: false` are never tools, so they never have a card either. The app's own card views and
+page parts ([card views](https://github.com/caligrafy/caligrafy-quill/wiki/Snap-Card-Views)) stay on the Snap pages of
+the site: in the chat the card keeps its structure and takes the agent's look.
+## <a name="signin"></a>Signing agents in (Claude, ChatGPT)
+
+Claude and ChatGPT connect to an app the way you connect a site to your Google account: a window opens on the app, the
+person signs in with their usual account, and taps Allow. The agent never sees the password. This is OAuth, and since
+2.43.0 every app with accounts (`Auth::authentication`) offers it on its MCP address with nothing to write.
+
+**Connect Claude.** In Claude, open Settings, then Connectors, choose Add custom connector, and give it the app's MCP
+address, such as `https://books.caligrafy.com/mcp`. Claude opens your site's sign-in, then the Allow page.
+
+**Connect ChatGPT.** In ChatGPT, open Settings, then Apps (or Connectors), choose to add a custom MCP server, give it
+the same address, and choose OAuth as the sign-in. ChatGPT opens the same pages.
+
+**What the person sees.** After signing in, a page asks "Allow Claude to use your account?", names the account, says
+how long the agent stays connected and which site the answer goes back to (`claude.ai`, `chatgpt.com`). Allow sends
+the agent a code it trades for a personal access token of that person, named after the agent ("Agent: Claude"). Not
+now sends it away with nothing. The person stays in control: the token lists and revokes like any other
+([Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/Personal-Access-Tokens)), and when it
+expires the agent asks again.
+
+**What the app answers.** All of it follows the MCP authorization rules, so agents find it from the MCP address alone.
++ A request without a token gets `401` with `WWW-Authenticate: Bearer resource_metadata="https://<site>/.well-known/oauth-protected-resource/mcp"`.
++ `GET /.well-known/oauth-protected-resource/mcp` names the MCP address and this site as the one that signs people in.
++ `GET /.well-known/oauth-authorization-server` lists the addresses below, PKCE with `S256` only, and no client secret.
++ `POST /oauth/register` lets an agent register itself with its name and the addresses it is sent back to (https, this
+  computer for desktop agents, or an app's own scheme such as `cursor://`; never `javascript:` or another site over
+  http). It is limited to 30 registrations an hour from one address.
++ `GET /oauth/authorize` is the sign-in and Allow page. It needs a registered agent, one of its own addresses exactly,
+  and a PKCE challenge, or it explains what is wrong instead of sending anyone anywhere.
++ `POST /oauth/token` trades the code once, within 5 minutes, for the same agent and with its PKCE verifier. There is
+  no refresh token.
+
+**Options.** Leave it out with `Route::mcp('/mcp', ['oauth' => false])`, and agents connect with tokens only. Narrow
+what agents may do and how long they stay connected.
+
+```php
+Route::mcp('/mcp', ['oauth' => ['scopes' => ['books:read', 'books:write'], 'days' => 30]]);
+```
+
+`'view' => 'Auth/agent'` draws the Allow page with a view of your own, which gets the same `$agent` and `$user` as
+`framework/views/oauth/authorize.pug`. `'prefix'` moves the `/oauth` addresses.
+
+**Limits.** The discovery addresses live at the root of the host, so the app must be served at the root of its domain
+(as on Caligrafy Cloud), not in a folder (`APP_ROOT`). An app without accounts has no one to sign in: its agents use
+tokens made with `php caligrafer.php token create` (gotcha G210).
 ## <a name="http"></a>Over HTTP: `Route::mcp`
 
-+ It takes `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON (no event stream). The
-  methods are `initialize`, `ping`, `tools/list` and `tools/call`. A notification (no `id`) gets `202` and no body.
-  `GET` and `DELETE` answer `405`.
-+ It speaks the protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. A request for any other
-  version gets the first.
-+ It takes **personal access tokens only**, never the session or the legacy key. Without a valid token it answers `401`,
-  `WWW-Authenticate: Bearer error="invalid_token"` and `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer <personal access token>"}}`.
++ It takes `POST` only, one JSON-RPC 2.0 message per request (no batches), answered in JSON (no event stream). A
+  notification (no `id`) gets `202` and no body. `GET` and `DELETE` answer `405`.
++ <a name="versions"></a>It speaks two eras of the protocol on the same address (2.43.0).
+  + **`2026-07-28`**, the stateless version. There is no `initialize`: each request carries its version and the
+    client's capabilities in `params._meta` (`io.modelcontextprotocol/protocolVersion` and
+    `io.modelcontextprotocol/clientCapabilities`), and its headers must agree with its body (`MCP-Protocol-Version`,
+    `Mcp-Method`, and `Mcp-Name` for `tools/call` and `resources/read`), or it answers `400` with the error `-32020`. The
+    methods are `server/discover`, `tools/list`, `tools/call`, `resources/list` and `resources/read`. Each result says
+    `"resultType": "complete"` and carries the server's name in `_meta`, and lists carry cache hints (`ttlMs`,
+    `cacheScope`). A version it does not speak answers `400` with `-32022` and the versions it does, and a method of
+    the older era (`initialize`, `ping`) answers `404`.
+  + **`2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`**, which start with `initialize`. The methods are
+    `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list` and `resources/read`. An `initialize` for any
+    other version gets `2025-11-25`.
+
+  A request whose `_meta` names its version is answered in the new era, and every other request in the older one, so
+  the agents you use today keep working while they move to the new version.
++ It takes **personal access tokens only**, never the session or the legacy key: a token the person's sign-in gave
+  the agent ([Signing agents in](#signin)), or one made by hand. Without a valid token it answers `401`,
+  `WWW-Authenticate: Bearer resource_metadata="...", error="invalid_token"` (no `resource_metadata` when agents cannot
+  sign in here) and `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Unauthorized: send Authorization: Bearer <personal access token>"}}`.
 + A browser request from another site (an `Origin` header) is refused with `403 Origin not allowed`, which protects
   against DNS rebinding. A request is allowed with no `Origin` (agents), from the application's own host, or from the
   origins of `MCP_ALLOWED_ORIGINS` in `.env` (comma separated, such as `MCP_ALLOWED_ORIGINS=https://inspector.example`).
@@ -2871,7 +2978,10 @@ Reference: [`Route::mcp()`](https://github.com/caligrafy/caligrafy-quill/wiki/AP
 + **Sending the legacy key to MCP** (G56) answers 401. MCP takes tokens only.
 + **`webOnly: true` on a feature agents need** (G143) keeps it from being a tool. Keep the work in a plain capability.
 + **`register_user` over MCP** (G81) is refused, because sign-up happens on the sign-up page.
-+ **No page to create tokens online** (G79) means agents cannot connect to a deployed application.
++ **No page to create tokens online** (G79) used to mean agents could not connect to a deployed application. Since
+  2.43.0, an app with accounts lets people connect agents with their own sign-in instead ([Signing agents in](#signin)).
++ **An app served in a folder** (`APP_ROOT`, G210) cannot answer the discovery addresses at the root of the host, so
+  Claude and ChatGPT cannot sign in there. Serve it at the root of its domain.
 ## Related pages
 
 + [Personal access tokens](https://github.com/caligrafy/caligrafy-quill/wiki/Personal-Access-Tokens) · [Scopes and access](https://github.com/caligrafy/caligrafy-quill/wiki/Capability-Scopes-and-Access)

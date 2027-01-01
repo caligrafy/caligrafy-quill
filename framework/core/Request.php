@@ -398,6 +398,12 @@ class Request extends \stdClass {
             return;
         }
 
+        // an agent registering itself or trading its code for a token (Mcp\OAuth, 2.43.0): posted from the agent's own
+        // server with no session; neither uses the session, and the consent form keeps its CSRF token
+        if ($this->method === 'POST' && Mcp\OAuth::isAgentPost((string) ($_REQUEST['uri'] ?? ''))) {
+            return;
+        }
+
         // nor can it send a custom header: X-CSRF-Token with the session's token is a page of this application (2.7.0)
         if ($this->authorizeSessionRequest()) {
             return;

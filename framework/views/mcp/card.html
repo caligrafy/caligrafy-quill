@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card</title>
+<!--
+  Caligrafy Quill 2.43.0: the card view of MCP Apps (io.modelcontextprotocol/ui), served by Route::mcp() as
+  ui://caligrafy/card. It draws the Snap card of a tool result (its _meta "caligrafy/card") with the colors, fonts and
+  theme the agent's chat gives (hostContext.styles), so the card looks like the chat it is in. Everything it changes
+  goes back through the host as tools/call: the same capability, token, scopes and audit log as the agent's own calls.
+  No outside resource, no connection of its own: it talks only to the host, by postMessage.
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --c-bg: var(--color-background-primary, light-dark(#ffffff, #1f1f1f));
+  --c-bg2: var(--color-background-secondary, light-dark(#f5f5f4, #2a2a2a));
+  --c-text: var(--color-text-primary, light-dark(#1c1917, #f5f5f4));
+  --c-text2: var(--color-text-secondary, light-dark(#57534e, #a8a29e));
+  --c-border: var(--color-border-primary, light-dark(#e7e5e4, #3a3a3a));
+  --c-accent: var(--color-ring-primary, var(--color-text-info, light-dark(#2563eb, #60a5fa)));
+  --c-danger: var(--color-text-danger, light-dark(#b91c1c, #f87171));
+  --c-danger-bg: var(--color-background-danger, light-dark(#fef2f2, #3b1515));
+  --c-success: var(--color-text-success, light-dark(#15803d, #4ade80));
+  --c-warning: var(--color-text-warning, light-dark(#a16207, #facc15));
+  --c-info: var(--color-text-info, light-dark(#1d4ed8, #93c5fd));
+  --r: var(--border-radius-md, 10px);
+  --r-sm: var(--border-radius-sm, 6px);
+  --bw: var(--border-width-regular, 1px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; color: var(--c-text); font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif); font-size: var(--font-text-md-size, 15px); line-height: var(--font-text-md-line-height, 1.5); }
+.card { background: var(--c-bg); border: var(--bw) solid var(--c-border); border-radius: var(--r); padding: 16px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+h1 { font-size: var(--font-heading-sm-size, 17px); font-weight: var(--font-weight-semibold, 600); margin: 0; }
+.glance, .lead, .muted { color: var(--c-text2); font-size: var(--font-text-sm-size, 13px); margin: 0; }
+.lead { margin: 2px 0 12px; }
+.rows { list-style: none; margin: 12px 0 0; padding: 0; border-top: var(--bw) solid var(--c-border); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: var(--bw) solid var(--c-border); }
+.row.opens { cursor: pointer; }
+.row.opens:hover, .row.opens:focus-visible { background: var(--c-bg2); outline: none; }
+.row-title { font-weight: var(--font-weight-medium, 500); }
+.row-meta { color: var(--c-text2); font-size: var(--font-text-sm-size, 13px); }
+.badge { display: inline-block; font-size: var(--font-text-xs-size, 12px); padding: 1px 8px; border-radius: var(--border-radius-full, 999px); border: var(--bw) solid currentColor; white-space: nowrap; }
+.tone-success { color: var(--c-success); } .tone-warning { color: var(--c-warning); } .tone-danger { color: var(--c-danger); } .tone-info { color: var(--c-info); } .tone-neutral { color: var(--c-text2); }
+dl { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 6px 16px; margin: 12px 0 0; }
+dt { color: var(--c-text2); font-size: var(--font-text-sm-size, 13px); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.stats { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 0; }
+.stat b { display: block; font-size: var(--font-heading-md-size, 20px); font-weight: var(--font-weight-semibold, 600); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag { background: var(--c-bg2); border-radius: var(--border-radius-full, 999px); padding: 1px 10px; font-size: var(--font-text-sm-size, 13px); }
+.text { margin-top: 12px; white-space: pre-wrap; }
+form { display: grid; gap: 12px; margin-top: 12px; }
+label { display: grid; gap: 4px; font-size: var(--font-text-sm-size, 13px); font-weight: var(--font-weight-medium, 500); }
+label.check { display: flex; align-items: center; gap: 8px; }
+input, select, textarea { font: inherit; color: var(--c-text); background: var(--c-bg); border: var(--bw) solid var(--c-border); border-radius: var(--r-sm); padding: 8px 10px; width: 100%; }
+label.check input { width: auto; }
+textarea { min-height: 90px; resize: vertical; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+.help { color: var(--c-text2); font-weight: var(--font-weight-normal, 400); }
+.field-error { color: var(--c-danger); font-weight: var(--font-weight-normal, 400); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+button { font: inherit; font-weight: var(--font-weight-medium, 500); cursor: pointer; border-radius: var(--r-sm); padding: 7px 14px; border: var(--bw) solid var(--c-border); background: var(--c-bg2); color: var(--c-text); }
+button.primary { background: var(--c-text); color: var(--c-bg); border-color: var(--c-text); }
+button.danger { background: var(--c-danger); color: #fff; border-color: var(--c-danger); }
+button:disabled { opacity: .55; cursor: default; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.message { margin-top: 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--c-bg2); font-size: var(--font-text-sm-size, 13px); }
+.message.error { background: var(--c-danger-bg); color: var(--c-danger); }
+.confirm { margin-top: 14px; padding: 12px; border: var(--bw) solid var(--c-danger); border-radius: var(--r-sm); }
+.said { margin-top: 8px; }
+.pager { margin-top: 8px; }
+.loading { color: var(--c-text2); padding: 8px 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main id="root" aria-live="polite"><p class="loading">Loading…</p></main>
+<script>
+(function () {
+  'use strict';
+  var root = document.getElementById('root');
+  var nextId = 1, pending = {}, lastTool = null;
+
+  // ---- talking to the host (JSON-RPC 2.0 over postMessage) ----
+  function send(message) { window.parent.postMessage(message, '*'); }
+  function request(method, params) {
+    var id = nextId++;
+    return new Promise(function (resolve, reject) {
+      pending[id] = { resolve: resolve, reject: reject };
+      send({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
+    });
+  }
+  function notify(method, params) { send({ jsonrpc: '2.0', method: method, params: params || {} }); }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.jsonrpc !== '2.0') return;
+    if (m.id !== undefined && !m.method && pending[m.id]) {   // an answer to one of our requests
+      var p = pending[m.id]; delete pending[m.id];
+      if (m.error) p.reject(m.error); else p.resolve(m.result);
+      return;
+    }
+    switch (m.method) {
+      case 'ui/notifications/tool-input':
+        if (m.params && m.params.arguments) lastTool = lastTool || {};
+        break;
+      case 'ui/notifications/tool-result':
+        showResult(m.params || {});
+        break;
+      case 'ui/notifications/tool-cancelled':
+        render(messageCard('Cancelled', (m.params && m.params.reason) || ''));
+        break;
+      case 'ui/notifications/host-context-changed':
+        applyContext(m.params || {});
+        break;
+      case 'ui/resource-teardown':
+        if (m.id !== undefined) send({ jsonrpc: '2.0', id: m.id, result: {} });
+        break;
+      default:
+        if (m.id !== undefined && m.method) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
+    }
+  });
+
+  // the chat's look: its theme, its CSS variables and its fonts
+  function applyContext(context) {
+    if (context.theme) document.documentElement.style.colorScheme = context.theme;
+    var styles = context.styles || {};
+    var variables = styles.variables || {};
+    Object.keys(variables).forEach(function (name) {
+      if (/^--[a-z0-9-]+$/.test(name) && typeof variables[name] === 'string') document.documentElement.style.setProperty(name, variables[name]);
+    });
+    if (styles.css && typeof styles.css.fonts === 'string' && !document.getElementById('host-fonts')) {
+      var style = document.createElement('style'); style.id = 'host-fonts'; style.textContent = styles.css.fonts; document.head.appendChild(style);
+    }
+  }
+
+  // ---- drawing ----
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') node.className = attrs[k];
+      else if (k === 'text') node.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) node.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return node;
+  }
+  function render(node) { root.textContent = ''; root.appendChild(node); }
+  function messageCard(title, text, error) {
+    return el('section', { class: 'card' }, [el('h1', { text: title }), text ? el('p', { class: 'message' + (error ? ' error' : ''), text: text }) : null]);
+  }
+  function head(card) {
+    return el('div', { class: 'head' }, [el('h1', { text: card.title || '' }), card.glance ? el('p', { class: 'glance', text: card.glance }) : null]);
+  }
+  function badge(b) { return b ? el('span', { class: 'badge tone-' + (b.tone || 'neutral'), text: b.text || '' }) : null; }
+
+  function showResult(result) {
+    var card = result._meta && result._meta['caligrafy/card'];
+    if (card) { draw(card); return; }
+    var text = (result.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('\n');
+    render(messageCard(result.isError ? 'It did not work' : 'Done', readable(text), result.isError));
+  }
+  function readable(text) {
+    try { var data = JSON.parse(text); if (data && data.error && data.error.message) return data.error.message; } catch (e) { }
+    return text.length > 600 ? text.slice(0, 600) + '…' : text;
+  }
+
+  function draw(card) {
+    var node = el('section', { class: 'card', 'data-type': card.family + '-' + card.type }, [head(card)]);
+    if (card.lead) node.appendChild(el('p', { class: 'lead', text: card.lead }));
+    if (card.family === 'show' && card.type === 'list') drawList(node, card);
+    else if (card.family === 'show') drawAnswer(node, card);
+    else if (card.type === 'choice') drawChoice(node, card);
+    else if (card.type === 'confirm') drawConfirm(node, card);
+    else drawForm(node, card);
+    if (card.message && card.type !== 'form') node.appendChild(el('p', { class: 'message', text: card.message }));
+    render(node);
+  }
+
+  function drawList(node, card) {
+    var rows = card.rows || [];
+    if (!rows.length) { node.appendChild(el('p', { class: 'muted', text: card.empty || 'Nothing here yet.' })); return; }
+    var list = el('ul', { class: 'rows' });
+    rows.forEach(function (cells, i) {
+      var design = (card.design || [])[i];
+      var title = design ? design.title : String(cells[0] === undefined ? '' : cells[0]);
+      var meta = design ? [design.subtitle].concat(design.meta || []).filter(Boolean).join(' · ') : cells.slice(1, 4).filter(function (c) { return c !== '' && c !== null; }).join(' · ');
+      var opens = card.open && card.keys && card.keys[i] !== null && card.keys[i] !== undefined;
+      var row = el('li', { class: 'row' + (opens ? ' opens' : ''), tabindex: opens ? '0' : null, role: opens ? 'button' : null }, [
+        el('div', {}, [el('div', { class: 'row-title', text: title }), meta ? el('div', { class: 'row-meta', text: meta }) : null]),
+        design ? badge(design.badge) : null
+      ]);
+      if (opens) {
+        var open = function () { var input = {}; input[card.open.input || 'id'] = card.keys[i]; run(card.open.capability, input, 'opened "' + title + '"'); };
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      }
+      list.appendChild(row);
+    });
+    node.appendChild(list);
+    if (card.page && card.page.pages > 1) {
+      var input = Object.assign({}, card.input || {});
+      var pager = el('div', { class: 'actions pager' }, [
+        el('span', { class: 'muted', text: 'Page ' + card.page.page + ' of ' + card.page.pages }),
+        card.page.page > 1 ? el('button', { type: 'button', text: 'Previous', onclick: function () { run(card.capability, Object.assign(input, { page: card.page.page - 1 })); } }) : null,
+        card.page.page < card.page.pages ? el('button', { type: 'button', text: 'Next', onclick: function () { run(card.capability, Object.assign(input, { page: card.page.page + 1 })); } }) : null
+      ]);
+      node.appendChild(pager);
+    }
+  }
+
+  function drawAnswer(node, card) {
+    if (card.variant === 'fact') return;
+    var blocks = card.blocks || null;
+    if (blocks && blocks.length) {
+      blocks.forEach(function (b) {
+        if (b.type === 'hero') {
+          if (b.subtitle) node.appendChild(el('p', { class: 'lead', text: b.subtitle }));
+          if (b.badges && b.badges.length) node.appendChild(el('div', { class: 'tags' }, b.badges.map(badge)));
+        } else if (b.type === 'stats') {
+          node.appendChild(el('div', { class: 'stats' }, b.items.map(function (s) { return el('div', { class: 'stat' }, [el('b', { text: s.value }), el('span', { class: 'muted', text: s.label })]); })));
+        } else if (b.type === 'fields') {
+          node.appendChild(el('dl', {}, [].concat.apply([], b.items.map(function (f) { return [el('dt', { text: f.label }), el('dd', { text: f.value })]; }))));
+        } else if (b.type === 'text') {
+          node.appendChild(el('div', { class: 'text' }, [el('div', { class: 'muted', text: b.label }), b.value]));
+        } else if (b.type === 'tags') {
+          node.appendChild(el('div', { class: 'tags', 'aria-label': b.label }, b.items.map(function (t) { return el('span', { class: 'tag', text: t }); })));
+        }
+      });
+    } else if (card.fields && card.fields.length) {
+      node.appendChild(el('dl', {}, [].concat.apply([], card.fields.map(function (f) { return [el('dt', { text: f.label }), el('dd', { text: String(f.value) })]; }))));
+    }
+    var actions = card.actions || [];
+    if (actions.length) {
+      var bar = el('div', { class: 'actions' });
+      actions.forEach(function (a) {
+        bar.appendChild(el('button', { type: 'button', class: a.risk === 'destroy' ? 'danger' : '', text: a.label, onclick: function () {
+          if (a.risk === 'destroy') return askConfirm(node, a.label + ' ' + (card.heading ? '"' + card.heading + '"' : '') + '?', 'This cannot be undone.', a.label, function () { run(a.capability, a.input, 'chose ' + a.label + (card.heading ? ' on "' + card.heading + '"' : '') + ' and confirmed it'); });
+          if (a.risk === 'write') return form(a.capability, a.input);
+          run(a.capability, a.input, 'chose ' + a.label + (card.heading ? ' on "' + card.heading + '"' : ''));
+        } }));
+      });
+      node.appendChild(bar);
+    }
+  }
+
+  function drawChoice(node, card) {
+    (card.said || []).forEach(function (s) { node.appendChild(el('p', { class: 'said muted', text: s.label + ': ' + s.shown })); });
+    node.appendChild(el('p', { class: 'muted', text: card.label || '' }));
+    node.appendChild(el('div', { class: 'choices' }, (card.options || []).map(function (o) {
+      return el('button', { type: 'button', text: o.label, onclick: function () {
+        var input = Object.assign({}, card.fixed || {}); input[card.field] = o.value;
+        run(card.capability, input, 'chose "' + o.label + '"' + (card.label ? ' for ' + card.label : ''));
+      } });
+    })));
+  }
+
+  function drawConfirm(node, card) {
+    node.appendChild(el('p', { text: card.question || '' }));
+    (card.changes || []).forEach(function (c) { node.appendChild(el('p', { class: 'muted', text: c.label + ': ' + (c.before ? c.before + ' → ' : '') + c.after })); });
+    if (card.consequence) node.appendChild(el('p', { class: 'muted', text: card.consequence }));
+    node.appendChild(el('div', { class: 'actions' }, [el('button', { type: 'button', class: card.risk === 'destroy' ? 'danger' : 'primary', text: card.submit || 'Confirm', onclick: function () {
+      run(card.capability, card.inputs || card.input || {}, 'confirmed "' + (card.submit || 'Confirm') + '"');
+    } })]));
+  }
+
+  function drawForm(node, card) {
+    var errors = card.errors || {};
+    if (card.message) node.appendChild(el('p', { class: 'message error', text: card.message }));
+    var f = el('form', { novalidate: true });
+    var controls = {};
+    (card.fields || []).forEach(function (field) {
+      if (field.widget === 'file') return;   // files are sent from the app's own pages
+      var value = field.value === null || field.value === undefined ? '' : field.value;
+      var id = 'f-' + field.name, control;
+      if (field.widget === 'select' || field.widget === 'choice') {
+        control = el('select', { id: id, name: field.name, required: field.required }, [el('option', { value: '', text: field.required ? 'Choose…' : '—' })].concat((field.options || []).map(function (o) {
+          return el('option', { value: String(o.value), text: o.label, selected: String(o.value) === String(value) });
+        })));
+      } else if (field.widget === 'textarea') {
+        control = el('textarea', { id: id, name: field.name, required: field.required, maxlength: field.maxlength }); control.value = value;
+      } else if (field.widget === 'checkbox') {
+        control = el('input', { id: id, name: field.name, type: 'checkbox', checked: value === true || value === 1 || value === '1' });
+      } else {
+        var types = { number: 'number', email: 'email', url: 'url', date: 'date', password: 'password' };
+        control = el('input', { id: id, name: field.name, type: types[field.widget] || 'text', required: field.required, min: field.min, max: field.max, minlength: field.minlength, maxlength: field.maxlength, value: String(value) });
+      }
+      controls[field.name] = { control: control, field: field };
+      var error = errors[field.name];
+      var label = field.widget === 'checkbox'
+        ? el('label', { class: 'check', for: id }, [control, field.label])
+        : el('label', { for: id }, [field.label + (field.required ? '' : ' (optional)'), control, field.help ? el('span', { class: 'help', text: field.help }) : null]);
+      if (error) label.appendChild(el('span', { class: 'field-error', text: error }));
+      f.appendChild(label);
+    });
+    var submit = el('button', { type: 'submit', class: card.risk === 'destroy' ? 'danger' : 'primary', text: card.submit || 'Send' });
+    f.appendChild(el('div', { class: 'actions' }, [submit]));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = {};
+      Object.keys(controls).forEach(function (name) {
+        var c = controls[name].control, field = controls[name].field;
+        if (field.widget === 'checkbox') input[name] = c.checked;
+        else if (c.value !== '') input[name] = field.widget === 'number' && !isNaN(Number(c.value)) ? Number(c.value) : c.value;
+      });
+      var go = function () { run(card.capability, input, 'filled in and sent the form "' + (card.title || card.capability) + '"'); };
+      if (card.risk === 'destroy') askConfirm(node, (card.submit || 'Delete') + '?', 'This cannot be undone.', card.submit || 'Delete', go);
+      else go();
+    });
+    node.appendChild(f);
+  }
+
+  // a change that cannot be undone asks once more, in the card
+  function askConfirm(node, question, consequence, verb, yes) {
+    var old = node.querySelector('.confirm'); if (old) old.remove();
+    var box = el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': question }, [
+      el('p', { text: question }), el('p', { class: 'muted', text: consequence }),
+      el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'danger', text: verb, onclick: function () { box.remove(); yes(); } }),
+        el('button', { type: 'button', text: 'Cancel', onclick: function () { box.remove(); } })
+      ])
+    ]);
+    node.appendChild(box);
+    box.querySelector('button').focus();
+  }
+
+  // the Ask card of a capability (Change, Add), from the server
+  function form(capability, values) { call('caligrafy_card', { capability: capability, values: values || {} }); }
+
+  // a capability called from the card, through the host; the chat is told what the person did
+  function run(capability, input, said) {
+    call(capability, input || {}).then(function (result) {
+      if (said && result && !result.isError) {
+        request('ui/update-model-context', { content: [{ type: 'text', text: 'In the card, the person ' + said + '. The app ran ' + capability + ' with ' + JSON.stringify(input || {}).slice(0, 500) + ' and the card now shows the answer.' }] }).catch(function () { });
+      }
+    });
+  }
+  function call(name, args) {
+    root.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    return request('tools/call', { name: name, arguments: args }).then(function (result) { showResult(result || {}); return result; }, function (error) {
+      render(messageCard('It did not work', (error && error.message) || 'The chat refused this action.', true));
+    });
+  }
+
+  // ---- size ----
+  var lastHeight = 0;
+  function sizeChanged() {
+    var h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (Math.abs(h - lastHeight) > 1) { lastHeight = h; notify('ui/notifications/size-changed', { width: Math.ceil(document.documentElement.scrollWidth), height: h }); }
+  }
+  if (window.ResizeObserver) new ResizeObserver(sizeChanged).observe(document.documentElement);
+
+  // ---- start ----
+  request('ui/initialize', {
+    protocolVersion: '2026-01-26',
+    appInfo: { name: 'caligrafy-card', version: '2.43.0' },
+    appCapabilities: { availableDisplayModes: ['inline'] }
+  }).then(function (result) {
+    applyContext((result && result.hostContext) || {});
+    notify('ui/notifications/initialized', {});
+    sizeChanged();
+  }, function () { notify('ui/notifications/initialized', {}); });
+})();
+</script>
+</body>
+</html>

@@ -118,7 +118,9 @@ the declarative routes, G134-G135 for the rules `exists`, `unique` and `current_
    - REST: `curl -s -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" ...` -> 200/201 `{"data": ...}`;
      the same call with a missing input -> 422 with `fields`; with a token without the scope -> 403.
    - MCP: `tools/list` shows it for a token with the scope only; `tools/call` returns `isError: false`, and invalid
-     input returns `isError: true` with the same `fields` as REST.
+     input returns `isError: true` with the same `fields` as REST. 2.43.0+: each answer carries its Snap card in
+     `_meta["caligrafy/card"]` (drawn in Claude, ChatGPT and VS Code chats, G209): `card: false` keeps a capability's card out of
+     the chat (not a permission: the tool still returns the same data).
    - `php caligrafer.php audit --capability <name>` shows the calls.
    - A `human: true` capability: a `curl` post without the page's fields is refused with `Human::message()` and the
      audit shows outcome `human`; the form sent from the page after a few seconds passes. In a test, a visitor

@@ -266,7 +266,7 @@ class Designer
                     && self::guess(substr($p, strrpos('.' . $p, '.')), $v) === 'text') { $subtitle = $p; break; }
             }
         }
-        $used[$subtitle] = true;
+        if ($subtitle !== null && $subtitle !== false) { $used[$subtitle] = true; }
         $badges = $stats = $fields = $text = $tags = array();
         foreach ($paths as $p => $v) {
             if (isset($used[$p]) || self::hidden($p)) continue;

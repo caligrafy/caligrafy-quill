@@ -24,7 +24,7 @@ prints. Every way that people and programs reach the application is an adapter a
 | Vue apps, the Vite SPA, installable mobile pages | the generated JS client (`php caligrafer.php client`), which calls `/capabilities` | the signed-in person (cookie + `X-CSRF-Token`) |
 | iOS and Android apps | `Route::mobile()` (2.27.0, `Caligrafy\Mobile`). The app (`php caligrafer.php mobile`, Vue and Capacitor) opens `/mobile/authorize` in the system browser, the person signs in on the site and allows it, and `/mobile/token` trades the one-use code and its PKCE verifier for a personal access token. The app then calls `/capabilities` with it, across origins (CORS) | the signed-in person, through that token |
 | REST | `Route::capability()` routes and `POST /capabilities/{name}` | a personal access token, the legacy key, or the session |
-| AI agents | MCP, with `Route::mcp('/mcp')` over HTTP and `php caligrafer.php mcp` over stdio | a personal access token |
+| AI agents | MCP, with `Route::mcp('/mcp')` over HTTP and `php caligrafer.php mcp` over stdio. Since 2.43.0 Claude and ChatGPT connect with the person's sign-in and an Allow (`Mcp\OAuth`: OAuth with PKCE, the way the phone apps sign in), which gives them a personal access token | a personal access token |
 | Snap Cards and the assistant | `Route::snap()` (2.23.0). `Caligrafy\Snap` builds a card from each capability's declaration, the shell (`/assistant`) shows the cards and its planner (Claude) chooses them. A change runs only from its Confirm token (`Snap\Consent`) | the signed-in person (session) |
 | Scripts and the command line | `php caligrafer.php call <capability>`, `Capabilities::call()` | the CLI (full access, audited as `cli`) |
 
@@ -220,7 +220,11 @@ application online gives tokens to agents.
   and DELETE answer 405) and over stdio (`php caligrafer.php mcp`). Its tools are the capabilities the token may use,
   with their JSON Schema (from the GUMP rules) and read-only and destructive hints. A tool the token may not use is
   unknown to it. MCP needs a personal access token (never the legacy key) and refuses a browser `Origin` from another
-  site, unless `MCP_ALLOWED_ORIGINS` allows it.
+  site, unless `MCP_ALLOWED_ORIGINS` allows it. Since 2.43.0 it speaks two eras of the protocol on the same address:
+  2026-07-28 (stateless, the version and capabilities in each request's `_meta`, headers checked against the body) and
+  2025-11-25 and older (`initialize` first). Each answer also carries its Snap card, drawn in the agent's chat by one
+  card view (`ui://caligrafy/card`, MCP Apps) in the agent's own look; `Route::mcp('/mcp', ['cards' => false])` or
+  `card: false` on a capability leaves it out.
 
 ## The user capabilities (2.5.0)
 

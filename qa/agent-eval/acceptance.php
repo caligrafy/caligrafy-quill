@@ -1,4 +1,5 @@
 <?php
+error_reporting(E_ALL & ~E_DEPRECATED);
 /**
  * The acceptance tests of the Bookshelf spec (spec/bookshelf.md), run against the application over HTTP only, so the
  * same tests judge any framework. Each requirement passes or fails with its reason; nothing here knows how the app
@@ -59,7 +60,6 @@ function http($method, $url, array $headers = array(), $body = null, $jar = null
     $out['body'] = (string) curl_exec($ch);
     $out['status'] = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     if (curl_errno($ch)) $out['error'] = curl_error($ch);
-    curl_close($ch);
     return $out;
 }
 

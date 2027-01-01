@@ -490,12 +490,25 @@ class Route extends \stdClass
     /**
      * Exposes the capabilities to AI agents over MCP (Streamable HTTP) at a uri: Route::mcp('/mcp')
      * Agents authenticate with a personal access token and see the capabilities its scopes allow.
+     * 2.43.0: it speaks MCP 2026-07-28 (stateless) and the older versions, and shows each answer's Snap card in the
+     * chats that can (MCP Apps: Claude, ChatGPT, VS Code), in the look of the agent. Route::mcp('/mcp', ['cards' => false])
+     * turns the cards off; a capability with card: false has none.
+     * 2.43.0: in an application with accounts, agents also connect with the person's own sign-in and an Allow (OAuth
+     * with PKCE, Mcp\OAuth: /.well-known/oauth-protected-resource, /.well-known/oauth-authorization-server, /oauth/...),
+     * the way Claude and ChatGPT connect; personal access tokens keep working. 'oauth' => false leaves it out.
      * @param string $route the uri of the MCP endpoint
+     * @param array $options 'cards' => false: no cards in the chat; 'oauth' => false: tokens only, or ['scopes' =>
+     *        ['*'], 'days' => 90, 'prefix' => '/oauth', 'view' => null] (what an agent may do, how long it stays connected)
     */
-    public static function mcp($route = '/mcp')
+    public static function mcp($route = '/mcp', array $options = array())
     {
         self::$_mcp[] = parsePath(sanitizePath($route));
-        self::post($route, function () { Mcp\Http::respond(); });
+        $oauth = $options['oauth'] ?? true;
+        if ($oauth !== false) {
+            Mcp\OAuth::register($route, $oauth === true ? array() : $oauth);
+        }
+        $options['route'] = $route;
+        self::post($route, function () use ($options) { Mcp\Http::respond($options); });
         self::get($route, function () { Mcp\Http::methodNotAllowed(); });
         self::delete($route, function () { Mcp\Http::methodNotAllowed(); });
     }
@@ -691,6 +704,8 @@ class Route extends \stdClass
         self::$_httpMethods = self::$_routes = self::$_routesComponents = self::$_methods = self::$_webhooks = self::$_mcp = self::$_pages = array();
         AuthRoutes::$signUp = null;
         Mobile::$options = null;
+        Mcp\OAuth::$options = null;
+        Mcp\OAuth::$resources = array();
     }
 
     /**
