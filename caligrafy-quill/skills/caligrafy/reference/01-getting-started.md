@@ -71,6 +71,8 @@ cd myapp
 
 **Check.** Open the address it prints, for example `http://localhost:8888/myapp` with a default MAMP.
 
+**On MAMP.** Choose PHP 8.3 or newer in MAMP's settings (MAMP 7.6 offers up to 8.5, which Caligrafy supports). MAMP 7 ships with Apache's `mod_rewrite` turned off, and without it every page but the home page answers "Not Found". Since 2.43.2, `quickstart --local` says so and names the line to change. Open `/Applications/MAMP/conf/apache/httpd.conf`, remove the `#` in front of `LoadModule rewrite_module modules/mod_rewrite.so`, then stop and start the servers in MAMP. MAMP runs PHP through FastCGI, which does not pass the `Authorization` header to PHP on its own. The project's `.htaccess` hands it over since 2.43.2, so personal access tokens, phone apps and AI agents work there too.
+
 ### By hand, on your own Apache
 
 1. Get the code in the web folder of your server (or in a folder a virtual host points to):
